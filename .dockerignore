@@ -6,5 +6,6 @@ avledger
 .git/
 idea.md
 assets/
+docs/
 *.pdf
 /*.png

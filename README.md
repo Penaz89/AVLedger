@@ -5,47 +5,81 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/AVLedger-wordmark-dark-720.png" />
   <source media="(prefers-color-scheme: light)" srcset="assets/AVLedger-wordmark-light-720.png" />
-  <img src="assets/AVLedger-wordmark-dark-720.png" alt="AVLedger" height="54" />
+  <img src="assets/AVLedger-wordmark-dark-720.png" alt="AVLedger" height="56" />
 </picture>
 
 <br /><br />
 
 **Free & Open Source (FOSS) Self-Hosted Operations Hub for Aircraft Maintenance Engineers (EASA Part-66)**
 
-*Dark avionics ECAM-inspired UI · Zero SaaS lock-in · Mobile-first PWA · Single static Go binary · Pure-Go Logbook PDF engine*
+*Dark avionics ECAM-inspired UI · Zero SaaS lock-in · Offline-first Mobile PWA · Single static Go binary · Pure-Go PDF engine*
 
 <p>
-  <img src="https://img.shields.io/badge/Version-3.2.0-0B2545?style=flat-square" alt="Version 3.2.0" />
+  <a href="https://github.com/Penaz89/AVLedger/releases"><img src="https://img.shields.io/github/v/release/Penaz89/AVLedger?style=flat-square&color=0B2545&label=Release" alt="Latest Release" /></a>
   <a href="https://github.com/Penaz89/AVLedger/actions/workflows/ci-docker.yml"><img src="https://github.com/Penaz89/AVLedger/actions/workflows/ci-docker.yml/badge.svg" alt="CI &amp; Docker" /></a>
-  <img src="https://img.shields.io/badge/FOSS-Self--Hosted-38D94A?style=flat-square" alt="FOSS Self-Hosted" />
-  <img src="https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
-  <img src="https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite" />
-  <img src="https://img.shields.io/badge/Docker-Portainer%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
-  <img src="https://img.shields.io/badge/UI-Mobile--First%20PWA-38C5DC?style=flat-square" alt="PWA" />
+  <img src="https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go 1.25+" />
+  <img src="https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite WAL" />
   <img src="https://img.shields.io/badge/i18n-EN%20%7C%20IT%20%7C%20ES-FFA51F?style=flat-square" alt="EN | IT | ES" />
-  <img src="https://img.shields.io/badge/License-AGPL--3.0-38D94A?style=flat-square" alt="AGPL-3.0" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-38D94A?style=flat-square" alt="AGPL-3.0" /></a>
 </p>
+
+<p>
+  <a href="https://avledger.app"><strong>Live Demo</strong></a> ·
+  <a href="#screenshots"><strong>Screenshots</strong></a> ·
+  <a href="#quick-start"><strong>Quick Start</strong></a> ·
+  <a href="DEPLOY_GUIDE.md"><strong>Deploy Guide</strong></a> ·
+  <a href="https://github.com/Penaz89/AVLedger/issues"><strong>Issues &amp; Ideas</strong></a>
+</p>
+
+<br />
+
+<img src="docs/screenshots/AVL_Hub.webp" alt="AVLedger Operations Hub — ECAM Dark UI" width="100%" />
 
 </div>
 
 ---
 
-## Overview
+> [!TIP]
+> **Try AVLedger in 10 seconds:** Visit **[avledger.app](https://avledger.app)** and sign in with **`demo`** / **`demo`** *(isolated sandbox, automatically reset periodically)*.
 
-**AVLedger** (`AVL`) is a **Free and Open Source (FOSS)** project born out of real personal day-to-day needs as an **Aircraft Maintenance Engineer**, built with one clear goal: **complete independence from proprietary SaaS platforms**. No subscriptions, no third-party cloud lock-in, no tracking — your logbook, roster, certifications, tooling, and technical notes remain 100% under your control on your own hardware in a single portable SQLite database.
+## Why AVLedger?
 
-It brings the daily tools of a line or base AME into one fast, self-hosted web application designed primarily for **smartphone use on the ramp** while scaling cleanly to desktop, running in a lightweight Docker container (~17 MB static Go binary, zero Node/Chromium runtime bloat) with full multi-user data isolation.
+**AVLedger** (`AVL`) was born out of real day-to-day needs as an **Aircraft Maintenance Engineer**, built with one clear goal: **complete independence from proprietary SaaS platforms**. No subscriptions, no third-party cloud lock-in, no tracking — your logbook, roster, certifications, calibrated tooling, and technical notes stay 100% under your control in a single portable SQLite database.
 
-### Core Highlights
+| | Feature | What You Get |
+| :--- | :--- | :--- |
+| 🔒 | **Zero SaaS Lock-In** | Self-hosted SQLite (WAL mode), automated `VACUUM INTO` hot backups, 1-click live restore, and **per-user personal JSON export** right from Settings. |
+| 📱 | **Built for the Ramp (Offline PWA)** | Installable iOS/Android PWA with 5-tab thumb bar and live UTC/Zulu clock. **Utilities** & **MEL/DD** work 100% offline; operational modules stay readable from cache. |
+| 📥 | **AMOS & Universal CSV Import** | Native 2-step dry-run importer tailored for **Swiss-AS AMOS Experience Reports** (auto-skipping banners/footers, parsing `HH:MM`, sub-ATA, `AC`/`AC Type`) plus custom column mapping. |
+| 📄 | **Pure-Go Vector PDFs** | Built-in PDF 1.4 generator for **Part-66 Maintenance Experience Record** (A4 Landscape) and **trilingual Monthly Roster Timesheets** — zero Chromium or Node bloat. |
+| 👥 | **Multi-Airline Organizations** | Guild-style teams for engineers across multiple airlines/stations to collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private. |
+| 🔎 | **Global Search (`Ctrl+K`)** | Instant command palette across Logbook, Notes & Ref, Tooling, Certs, Roster, ATA 100 chapters, and Utilities with direct deep-linking. |
+| 🌐 | **Trilingual (`EN` / `IT` / `ES`)** | 1-tap 3-flag switcher across every module, command palette, default Roster shift types, built-in Markdown guide, and Roster PDFs. |
+| 🛡️ | **Hardened ~17 MB Container** | Multi-arch (`amd64`/`arm64`) Alpine image, non-root `10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`, per-IP rate limiting, and **4-mode self-registration**. |
 
-- **ECAM Avionics Interface & Global Search (`Ctrl+K`)** — High-contrast dark cockpit palette (`#080C0F` / `#38C5DC` / `#FFA51F`), tabular monospace readouts, an always-visible **live UTC / Zulu clock**, and an instant cross-module **Global Search** command palette (`Ctrl+K` / `Cmd+K` on desktop, magnifying glass icon in the mobile topbar and `MORE` drawer) searching across Logbook, personal & org-shared Notes & Ref / Tooling, Certs, Roster, ATA 100 chapters, and Utilities with direct deep-linking.
-- **AMOS Experience Report & Universal CSV Import Wizard** — Native 2-step Logbook importer with live dry-run preview tailored for **Swiss-AS AMOS Experience Report** exports (auto-skipping report banners, multi-page repeated headers, and footers; parsing `HH:MM` durations, `DD.MM.YYYY` / `DD.Mon.YYYY` dates, sub-ATA chapters, and multi-line descriptions; optional `A/C Type` override, 3-letter `A/C` reg prefixing, `FOR TRAINING PURPOSE` filtering, saved default fields, and custom column mapping for any MRO CSV).
-- **Offline-Ready Mobile-First PWA** — Safe-area aware for iOS/Android standalone installation with a dedicated **Service Worker (`sw.js`)**: **UTILITIES** and **MEL & DD** remain 100% functional without signal on the ramp or inside shielded hangars, operational modules (`Notes`, `Tooling`, `Roster`, `Certs`, `Logbook`) stay readable from local cache with a live ECAM offline banner, and API caches are automatically wiped on logout. Includes 5-tab thumb-friendly bottom bar (`HUB · LOG · NOTES · MEL · MORE`), quick `MORE` drawer, bottom-sheet modals, and single-source-of-truth versioning (`main.AppVersion`) for automatic cache invalidation.
-- **Multi-Airline Organizations (`ORG / TEAM`)** — Guild-style teams allowing engineers who work across multiple airlines/stations to join multiple organizations (via invite code or direct username assignment) and collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private.
-- **Role-Based Access, Self-Registration & Dedicated Admin Console** — Strict per-user SQLite isolation, `Admin` / `Moderator` / `Engineer` roles, persistent `crypto/rand` sessions, `bcrypt` hashing, Cloudflare-aware **per-IP login & registration rate limiting** + anti-bot honeypot, configurable **4-mode Self-Registration** (`REGISTRATION_MODE=closed|invite|approval|open` with shareable `?invite=...` links, admin approval queue, and optional `MAX_USERS` cap), a dedicated **`/admin` Admin Console** visible exclusively to administrators, and an optional isolated auto-resetting **`demo` / `demo`** sandbox pre-loaded with sample data.
-- **Built-in SQLite Backup, 1-Click Restore & Personal JSON Export (Anti-Lock-In)** — Automatic scheduled `VACUUM INTO` hot snapshots (WAL-safe, configurable retention) plus 1-click download, manual snapshot, and transactional live restore (with `PRAGMA integrity_check` and automatic `PRE-RESTORE` safety copy) for admins — **plus per-user 1-click full personal JSON export** (`GET /api/auth/export/json`, optionally including org-shared Notes & Tooling, strictly excluding credentials and other users' data) right from **Settings**.
-- **Multilingual (`EN` / `IT` / `ES`)** — Instant 1-tap 3-flag SVG switcher (`Italiano`, `English` US/UK split flag, `Español`) across every module, command palette, default Roster shift types & categories, and trilingual Roster PDF timesheets.
-- **Hardened Self-Hosted Container** — Pinned multi-stage Alpine build (`golang:1.25-alpine3.21` / `alpine:3.21`), reproducible `-trimpath` static binary (`~12.5 MB`), strict non-root `10001:10001` runtime, `read_only` root filesystem with RAM `tmpfs /tmp`, `cap_drop: [ALL]`, `no-new-privileges`, graceful shutdown, and log rotation.
+---
+
+## Screenshots
+
+### Mobile-First PWA
+
+Designed primarily for **one-handed smartphone use on the ramp** while scaling cleanly to desktop.
+
+| Operations Hub | Part-66 Logbook | Roster Calendar | Notes & Ref |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/AVL_Hub_Mobile.webp" alt="AVLedger Mobile Hub" width="210" /> | <img src="docs/screenshots/AVL_Logbook_Mobile.webp" alt="AVLedger Mobile Logbook" width="210" /> | <img src="docs/screenshots/AVL_Roster_Mobile.webp" alt="AVLedger Mobile Roster" width="210" /> | <img src="docs/screenshots/AVL_Notes_Mobile.webp" alt="AVLedger Mobile Notes & Ref" width="210" /> |
+
+### Desktop Modules
+
+| Part-66 Logbook & Telemetry | Multi-Shift Roster & Earnings |
+| :---: | :---: |
+| <img src="docs/screenshots/AVL_Logbook.webp" alt="AVLedger Logbook Desktop" width="100%" /> | <img src="docs/screenshots/AVL_Roster.webp" alt="AVLedger Roster Desktop" width="100%" /> |
+
+<div align="center">
+  <img src="docs/screenshots/AVL_Notes.webp" alt="AVLedger Notes & Ref Desktop" width="76%" />
+  <br />
+  <sub><strong>Notes &amp; Ref</strong> — Personal &amp; team-shared Markdown notes, AMM/FIM/IPC references, P/N quick-copy &amp; Logbook draft conversion</sub>
+</div>
 
 ---
 
@@ -53,19 +87,19 @@ It brings the daily tools of a line or base AME into one fast, self-hosted web a
 
 | Code | Module | Route | Purpose |
 | :--- | :--- | :--- | :--- |
-| **`HUB`** | **Operations Overview** | `/` | Live KPIs, Today/Tomorrow shift strip, active module launcher, **Global Search (`Ctrl+K`)**, ECAM cert/tooling expiry alert banners, and recent logbook feed |
+| **`HUB`** | **Operations Overview** | `/` | Live KPIs, Today/Tomorrow shift strip, module launcher, **Global Search (`Ctrl+K`)**, ECAM cert/tooling expiry alert banners, and recent logbook feed |
 | **`MOD-01`** | **LOGBOOK** | `/logbook` | Maintenance Experience Record (`Mech`, `A`, `B1`, `B2`, `C`) with pure-Go Logbook PDF export, **AMOS / CSV Import Wizard**, ATA 100 Ref, Fleet & Assessors |
 | **`MOD-02`** | **UTILITIES** | `/tools` | Torque & Crowfoot, aviation converters, N₂ compensation, Hardware/Drill/Socket (`AN/NAS`) & Avionics/Electrical (`AWG`, Ohm, `M39029`) |
 | **`MOD-03`** | **MEL & DD** | `/mel` | MEL rectification expiry calculator (Cat A/B/C/D) & Deferred Defects expiry calculator (60-day standard / custom) with dual UTC/Local clocks |
-| **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** shift handover notes (interactive checklists, tables, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook draft conversion |
+| **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** notes (interactive checklists, tables, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook drafts |
 | **`MOD-05`** | **CERTS & CURRENCY** | `/certs` | Part-66 AML & recurrent training tracker (HF, EWIS, FTS, badges) + live EASA **6-in-24 month recency** from Logbook |
 | **`MOD-06`** | **TOOLING** | `/tooling` | Personal & organization-shared calibrated tools inventory (torque wrenches, gauges, multimeters) with `DO NOT USE` expiry alerts & 1-click Work Order copy |
 | **`MOD-07`** | **ROSTER** | `/roster` | Multi-shift Supershift-style calendar (e.g. `Day + Overtime` same day), localized default shift types (`IT`/`EN`/`ES`), auto-calculated hours, `5-5`/`7-7` presets, hourly rates & earnings, **trilingual monthly PDF timesheet** & `.ics` export |
 | **`MOD-08`** | **ORG / TEAM** | `/orgs` | Multi-airline guild organizations with Moderators & Leads, invite codes + username onboarding, and shared **Notes & Ref** + **Tooling** spaces |
-| **`SYS`** | **ADMIN CONSOLE** | `/admin` | *Admin-only* control panel for Users & Moderators, Demo reset, SQLite Backup/Restore, and server-wide Organizations management |
+| **`SYS`** | **ADMIN CONSOLE** | `/admin` | *Admin-only* control panel for Users, Approvals & Registration Invites, Demo reset, SQLite Backup/Restore, and Organizations management |
 
 <details>
-<summary><strong>Explore module details</strong></summary>
+<summary><strong>Explore detailed capabilities of every module</strong></summary>
 
 ### `MOD-01` · LOGBOOK
 - Full CRUD (Create, Edit, Duplicate, Delete) with smart defaults from your profile and live ECAM telemetry gauges.
@@ -73,12 +107,12 @@ It brings the daily tools of a line or base AME into one fast, self-hosted web a
   - **Task Register**: Search, date range, category (`Mech`, `A`, `B1.1`, `B2`, `C`...), job type, ATA filters, multi-select bulk PDF export & bulk delete (with 1-tap select-all on desktop & mobile), desktop table + mobile cards.
   - **ATA 100 Quick Ref**: Complete ATA 05–80 directory with live logbook coverage highlighting and 1-click filtering.
   - **Aircraft Fleet**: Save your aircraft & engine combinations (e.g., `Airbus A320-200 (CFM56-5B)`) for instant dropdown selection — fleet engine updates automatically propagate to existing entries and enrich PDF/CSV exports.
-  - **Assessors**: Save certifying staff & auth numbers (e.g., `Mario Rossi - IT.145.XXX.XX`) for the `VERIFIED BY` dropdown.
+  - **Assessors**: Save certifying staff & auth numbers for the `VERIFIED BY` dropdown.
 - **Logbook PDF Export** (`internal/pdf`): 100% pure-Go vector PDF generator producing A4 Landscape **Maintenance Experience Record** sheets (11 columns, 2-line Aircraft + Engine formatting, 10-row zebra layout, automatic pagination `AVLedger - Page X of Y`, profile Name/Licence footer, inline preview or download).
 - **AMOS Experience Report & CSV Import Wizard (`AMOS / CSV ↑`)**:
   - **Live Dry-Run Preview (`/api/logbook/import/preview`)**: Auto-detects **Swiss-AS AMOS Experience Reports** (skipping report preambles, summary headers, multi-page repeated headers, and `produced by,AMOS,www.swiss-as.com` footers), AVLedger CSVs, and generic Excel CSVs (`,`, `;`, `TAB`, UTF-8 / Windows-1252).
   - **AMOS-Ready Normalization**: Converts `HH:MM` durations (e.g. `01:30` → `1.5h`), parses `DD.MM.YYYY` / `DD.Mon.YYYY` / `08DEC2026` dates, cleans multi-line descriptions, preserves sub-ATA chapters (`29-16`, `73-11`), and maps `AC` / `AC Type` / `WO / Task-No.` / `Scope` / `Skill`.
-  - **Defaults, Overrides & Deduplication**: Fill empty `Category`, `Job Type`, `Privilege`, `Station`, or `Verified By` with persisted defaults, optionally replace generic `AC Type` codes (e.g. `A32X` → `A320-200 (CFM56-5B)`), prepend an optional prefix to 3-letter AMOS `AC` codes, filter out `FOR TRAINING PURPOSE` rows, customize column mapping for any MRO export, skip duplicates atomically, and auto-sync Fleet & Assessors lists.
+  - **Defaults, Overrides & Deduplication**: Fill empty `Category`, `Job Type`, `Privilege`, `Station`, or `Verified By` with persisted defaults, optionally replace generic `AC Type` codes, prepend an optional prefix to 3-letter AMOS `AC` codes, filter out `FOR TRAINING PURPOSE` rows, customize column mapping for any MRO export, skip duplicates atomically, and auto-sync Fleet & Assessors lists.
 - **CSV Export (`CSV ↓`)**: UTF-8 BOM Excel-compatible export of all or filtered tasks.
 
 ### `MOD-02` · UTILITIES
@@ -127,7 +161,17 @@ It brings the daily tools of a line or base AME into one fast, self-hosted web a
 
 ---
 
-## Tech Stack
+## Architecture & Tech Stack
+
+Zero external databases, zero message brokers, zero runtime dependencies — **one static Go binary** serving an embedded offline-first PWA and storing everything in a single WAL-mode SQLite file.
+
+```mermaid
+flowchart LR
+    Client["Mobile PWA / Desktop Browser\n(Service Worker + Offline Cache)"] <-->|HTTPS| Proxy["Reverse Proxy\n(NPM / Traefik / Caddy)"]
+    Proxy <-->|HTTP :8090| App["AVLedger Single Go Binary\n(Embedded UI · REST API · Pure-Go PDF)"]
+    App <-->|WAL Mode| DB[("SQLite DB\n/app/data/avledger.db")]
+    App -->|Scheduled VACUUM INTO| Bak["Hot Snapshots\n/app/data/backups/"]
+```
 
 | Layer | Choice | Why |
 | :--- | :--- | :--- |
@@ -141,9 +185,9 @@ It brings the daily tools of a line or base AME into one fast, self-hosted web a
 
 ## Quick Start
 
-### Docker Compose / Portainer
+### Docker Compose / Portainer *(Recommended)*
 
-**Option A — Prebuilt Multi-Arch Image (`amd64` + `arm64`, recommended):**
+**Option A — Prebuilt Multi-Arch Image (`linux/amd64` + `linux/arm64`):**
 
 ```bash
 curl -O https://raw.githubusercontent.com/Penaz89/AVLedger/main/docker-compose.yml
@@ -160,17 +204,19 @@ docker build -t avledger:latest .
 docker compose up -d
 ```
 
-The app will be available at `http://<server-ip>:8090` with persistent SQLite storage in the `avledger_data` Docker volume (`/app/data/avledger.db`). See [DEPLOY_GUIDE.md](DEPLOY_GUIDE.md) for full Portainer & restore instructions.
+The app will be available at `http://<server-ip>:8090` with persistent SQLite storage in the `avledger_data` Docker volume (`/app/data/avledger.db`). See **[DEPLOY_GUIDE.md](DEPLOY_GUIDE.md)** for full Portainer, HTTPS reverse proxy, and restore instructions.
 
-> **First Login:** Username **`admin`**, Password **`admin`** (a mandatory password change is prompted on first sign-in).
->
+> [!IMPORTANT]
+> **First Login:** Username **`admin`**, Password **`admin`** — a mandatory password change is prompted on first sign-in.
+
+> [!WARNING]
 > **Upgrading from pre-3.0 Docker volumes:** Starting with **V3.0.0**, the container runs strictly as non-root UID/GID `10001:10001` with a read-only root filesystem (`read_only: true` + `tmpfs /tmp`). Fresh installations work automatically; if you are upgrading an existing `avledger_data` volume previously owned by `root`, run this one-time ownership fix before starting:
 > ```bash
 > docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app/data
 > ```
 
 <details>
-<summary><strong>Portainer deployment notes & troubleshooting</strong></summary>
+<summary><strong>Portainer deployment notes &amp; troubleshooting</strong></summary>
 
 - **Prebuilt GHCR image (`ghcr.io/penaz89/avledger:latest`)**: Published automatically for `linux/amd64` and `linux/arm64` via GitHub Actions. In Portainer, simply update the stack with **"Re-pull image and redeploy"** enabled.
 - **Local host builds (`pull_policy: never`)**: If you build locally on your host (`docker build -t avledger:latest .`), set `image: avledger:latest` + `pull_policy: never` and keep `build: .` out of Portainer Web Editor stacks to avoid Docker Hub `pull access denied` errors and Portainer's BuildKit HTTP/2 `listing workers for Build` issue.
@@ -183,12 +229,9 @@ The app will be available at `http://<server-ip>:8090` with persistent SQLite st
 ```bash
 go run .
 # Open http://localhost:8080
-```
 
-Run the full test suite:
-
-```bash
-go test -v ./...
+# Run the full test suite (with race detector)
+go test -race -count=1 ./...
 ```
 
 ---
@@ -207,14 +250,13 @@ go test -v ./...
 | `BACKUP_DIR` | `<DB_PATH dir>/backups` | Directory for automatic & manual SQLite `VACUUM INTO` snapshots |
 | `BACKUP_INTERVAL_HOURS` | `24` | Automatic snapshot interval in hours (`0` to disable) |
 | `BACKUP_RETENTION_DAYS` | `14` | Days to retain automatic backups (manual snapshots are kept) |
-| `DEMO_ENABLED` | `true` | Auto-seed the `demo`/`demo` sandbox account (`false` completely disables demo login, sessions, reset endpoint, and login/admin demo UI) |
+| `DEMO_ENABLED` | `true` | Auto-seed the `demo`/`demo` sandbox account (`false` completely disables demo login, sessions, reset endpoint, and demo UI) |
 | `DEMO_RESET_HOURS` | `24` | Auto-reset interval in hours for the `demo` account (`0` to disable) |
 | `REGISTRATION_MODE` | `closed` | Self-registration mode: `closed` (admin-only), `invite` (invite code/link required), `approval` (admin approves pending accounts), or `open` (instant sign-up) |
 | `MAX_USERS` | `0` | Optional hard cap on total registered non-demo users (`0` = unlimited) |
 
----
-
-## Project Structure
+<details>
+<summary><strong>Project Structure &amp; Adding a New Hub Module</strong></summary>
 
 ```text
 .
@@ -222,7 +264,7 @@ go test -v ./...
 ├── Dockerfile                  # Hardened multi-stage Alpine static build (non-root 10001:10001)
 ├── docker-compose.yml          # Hardened Portainer-ready stack (read_only, tmpfs, cap_drop, backups, demo)
 ├── internal/
-│   ├── auth/                   # SQLite sessions, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD & personal JSON export
+│   ├── auth/                   # SQLite sessions, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal JSON export
 │   ├── backup/                 # Automatic SQLite VACUUM INTO backups, retention & 1-click live restore
 │   ├── certs/                  # Certificates/deadlines CRUD + 6/24M recency engine
 │   ├── config/                 # Environment variable loader
@@ -242,10 +284,20 @@ go test -v ./...
     └── js/                     # app, api, ata, i18n, markdown, search, tools_data & modules/ (hub..orgs, profile, admin)
 ```
 
-### Adding a New Hub Module
-
+**Adding a New Hub Module:**
 1. **Back-end**: Create `internal/<module>/`, register its routes in `main.go`, and add its metadata/summary to `internal/hub/hub.go`.
 2. **Front-end**: Add `web/js/modules/<module>.js`, register it in `MODULES` inside `web/js/app.js`, and add its navigation entry in `web/index.html`.
+
+</details>
+
+---
+
+## Contributing
+
+Contributions, feedback, and real-world aviation ideas are very welcome!
+- **Other MRO CSV formats:** Using **TRAX**, **Maintenix**, **Rusada**, or **OASES**? Open an [Issue](https://github.com/Penaz89/AVLedger/issues) with a sanitized sample header so we can add native import auto-detection alongside AMOS.
+- **Translations:** Want to add French (`FR`), German (`DE`), or Portuguese (`PT`)? Pull requests are welcome.
+- **Bug reports & feature requests:** Use [GitHub Issues](https://github.com/Penaz89/AVLedger/issues).
 
 ---
 
@@ -253,4 +305,5 @@ go test -v ./...
 
 Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for details.
 
-> **Aviation Disclaimer**: AVLedger is an unofficial personal support tool and is **not** certified aviation software. Always verify torque values, pressures, MEL/CDL intervals, and maintenance procedures against current approved aircraft documentation (AMM, FIM, IPC, and the operator's approved MEL).
+> [!CAUTION]
+> **Aviation Disclaimer:** AVLedger is an unofficial personal support tool and is **not** certified aviation software. Always verify torque values, pressures, MEL/CDL intervals, and maintenance procedures against current approved aircraft documentation (AMM, FIM, IPC, and the operator's approved MEL).
