@@ -15,7 +15,7 @@
 *Dark avionics ECAM-inspired UI · Zero SaaS lock-in · Mobile-first PWA · Single static Go binary · Pure-Go Logbook PDF engine*
 
 <p>
-  <img src="https://img.shields.io/badge/Version-3.1.2-0B2545?style=flat-square" alt="Version 3.1.2" />
+  <img src="https://img.shields.io/badge/Version-3.2.0-0B2545?style=flat-square" alt="Version 3.2.0" />
   <a href="https://github.com/Penaz89/AVLedger/actions/workflows/ci-docker.yml"><img src="https://github.com/Penaz89/AVLedger/actions/workflows/ci-docker.yml/badge.svg" alt="CI &amp; Docker" /></a>
   <img src="https://img.shields.io/badge/FOSS-Self--Hosted-38D94A?style=flat-square" alt="FOSS Self-Hosted" />
   <img src="https://img.shields.io/badge/Go-1.25+-00ADD8?style=flat-square&logo=go&logoColor=white" alt="Go" />
@@ -57,7 +57,7 @@ It brings the daily tools of a line or base AME into one fast, self-hosted web a
 | **`MOD-01`** | **LOGBOOK** | `/logbook` | Maintenance Experience Record (`Mech`, `A`, `B1`, `B2`, `C`) with pure-Go Logbook PDF export, **AMOS / CSV Import Wizard**, ATA 100 Ref, Fleet & Assessors |
 | **`MOD-02`** | **UTILITIES** | `/tools` | Torque & Crowfoot, aviation converters, N₂ compensation, Hardware/Drill/Socket (`AN/NAS`) & Avionics/Electrical (`AWG`, Ohm, `M39029`) |
 | **`MOD-03`** | **MEL & DD** | `/mel` | MEL rectification expiry calculator (Cat A/B/C/D) & Deferred Defects expiry calculator (60-day standard / custom) with dual UTC/Local clocks |
-| **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** shift handover notes (interactive checklists, tables, **in-note search & filter**), AMM/FIM/IPC refs, P/Ns, and Logbook draft conversion |
+| **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** shift handover notes (interactive checklists, tables, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook draft conversion |
 | **`MOD-05`** | **CERTS & CURRENCY** | `/certs` | Part-66 AML & recurrent training tracker (HF, EWIS, FTS, badges) + live EASA **6-in-24 month recency** from Logbook |
 | **`MOD-06`** | **TOOLING** | `/tooling` | Personal & organization-shared calibrated tools inventory (torque wrenches, gauges, multimeters) with `DO NOT USE` expiry alerts & 1-click Work Order copy |
 | **`MOD-07`** | **ROSTER** | `/roster` | Multi-shift Supershift-style calendar (e.g. `Day + Overtime` same day), localized default shift types (`IT`/`EN`/`ES`), auto-calculated hours, `5-5`/`7-7` presets, hourly rates & earnings, **trilingual monthly PDF timesheet** & `.ics` export |
@@ -95,7 +95,7 @@ It brings the daily tools of a line or base AME into one fast, self-hosted web a
 
 ### `MOD-04` · NOTES & REF
 - **Personal & Team-Shared Spaces**: Choose at creation (or edit) whether a note is **`🔒 Personal`** or **`👥 Shared`** with any of your organizations, with quick space filter pills (`ALL`, `PERSONAL`, per-org tabs) and author attribution on shared cards.
-- **Full XSS-Safe Markdown, Interactive Checklists & In-Note Find/Filter**: Pure-JS Markdown rendering (headings, bold/italic, inline/fenced code, caution blockquotes, responsive tables, safe links, and **clickable `- [ ]` / `- [x]` checklists** that auto-save directly from cards or the expanded read modal), complete with a quick formatting toolbar, live Write/Preview toggle, and an **in-note search & filter bar** (`Ctrl+F` / magnifying glass icon) with match highlighting, `↑`/`↓` jump navigation, and a **`FILTER`** mode to isolate matching table rows, list items, or paragraphs.
+- **Full XSS-Safe Markdown, Interactive Checklists, Built-In Guide & In-Note Find/Filter**: Pure-JS Markdown rendering (headings, bold/italic, inline/fenced code, caution blockquotes, responsive tables, safe links, and **clickable `- [ ]` / `- [x]` checklists** that auto-save directly from cards or the expanded read modal), complete with a quick formatting toolbar, collapsible trilingual **`?` Markdown cheatsheet**, live Write/Preview toggle, an **in-note search & filter bar** (`Ctrl+F` / magnifying glass icon) with match highlighting, `↑`/`↓` jump navigation, and **`FILTER`** mode to isolate matching table rows, list items, or paragraphs — plus a **starter Markdown guide note** automatically created for new users (dynamically localized in `IT`/`EN`/`ES` while untouched, and freely editable or deletable).
 - Categorized cards (`NOTE`, `REF`, `P/N`, `DRAFT`), star pinning (`★`), 1-click copy for AMM/IPC/P/N codes, role-aware edit/pin/delete controls (Author, Org `LEAD`, or Admin), and **`→ LOGBOOK`** button (auto-stripping Markdown into clean plain text) to turn any shift note or draft directly into a pre-filled Logbook entry.
 
 ### `MOD-05` · CERTS & CURRENCY
