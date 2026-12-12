@@ -1,0 +1,70 @@
+services:
+  avledger:
+    # Option A (Recommended): Prebuilt multi-arch (amd64 + arm64) image from GitHub Container Registry
+    image: ghcr.io/penaz89/avledger:latest
+    # Option B (Local build on host via `docker build -t avledger:latest .`):
+    # Replace the image line above with:
+    # image: avledger:latest
+    # pull_policy: never
+    container_name: avledger
+    restart: unless-stopped
+    stop_grace_period: 15s
+    ports:
+      - "${AVLEDGER_PORT:-8090}:8080"
+    volumes:
+      # Persistent SQLite database (/app/data/avledger.db) and automatic backups (/app/data/backups)
+      - avledger_data:/app/data
+    environment:
+      # ── Core & Network ──
+      - TZ=Europe/Rome
+      - PORT=8080
+      - DB_PATH=/app/data/avledger.db
+      # Set to true when serving over HTTPS behind a reverse proxy (Nginx Proxy Manager / Traefik / Caddy / Cloudflare Tunnel)
+      - COOKIE_SECURE=false
+      # Optional support email displayed to logged-in users in Settings & mobile menu (leave empty to hide)
+      # - ADMIN_EMAIL=admin@example.com
+
+      # ── Automatic SQLite Hot Backups (VACUUM INTO, WAL-safe) ──
+      - BACKUP_DIR=/app/data/backups
+      # Snapshot interval in hours (0 to disable automatic backups)
+      - BACKUP_INTERVAL_HOURS=24
+      # Days to retain automatic backups (manual snapshots are always kept)
+      - BACKUP_RETENTION_DAYS=14
+
+      # ── Managed Demo Sandbox (demo / demo) ──
+      # Set to false for private production deployments without the demo account
+      - DEMO_ENABLED=true
+      # Automatic demo data reset interval in hours (0 to disable periodic reset)
+      - DEMO_RESET_HOURS=24
+
+      # ── Self-Registration Mode ──
+      # Options: closed (admin-only, default) | invite (invite code required) | approval (admin approves new users) | open (instant sign-up)
+      - REGISTRATION_MODE=closed
+      # Optional hard cap on total registered non-demo users (0 = unlimited)
+      - MAX_USERS=0
+
+      # ── Initial Admin Bootstrap (used ONLY when no admin exists yet) ──
+      # - DEFAULT_ADMIN_USER=admin
+      # - DEFAULT_ADMIN_PASS=admin
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  avledger_data:
+    name: avledger_data

@@ -1,0 +1,10 @@
+data/
+*.db
+*.db-shm
+*.db-wal
+avledger
+.git/
+idea.md
+assets/
+*.pdf
+/*.png

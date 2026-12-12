@@ -1,0 +1,597 @@
+import { apiFetch, toast, closeModal } from './api.js';
+import { applyStaticI18n, setLang, toggleLang, getLang, t, L } from './i18n.js';
+import { openGlobalSearch } from './search.js?v=__APP_VERSION__';
+import { renderHub } from './modules/hub.js?v=__APP_VERSION__';
+import { renderLogbook, triggerQuickNewTask } from './modules/logbook.js?v=__APP_VERSION__';
+import { renderTools, destroyTools } from './modules/tools.js?v=__APP_VERSION__';
+import { renderMel, destroyMel } from './modules/mel.js?v=__APP_VERSION__';
+import { renderNotes } from './modules/notes.js?v=__APP_VERSION__';
+import { renderCerts } from './modules/certs.js?v=__APP_VERSION__';
+import { renderTooling } from './modules/tooling.js?v=__APP_VERSION__';
+import { renderRoster } from './modules/roster.js?v=__APP_VERSION__';
+import { renderOrgs } from './modules/orgs.js?v=__APP_VERSION__';
+import { renderProfile } from './modules/profile.js?v=__APP_VERSION__';
+import { renderAdmin } from './modules/admin.js?v=__APP_VERSION__';
+
+// Modular Hub Route Registry — add future sub-apps here
+const MODULES = {
+    hub: { title: 'HUB', render: renderHub },
+    logbook: { title: 'LOGBOOK', render: renderLogbook },
+    tools: { title: 'UTILITIES', render: renderTools },
+    mel: { title: 'MEL & DD', render: renderMel },
+    notes: { title: 'NOTES & REF', render: renderNotes },
+    certs: { title: 'CERTS & CURRENCY', render: renderCerts },
+    tooling: { title: 'TOOLING', render: renderTooling },
+    roster: { title: 'ROSTER', render: renderRoster },
+    orgs: { title: 'ORG / TEAM', render: renderOrgs },
+    profile: { title: 'IMPOSTAZIONI', render: renderProfile },
+    admin: { title: 'ADMIN CONSOLE', render: renderAdmin, adminOnly: true },
+};
+
+const appState = {
+    user: null,
+    route: 'hub',
+    certsAlert: 0,   // 0=ok, 1=warn, 2=crit
+    toolingAlert: 0, // 0=ok, 1=warn, 2=crit
+};
+
+const MORE_SHEET_ROUTES = new Set(['tools', 'certs', 'tooling', 'roster', 'orgs', 'profile', 'admin']);
+
+function syncMoreDot() {
+    const dot = document.getElementById('mob-more-dot');
+    if (!dot) return;
+    const lvl = Math.max(appState.certsAlert, appState.toolingAlert);
+    dot.classList.remove('warn', 'crit');
+    if (lvl === 2) dot.classList.add('crit');
+    else if (lvl === 1) dot.classList.add('warn');
+}
+
+function setMoreSheetOpen(open) {
+    const sheet = document.getElementById('mob-more-sheet');
+    const backdrop = document.getElementById('mob-more-backdrop');
+    const btn = document.getElementById('mob-more-btn');
+    sheet?.classList.toggle('open', open);
+    backdrop?.classList.toggle('open', open);
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+const ctx = {
+    get user() { return appState.user; },
+    demoEnabled() { return appState.demoEnabled !== false; },
+    registrationMode() { return appState.registrationMode || 'closed'; },
+    adminEmail() { return appState.adminEmail || ''; },
+    setUser(u) {
+        appState.user = u;
+        updateSidebarUser();
+    },
+    updateLogbookBadge(count) {
+        const badge = document.getElementById('nav-logbook-badge');
+        if (badge) badge.textContent = String(count);
+    },
+    updateNotesBadge(count) {
+        ['nav-notes-badge', 'mob-sheet-notes-badge'].forEach(id => {
+            const badge = document.getElementById(id);
+            if (badge) badge.textContent = String(count);
+        });
+    },
+    updateCertsBadge(summary) {
+        if (!summary) return;
+        appState.certsAlert = summary.expired > 0 ? 2 : summary.warn > 0 ? 1 : 0;
+        syncMoreDot();
+        ['nav-certs-badge', 'mob-sheet-certs-badge'].forEach(id => {
+            const badge = document.getElementById(id);
+            if (!badge) return;
+            badge.classList.remove('warn', 'crit');
+            if (summary.expired > 0) {
+                badge.textContent = `!${summary.expired}`;
+                badge.classList.add('crit');
+            } else if (summary.warn > 0) {
+                badge.textContent = `!${summary.warn}`;
+                badge.classList.add('warn');
+            } else {
+                badge.textContent = String(summary.total || 0);
+            }
+        });
+    },
+    updateToolingBadge(summary) {
+        if (!summary) return;
+        appState.toolingAlert = summary.expired > 0 ? 2 : summary.warn > 0 ? 1 : 0;
+        syncMoreDot();
+        ['nav-tooling-badge', 'mob-sheet-tooling-badge'].forEach(id => {
+            const badge = document.getElementById(id);
+            if (!badge) return;
+            badge.classList.remove('warn', 'crit');
+            if (summary.expired > 0) {
+                badge.textContent = `!${summary.expired}`;
+                badge.classList.add('crit');
+            } else if (summary.warn > 0) {
+                badge.textContent = `!${summary.warn}`;
+                badge.classList.add('warn');
+            } else {
+                badge.textContent = String(summary.total || 0);
+            }
+        });
+    },
+    updateRosterBadge(code) {
+        ['nav-roster-badge', 'mob-sheet-roster-badge'].forEach(id => {
+            const badge = document.getElementById(id);
+            if (badge) badge.textContent = code || '—';
+        });
+    },
+    updateOrgsBadge(count) {
+        ['nav-orgs-badge', 'mob-sheet-orgs-badge'].forEach(id => {
+            const badge = document.getElementById(id);
+            if (badge) badge.textContent = String(count || 0);
+        });
+    },
+    logout() {
+        handleLogout();
+    },
+    setLanguage(lang) {
+        if (lang === getLang()) return;
+        setLang(lang);
+        applyStaticI18n();
+        if (appState.user && !appState.user.must_change_pw) {
+            navigateTo(appState.route, {}, false);
+        }
+    },
+    toggleLanguage() {
+        toggleLang();
+        applyStaticI18n();
+        if (appState.user && !appState.user.must_change_pw) {
+            navigateTo(appState.route, {}, false);
+        }
+    },
+    navigate(route, params = {}) {
+        navigateTo(route, params, true);
+    },
+};
+
+function showView(id) {
+    ['auth-view', 'changepw-view', 'shell-view'].forEach(v => {
+        document.getElementById(v)?.classList.toggle('active', v === id);
+    });
+}
+
+function updateSidebarUser() {
+    const u = appState.user;
+    if (!u) return;
+    const nameEl = document.getElementById('sidebar-user-name');
+    const metaEl = document.getElementById('sidebar-user-meta');
+    const mobUserEl = document.getElementById('mob-sheet-user-meta');
+    if (nameEl) nameEl.textContent = u.full_name || u.username;
+    if (metaEl) metaEl.textContent = u.licence_number ? `AML · ${u.licence_number}` : `${u.default_category || 'PART-66'} · ${u.username}`;
+    if (mobUserEl) mobUserEl.textContent = u.username;
+
+    const isAdmin = Boolean(u.is_admin);
+    document.getElementById('nav-admin-item')?.classList.toggle('hidden', !isAdmin);
+    document.getElementById('mob-sheet-admin-tile')?.classList.toggle('hidden', !isAdmin);
+
+    const emailLink = document.getElementById('mob-admin-email-link');
+    if (emailLink) {
+        const em = appState.adminEmail || '';
+        if (em) {
+            emailLink.href = `mailto:${encodeURIComponent(em)}?subject=AVLedger%20Support`;
+            emailLink.classList.remove('hidden');
+        } else {
+            emailLink.href = '#';
+            emailLink.classList.add('hidden');
+        }
+    }
+}
+
+function parseRouteFromPath() {
+    const seg = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0];
+    if (seg === 'ata') return 'logbook';
+    return MODULES[seg] ? seg : 'hub';
+}
+
+async function navigateTo(route, params = {}, pushHistory = true) {
+    if (route === 'ata') {
+        route = 'logbook';
+        params = { ...params, tab: 'ata' };
+    }
+    if (!MODULES[route] || (MODULES[route].adminOnly && !appState.user?.is_admin)) {
+        route = 'hub';
+    }
+    destroyTools();
+    destroyMel();
+    appState.route = route;
+    closeModal();
+    setMoreSheetOpen(false);
+
+    if (pushHistory) {
+        const targetPath = route === 'hub' ? '/' : `/${route}`;
+        if (window.location.pathname !== targetPath) {
+            window.history.pushState({ route }, '', targetPath);
+        }
+    }
+
+    // Highlight active desktop & mobile nav buttons
+    document.querySelectorAll('[data-route]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.route === route);
+    });
+    document.getElementById('mob-more-btn')?.classList.toggle('active', MORE_SHEET_ROUTES.has(route));
+
+    const mobTitle = document.getElementById('mobile-page-title');
+    if (mobTitle) mobTitle.textContent = route === 'profile' ? t('nav_profile') : MODULES[route].title;
+
+    const root = document.getElementById('module-root');
+    await MODULES[route].render(root, ctx, params);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+async function handleLogout() {
+    try {
+        await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+        // ignore
+    }
+    setMoreSheetOpen(false);
+    document.getElementById('nav-admin-item')?.classList.add('hidden');
+    document.getElementById('mob-sheet-admin-tile')?.classList.add('hidden');
+    clearOfflineAPICache();
+    appState.user = null;
+    showView('auth-view');
+    document.getElementById('login-password').value = '';
+}
+
+function clearOfflineAPICache() {
+    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_API_CACHE' });
+    }
+}
+
+function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController) {
+            toast(L(
+                'Nuova versione pronta — ricarica per aggiornare',
+                'New version ready — reload to update',
+                'Nueva versión lista — recarga para actualizar'
+            ), 'ok');
+        }
+    });
+}
+
+function setupOfflineStatus() {
+    const banner = document.getElementById('offline-banner');
+    const txt = document.getElementById('offline-banner-text');
+    let isOfflineUI = false;
+
+    const syncBanner = (offline) => {
+        isOfflineUI = offline;
+        if (!banner) return;
+        if (txt) {
+            txt.textContent = L(
+                'MODALITÀ OFFLINE · UTILITIES & MEL/DD OPERATIVI · DATI IN SOLA LETTURA DA CACHE',
+                'OFFLINE MODE · UTILITIES & MEL/DD ACTIVE · READ-ONLY CACHED DATA',
+                'MODO OFFLINE · UTILITIES Y MEL/DD ACTIVOS · DATOS EN SOLO LECTURA DESDE CACHÉ'
+            );
+        }
+        banner.classList.toggle('hidden', !offline);
+    };
+
+    syncBanner(!navigator.onLine);
+    window.addEventListener('offline', () => syncBanner(true));
+    window.addEventListener('online', () => {
+        if (isOfflineUI) {
+            toast(L('Connessione ripristinata', 'Connection restored', 'Conexión restablecida'), 'ok');
+        }
+        syncBanner(false);
+    });
+    window.addEventListener('avledger:offline-cache', () => syncBanner(true));
+    window.addEventListener('avledger:online-fresh', () => {
+        if (isOfflineUI && navigator.onLine) syncBanner(false);
+    });
+}
+
+function switchAuthTab(mode) {
+    const isReg = mode === 'register' && (appState.registrationMode && appState.registrationMode !== 'closed');
+    document.getElementById('auth-form')?.classList.toggle('hidden', isReg);
+    document.getElementById('register-form')?.classList.toggle('hidden', !isReg);
+    document.querySelectorAll('[data-auth-tab]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.authTab === (isReg ? 'register' : 'login'));
+    });
+    const errEl = document.getElementById('auth-error');
+    const okEl = document.getElementById('auth-success');
+    if (errEl) errEl.textContent = '';
+    if (okEl) okEl.textContent = '';
+}
+
+function bindEvents() {
+    // Auth mode tabs (Login / Register)
+    document.querySelectorAll('[data-auth-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+    });
+
+    // Login
+    document.getElementById('auth-form').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const errEl = document.getElementById('auth-error');
+        const okEl = document.getElementById('auth-success');
+        errEl.textContent = '';
+        if (okEl) okEl.textContent = '';
+
+        const username = document.getElementById('login-username').value.trim();
+        const password = document.getElementById('login-password').value;
+
+        try {
+            const res = await apiFetch('/api/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({ username, password }),
+            });
+            appState.user = res.user;
+            appState.adminEmail = res.admin_email || '';
+            if (res.user.must_change_pw) {
+                document.getElementById('force-old-pw').value = password;
+                showView('changepw-view');
+            } else {
+                enterShell();
+            }
+        } catch (err) {
+            errEl.textContent = err.message;
+        }
+    });
+
+    // Self-registration
+    document.getElementById('register-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const errEl = document.getElementById('auth-error');
+        const okEl = document.getElementById('auth-success');
+        const submitBtn = document.getElementById('reg-submit-btn');
+        errEl.textContent = '';
+        if (okEl) okEl.textContent = '';
+
+        const username = document.getElementById('reg-username').value.trim();
+        const password = document.getElementById('reg-password').value;
+        const conf = document.getElementById('reg-conf-password').value;
+        if (password !== conf) {
+            errEl.textContent = L('Le password non coincidono', 'Passwords do not match', 'Las contraseñas no coinciden');
+            return;
+        }
+
+        const payload = {
+            username,
+            password,
+            full_name: document.getElementById('reg-fullname').value.trim(),
+            organization: document.getElementById('reg-org').value.trim(),
+            invite_code: document.getElementById('reg-invite-code')?.value.trim().toUpperCase() || '',
+            website: document.getElementById('reg-website')?.value || '',
+        };
+
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+            const res = await apiFetch('/api/auth/register', {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            });
+            ev.target.reset();
+            if (res.pending_approval) {
+                switchAuthTab('login');
+                if (okEl) {
+                    okEl.textContent = L(
+                        "Richiesta inviata! Il tuo account verrà attivato appena approvato dall'amministratore.",
+                        'Request submitted! Your account will be active once approved by an administrator.',
+                        '¡Solicitud enviada! Tu cuenta se activará en cuanto la apruebe un administrador.'
+                    );
+                }
+                toast(L('Registrazione inviata in attesa di approvazione', 'Registration pending admin approval', 'Registro pendiente de aprobación'), 'ok');
+            } else {
+                appState.user = res.user;
+                appState.adminEmail = res.admin_email || '';
+                // Clean any ?invite= query from URL after successful registration
+                if (window.location.search.includes('invite=')) {
+                    history.replaceState({}, '', '/');
+                }
+                toast(L('Account creato — benvenuto in AVLedger!', 'Account created — welcome to AVLedger!', '¡Cuenta creada — bienvenido a AVLedger!'), 'ok');
+                enterShell();
+            }
+        } catch (err) {
+            errEl.textContent = err.message;
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
+        }
+    });
+
+    // Quick-fill demo credentials from login disclaimer
+    document.getElementById('fill-demo-btn')?.addEventListener('click', () => {
+        switchAuthTab('login');
+        const u = document.getElementById('login-username');
+        const p = document.getElementById('login-password');
+        if (u) u.value = 'demo';
+        if (p) p.value = 'demo';
+        document.querySelector('#auth-form button[type="submit"]')?.focus();
+    });
+
+    // Forced first-login password change
+    document.getElementById('force-changepw-form').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const errEl = document.getElementById('force-changepw-error');
+        errEl.textContent = '';
+
+        const oldPassword = document.getElementById('force-old-pw').value;
+        const newPassword = document.getElementById('force-new-pw').value;
+        const conf = document.getElementById('force-conf-pw').value;
+        if (newPassword !== conf) {
+            errEl.textContent = L('Le password non coincidono', 'Passwords do not match', 'Las contraseñas no coinciden');
+            return;
+        }
+        try {
+            const res = await apiFetch('/api/auth/change-password', {
+                method: 'POST',
+                body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+            });
+            appState.user = res.user;
+            toast(L('Password aggiornata', 'Password updated', 'Contraseña actualizada'), 'ok');
+            enterShell();
+        } catch (err) {
+            errEl.textContent = err.message;
+        }
+    });
+
+    // Navigation clicks
+    document.querySelectorAll('[data-route]').forEach(btn => {
+        btn.addEventListener('click', () => navigateTo(btn.dataset.route));
+    });
+    document.getElementById('mob-more-btn')?.addEventListener('click', () => {
+        const isOpen = document.getElementById('mob-more-sheet')?.classList.contains('open');
+        setMoreSheetOpen(!isOpen);
+    });
+    document.getElementById('mob-more-backdrop')?.addEventListener('click', () => setMoreSheetOpen(false));
+    document.getElementById('mob-more-close')?.addEventListener('click', () => setMoreSheetOpen(false));
+    document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') setMoreSheetOpen(false);
+    });
+    document.getElementById('sidebar-brand-home')?.addEventListener('click', () => navigateTo('hub'));
+    document.getElementById('mobile-brand-home')?.addEventListener('click', () => navigateTo('hub'));
+    document.getElementById('sidebar-utc-clock')?.addEventListener('click', () => navigateTo('mel', { tab: 'mel' }));
+    document.getElementById('mobile-utc-clock')?.addEventListener('click', () => navigateTo('mel', { tab: 'mel' }));
+
+    // Global Search buttons & Ctrl+K / Cmd+K shortcut
+    document.getElementById('sidebar-search-btn')?.addEventListener('click', () => openGlobalSearch(ctx));
+    document.getElementById('mob-search-btn')?.addEventListener('click', () => openGlobalSearch(ctx));
+    document.getElementById('mob-sheet-search-btn')?.addEventListener('click', () => {
+        setMoreSheetOpen(false);
+        openGlobalSearch(ctx);
+    });
+
+    // Mobile quick '+' task button
+    document.getElementById('mob-quick-add')?.addEventListener('click', () => {
+        if (appState.route === 'logbook') {
+            triggerQuickNewTask(ctx);
+        } else {
+            navigateTo('logbook', { action: 'new' });
+        }
+    });
+
+    // Logout
+    document.getElementById('logout-btn-sidebar')?.addEventListener('click', handleLogout);
+    document.getElementById('logout-btn-mobile')?.addEventListener('click', handleLogout);
+
+    // Language picker (delegated across auth, sidebar, mobile sheet, and settings)
+    document.addEventListener('click', (ev) => {
+        const btn = ev.target?.closest?.('[data-set-lang]');
+        if (!btn) return;
+        ctx.setLanguage(btn.dataset.setLang);
+    });
+
+    // Browser back/forward
+    window.addEventListener('popstate', () => {
+        if (appState.user && !appState.user.must_change_pw) {
+            navigateTo(parseRouteFromPath(), {}, false);
+        }
+    });
+
+    // Keyboard shortcuts: Ctrl+K / Cmd+K opens global search; ESC closes modals
+    window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            if (appState.user && !appState.user.must_change_pw) {
+                e.preventDefault();
+                openGlobalSearch(ctx);
+            }
+            return;
+        }
+        if (e.key === 'Escape') closeModal();
+    });
+}
+
+function enterShell() {
+    updateSidebarUser();
+    showView('shell-view');
+    navigateTo(parseRouteFromPath(), {}, false);
+}
+
+function startGlobalUTCClock() {
+    const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const tick = () => {
+        const now = new Date();
+        const timeStr = `${pad2(now.getUTCHours())}:${pad2(now.getUTCMinutes())}:${pad2(now.getUTCSeconds())} Z`;
+        const dateStr = `${pad2(now.getUTCDate())} ${MONTHS[now.getUTCMonth()]} ${now.getUTCFullYear()}`;
+        const sideT = document.getElementById('sidebar-utc-time');
+        const sideD = document.getElementById('sidebar-utc-date');
+        const mobT = document.getElementById('mobile-utc-time');
+        if (sideT) sideT.textContent = timeStr;
+        if (sideD) sideD.textContent = dateStr;
+        if (mobT) mobT.textContent = timeStr;
+    };
+    tick();
+    setInterval(tick, 1000);
+}
+
+function startPresenceHeartbeat() {
+    const ping = () => {
+        if (!appState.user || document.visibilityState !== 'visible') return;
+        fetch('/api/auth/ping', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+    };
+    setInterval(ping, 60000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') ping();
+    });
+}
+
+async function loadServerFlags() {
+    try {
+        const res = await fetch('/api/health', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        const demoOn = data.demo_enabled !== false;
+        const regMode = String(data.registration_mode || 'closed').toLowerCase();
+        appState.demoEnabled = demoOn;
+        appState.registrationMode = regMode;
+
+        document.getElementById('auth-demo-box')?.classList.toggle('hidden', !demoOn);
+        const regAllowed = regMode === 'invite' || regMode === 'approval' || regMode === 'open';
+        document.getElementById('auth-mode-tabs')?.classList.toggle('hidden', !regAllowed);
+        document.getElementById('reg-invite-wrap')?.classList.toggle('hidden', regMode !== 'invite');
+        const invInput = document.getElementById('reg-invite-code');
+        if (invInput) invInput.required = regMode === 'invite';
+        document.getElementById('reg-approval-note')?.classList.toggle('hidden', regMode !== 'approval');
+
+        // Support direct invite links: /?invite=AVL-XXXX-XXXX
+        if (regAllowed) {
+            const urlInvite = new URLSearchParams(window.location.search).get('invite');
+            if (urlInvite && urlInvite.trim()) {
+                if (invInput) invInput.value = urlInvite.trim().toUpperCase();
+                switchAuthTab('register');
+            }
+        }
+    } catch {
+        // Offline or unreachable — leave demo & register hidden
+    }
+}
+
+async function bootstrap() {
+    applyStaticI18n();
+    bindEvents();
+    startGlobalUTCClock();
+    startPresenceHeartbeat();
+    registerServiceWorker();
+    setupOfflineStatus();
+
+    const flagsPromise = loadServerFlags();
+
+    try {
+        const res = await apiFetch('/api/auth/me');
+        appState.user = res.user;
+        appState.adminEmail = res.admin_email || '';
+        await flagsPromise;
+        if (res.user.must_change_pw) {
+            showView('changepw-view');
+        } else {
+            enterShell();
+        }
+    } catch (err) {
+        await flagsPromise;
+        if (err && err.status === 401) {
+            clearOfflineAPICache();
+        }
+        showView('auth-view');
+    }
+}
+
+bootstrap();

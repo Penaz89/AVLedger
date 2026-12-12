@@ -1,0 +1,400 @@
+package hub
+
+import (
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"avledger/internal/auth"
+	"avledger/internal/certs"
+	"avledger/internal/logbook"
+	"avledger/internal/notes"
+	"avledger/internal/orgs"
+	"avledger/internal/roster"
+	"avledger/internal/tooling"
+)
+
+type AppModule struct {
+	ID          string `json:"id"`
+	Code        string `json:"code"`
+	Name        string `json:"name"`
+	Route       string `json:"route"`
+	Status      string `json:"status"` // "ACTIVE" or "PLANNED"
+	Category    string `json:"category"`
+	Description string `json:"description"`
+	MetricLabel string `json:"metric_label,omitempty"`
+	MetricValue string `json:"metric_value,omitempty"`
+}
+
+type Service struct {
+	DB      *sql.DB
+	Auth    *auth.Service
+	Logbook *logbook.Service
+	Notes   *notes.Service
+	Certs   *certs.Service
+	Tooling *tooling.Service
+	Roster  *roster.Service
+	Orgs    *orgs.Service
+}
+
+func NewService(db *sql.DB, authSvc *auth.Service, lbSvc *logbook.Service, notesSvc *notes.Service, certsSvc *certs.Service, toolSvc *tooling.Service, rosterSvc *roster.Service, orgsSvc *orgs.Service) *Service {
+	return &Service{DB: db, Auth: authSvc, Logbook: lbSvc, Notes: notesSvc, Certs: certsSvc, Tooling: toolSvc, Roster: rosterSvc, Orgs: orgsSvc}
+}
+
+func (s *Service) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/hub/overview", s.Auth.RequireAuth(s.handleOverview))
+	mux.HandleFunc("GET /api/hub/search", s.Auth.RequireAuth(s.handleSearch))
+}
+
+func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+
+	stats, err := s.Logbook.ComputeStats(u.ID)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Errore caricamento hub"})
+		return
+	}
+
+	// Recent 5 logbook entries for Hub live feed
+	rows, err := s.DB.Query(`
+		SELECT id, user_id, entry_date, aircraft_type, reg_marks, task_detail,
+		       category, job_type, ata, work_order, duration, verified_by,
+		       task_type, privilege, station, notes, created_at, updated_at
+		FROM logbook_entries
+		WHERE user_id = ?
+		ORDER BY entry_date DESC, id DESC
+		LIMIT 5`, u.ID)
+
+	recent := []logbook.Entry{}
+	if err == nil {
+		for rows.Next() {
+			var e logbook.Entry
+			if rows.Scan(
+				&e.ID, &e.UserID, &e.Date, &e.AircraftType, &e.RegMarks, &e.TaskDetail,
+				&e.Category, &e.JobType, &e.ATA, &e.WorkOrder, &e.Duration, &e.VerifiedBy,
+				&e.TaskType, &e.Privilege, &e.Station, &e.Notes, &e.CreatedAt, &e.UpdatedAt,
+			) == nil {
+				recent = append(recent, e)
+			}
+		}
+		rows.Close()
+	}
+
+	modules := []AppModule{
+		{
+			ID:          "logbook",
+			Code:        "MOD-01",
+			Name:        "LOGBOOK",
+			Route:       "logbook",
+			Status:      "ACTIVE",
+			Category:    "PART-66",
+			Description: "Maintenance Experience Record conforme modello EASA con ATA 100 Quick Ref, Flotta e Assessors integrati ed export PDF ufficiale.",
+		},
+		{
+			ID:          "tools",
+			Code:        "MOD-02",
+			Name:        "UTILITIES",
+			Route:       "tools",
+			Status:      "ACTIVE",
+			Category:    "FIELD UTILITIES",
+			Description: "Calcolatori avionici da linea: Torque & Crowfoot, conversioni pressione/fuel/pollici, compensazione N₂, Hardware/Drill AN/NAS e Avionics AWG/Ohm.",
+		},
+		{
+			ID:          "mel",
+			Code:        "MOD-03",
+			Name:        "MEL & DD",
+			Route:       "mel",
+			Status:      "ACTIVE",
+			Category:    "MEL / DD",
+			Description: "Calcolatore rapido scadenze MEL (Cat A/B/C/D) e Deferred Defects (60 giorni standard o custom) con orologio UTC.",
+		},
+		{
+			ID:          "notes",
+			Code:        "MOD-04",
+			Name:        "NOTES & REF",
+			Route:       "notes",
+			Status:      "ACTIVE",
+			Category:    "SHIFT / REF",
+			Description: "Appunti di turno, riferimenti AMM/FIM/IPC, Part Number ricorrenti e bozze veloci convertibili in task del Logbook.",
+		},
+		{
+			ID:          "certs",
+			Code:        "MOD-05",
+			Name:        "CERTS & CURRENCY",
+			Route:       "certs",
+			Status:      "ACTIVE",
+			Category:    "COMPLIANCE",
+			Description: "Scadenziario licenze, corsi ricorrenti (HF/EWIS/FTS), badge e monitor recency EASA 6 mesi su 24 live dal Logbook.",
+		},
+		{
+			ID:          "tooling",
+			Code:        "MOD-06",
+			Name:        "TOOLING",
+			Route:       "tooling",
+			Status:      "ACTIVE",
+			Category:    "CALIBRATION",
+			Description: "Registro strumenti tarati (dinamometriche, manometri, multimetri) con S/N, scadenze calibrazione e copia rapida per Work Order.",
+		},
+		{
+			ID:          "roster",
+			Code:        "MOD-07",
+			Name:        "ROSTER",
+			Route:       "roster",
+			Status:      "ACTIVE",
+			Category:    "SHIFTS / ROTA",
+			Description: "Calendario turni in stile Supershift con tap-to-paint, rotazioni automatiche fino a 2 anni, straordinari, ferie, statistiche ed export .ics.",
+		},
+		{
+			ID:          "orgs",
+			Code:        "MOD-08",
+			Name:        "ORG / TEAM",
+			Route:       "orgs",
+			Status:      "ACTIVE",
+			Category:    "GUILDS / SHARED",
+			Description: "Organizzazioni e team compagnia con codici invito, moderatori, membri multi-compagnia e bacheca Notes & Ref condivisa.",
+		},
+	}
+
+	var notesStats notes.Stats
+	if s.Notes != nil {
+		notesStats, _ = s.Notes.ComputeStats(u.ID)
+	}
+	var certsSummary certs.Summary
+	if s.Certs != nil {
+		certsSummary, _, _ = s.Certs.ComputeSummary(u.ID)
+	}
+	var toolingSummary tooling.Summary
+	if s.Tooling != nil {
+		toolingSummary, _, _ = s.Tooling.ComputeSummary(u.ID)
+	}
+	var rosterSummary roster.HubSummary
+	if s.Roster != nil {
+		rosterSummary, _ = s.Roster.ComputeHubSummary(u.ID)
+	}
+	var orgsSummary orgs.HubSummary
+	if s.Orgs != nil {
+		orgsSummary, _ = s.Orgs.ComputeSummary(u.ID)
+	}
+
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"modules": modules,
+		"logbook": stats,
+		"notes":   notesStats,
+		"certs":   certsSummary,
+		"tooling": toolingSummary,
+		"roster":  rosterSummary,
+		"orgs":    orgsSummary,
+		"recent":  recent,
+	})
+}
+
+type searchLogbookItem struct {
+	ID           int64   `json:"id"`
+	Date         string  `json:"date"`
+	AircraftType string  `json:"aircraft_type"`
+	RegMarks     string  `json:"reg_marks"`
+	ATA          string  `json:"ata"`
+	WorkOrder    string  `json:"work_order"`
+	TaskDetail   string  `json:"task_detail"`
+	Category     string  `json:"category"`
+	Duration     float64 `json:"duration"`
+}
+
+type searchNoteItem struct {
+	ID            int64  `json:"id"`
+	Kind          string `json:"kind"`
+	Title         string `json:"title"`
+	ReferenceCode string `json:"reference_code"`
+	ATA           string `json:"ata"`
+	RegMarks      string `json:"reg_marks"`
+	OrgID         *int64 `json:"org_id"`
+	OrgCode       string `json:"org_code,omitempty"`
+	OrgName       string `json:"org_name,omitempty"`
+	Pinned        bool   `json:"pinned"`
+}
+
+type searchToolItem struct {
+	ID           int64  `json:"id"`
+	Category     string `json:"category"`
+	Name         string `json:"name"`
+	PartNumber   string `json:"part_number"`
+	SerialNumber string `json:"serial_number"`
+	ToolID       string `json:"tool_id"`
+	CalDue       string `json:"cal_due"`
+	Location     string `json:"location"`
+	OrgID        *int64 `json:"org_id"`
+	OrgCode      string `json:"org_code,omitempty"`
+	OrgName      string `json:"org_name,omitempty"`
+}
+
+type searchCertItem struct {
+	ID         int64  `json:"id"`
+	Category   string `json:"category"`
+	Name       string `json:"name"`
+	CertNumber string `json:"cert_number"`
+	Issuer     string `json:"issuer"`
+	ExpiryDate string `json:"expiry_date"`
+}
+
+type searchRosterItem struct {
+	ID        int64   `json:"id"`
+	ShiftDate string  `json:"shift_date"`
+	ShiftCode string  `json:"shift_code"`
+	ShiftName string  `json:"shift_name"`
+	Color     string  `json:"color"`
+	Hours     float64 `json:"hours"`
+	Notes     string  `json:"notes"`
+}
+
+func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
+	u := auth.CurrentUser(r)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+
+	lbItems := []searchLogbookItem{}
+	noteItems := []searchNoteItem{}
+	toolItems := []searchToolItem{}
+	certItems := []searchCertItem{}
+	rosterItems := []searchRosterItem{}
+
+	if q != "" {
+		like := "%" + q + "%"
+
+		// 1. Logbook entries (user-owned)
+		if rows, err := s.DB.Query(`
+			SELECT id, entry_date, aircraft_type, reg_marks, ata, work_order, task_detail, category, duration
+			FROM logbook_entries
+			WHERE user_id = ?
+			  AND (
+			      task_detail LIKE ? OR reg_marks LIKE ? OR aircraft_type LIKE ? OR
+			      ata LIKE ? OR work_order LIKE ? OR verified_by LIKE ? OR station LIKE ? OR notes LIKE ?
+			  )
+			ORDER BY entry_date DESC, id DESC
+			LIMIT 6`,
+			u.ID, like, like, like, like, like, like, like, like,
+		); err == nil {
+			for rows.Next() {
+				var it searchLogbookItem
+				if rows.Scan(&it.ID, &it.Date, &it.AircraftType, &it.RegMarks, &it.ATA, &it.WorkOrder, &it.TaskDetail, &it.Category, &it.Duration) == nil {
+					lbItems = append(lbItems, it)
+				}
+			}
+			rows.Close()
+		}
+
+		// 2. Notes & Ref (personal + accessible orgs)
+		if rows, err := s.DB.Query(`
+			SELECT n.id, n.kind, n.title, n.reference_code, n.ata, n.reg_marks,
+			       n.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''), n.pinned
+			FROM user_notes n
+			LEFT JOIN organizations o ON o.id = n.org_id
+			LEFT JOIN organization_members mym ON mym.org_id = n.org_id AND mym.user_id = ?
+			WHERE ((n.org_id IS NULL AND n.user_id = ?) OR (n.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
+			  AND (
+			      n.title LIKE ? OR n.body LIKE ? OR n.reference_code LIKE ? OR
+			      n.ata LIKE ? OR n.reg_marks LIKE ? OR n.aircraft_type LIKE ? OR
+			      COALESCE(o.name, '') LIKE ? OR COALESCE(o.code, '') LIKE ?
+			  )
+			ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC
+			LIMIT 6`,
+			u.ID, u.ID, like, like, like, like, like, like, like, like,
+		); err == nil {
+			for rows.Next() {
+				var it searchNoteItem
+				var orgID sql.NullInt64
+				if rows.Scan(&it.ID, &it.Kind, &it.Title, &it.ReferenceCode, &it.ATA, &it.RegMarks, &orgID, &it.OrgCode, &it.OrgName, &it.Pinned) == nil {
+					if orgID.Valid {
+						v := orgID.Int64
+						it.OrgID = &v
+					}
+					noteItems = append(noteItems, it)
+				}
+			}
+			rows.Close()
+		}
+
+		// 3. Tooling (personal + accessible orgs)
+		if rows, err := s.DB.Query(`
+			SELECT t.id, t.category, t.name, t.part_number, t.serial_number, t.tool_id, t.cal_due, t.location,
+			       t.org_id, COALESCE(o.code, ''), COALESCE(o.name, '')
+			FROM user_tools t
+			LEFT JOIN organizations o ON o.id = t.org_id
+			LEFT JOIN organization_members mym ON mym.org_id = t.org_id AND mym.user_id = ?
+			WHERE ((t.org_id IS NULL AND t.user_id = ?) OR (t.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
+			  AND (
+			      t.name LIKE ? OR t.part_number LIKE ? OR t.serial_number LIKE ? OR
+			      t.tool_id LIKE ? OR t.location LIKE ? OR t.measure_range LIKE ? OR t.notes LIKE ? OR
+			      COALESCE(o.name, '') LIKE ? OR COALESCE(o.code, '') LIKE ?
+			  )
+			ORDER BY t.cal_due ASC, t.name ASC
+			LIMIT 6`,
+			u.ID, u.ID, like, like, like, like, like, like, like, like, like,
+		); err == nil {
+			for rows.Next() {
+				var it searchToolItem
+				var orgID sql.NullInt64
+				if rows.Scan(&it.ID, &it.Category, &it.Name, &it.PartNumber, &it.SerialNumber, &it.ToolID, &it.CalDue, &it.Location, &orgID, &it.OrgCode, &it.OrgName) == nil {
+					if orgID.Valid {
+						v := orgID.Int64
+						it.OrgID = &v
+					}
+					toolItems = append(toolItems, it)
+				}
+			}
+			rows.Close()
+		}
+
+		// 4. Certs & Currency (user-owned)
+		if rows, err := s.DB.Query(`
+			SELECT id, category, name, cert_number, issuer, expiry_date
+			FROM user_certs
+			WHERE user_id = ?
+			  AND (name LIKE ? OR cert_number LIKE ? OR issuer LIKE ? OR category LIKE ? OR notes LIKE ?)
+			ORDER BY expiry_date ASC, name ASC
+			LIMIT 6`,
+			u.ID, like, like, like, like, like,
+		); err == nil {
+			for rows.Next() {
+				var it searchCertItem
+				if rows.Scan(&it.ID, &it.Category, &it.Name, &it.CertNumber, &it.Issuer, &it.ExpiryDate) == nil {
+					certItems = append(certItems, it)
+				}
+			}
+			rows.Close()
+		}
+
+		// 5. Roster shifts (user-owned)
+		if rows, err := s.DB.Query(`
+			SELECT id, shift_date, shift_code, shift_name, color, hours, notes
+			FROM user_roster_days
+			WHERE user_id = ?
+			  AND (shift_code LIKE ? OR shift_name LIKE ? OR notes LIKE ? OR shift_date LIKE ?)
+			ORDER BY shift_date DESC, slot ASC, id DESC
+			LIMIT 6`,
+			u.ID, like, like, like, like,
+		); err == nil {
+			for rows.Next() {
+				var it searchRosterItem
+				if rows.Scan(&it.ID, &it.ShiftDate, &it.ShiftCode, &it.ShiftName, &it.Color, &it.Hours, &it.Notes) == nil {
+					rosterItems = append(rosterItems, it)
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	total := len(lbItems) + len(noteItems) + len(toolItems) + len(certItems) + len(rosterItems)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"q":       q,
+		"total":   total,
+		"logbook": lbItems,
+		"notes":   noteItems,
+		"tooling": toolItems,
+		"certs":   certItems,
+		"roster":  rosterItems,
+	})
+}

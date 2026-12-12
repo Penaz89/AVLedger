@@ -1,0 +1,711 @@
+package backup
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"avledger/internal/auth"
+)
+
+var validBackupName = regexp.MustCompile(`^avledger_(auto|manual|pre_restore)_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.db$`)
+
+type Options struct {
+	DBPath        string
+	BackupDir     string
+	IntervalHours int
+	RetentionDays int
+}
+
+type BackupInfo struct {
+	Name      string `json:"name"`
+	Kind      string `json:"kind"` // "auto" or "manual"
+	SizeBytes int64  `json:"size_bytes"`
+	CreatedAt string `json:"created_at"` // RFC3339
+}
+
+type Service struct {
+	DB   *sql.DB
+	Auth *auth.Service
+	Opts Options
+	mu   sync.Mutex
+}
+
+func NewService(db *sql.DB, authSvc *auth.Service, opts Options) *Service {
+	if strings.TrimSpace(opts.BackupDir) == "" {
+		opts.BackupDir = filepath.Join(filepath.Dir(opts.DBPath), "backups")
+	}
+	if opts.RetentionDays <= 0 {
+		opts.RetentionDays = 14
+	}
+	return &Service{
+		DB:   db,
+		Auth: authSvc,
+		Opts: opts,
+	}
+}
+
+func (s *Service) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/admin/backups", s.Auth.RequireAdmin(s.handleList))
+	mux.HandleFunc("POST /api/admin/backups", s.Auth.RequireAdmin(s.handleCreate))
+	mux.HandleFunc("GET /api/admin/backups/live", s.Auth.RequireAdmin(s.handleDownloadLive))
+	mux.HandleFunc("POST /api/admin/backups/restore-upload", s.Auth.RequireAdmin(s.handleRestoreUpload))
+	mux.HandleFunc("GET /api/admin/backups/{name}/download", s.Auth.RequireAdmin(s.handleDownloadFile))
+	mux.HandleFunc("POST /api/admin/backups/{name}/restore", s.Auth.RequireAdmin(s.handleRestoreFile))
+	mux.HandleFunc("DELETE /api/admin/backups/{name}", s.Auth.RequireAdmin(s.handleDelete))
+}
+
+// Start launches the automatic background SQLite backup scheduler until ctx is cancelled.
+func (s *Service) Start(ctx context.Context) {
+	if s.Opts.IntervalHours <= 0 {
+		log.Println("backup: automatic SQLite backups disabled (BACKUP_INTERVAL_HOURS=0)")
+		return
+	}
+
+	if err := os.MkdirAll(s.Opts.BackupDir, 0o755); err != nil {
+		log.Printf("backup: failed to create backup dir %s: %v", s.Opts.BackupDir, err)
+		return
+	}
+
+	interval := time.Duration(s.Opts.IntervalHours) * time.Hour
+	log.Printf("backup: scheduler active (dir=%s, every=%dh, retention=%dd)",
+		s.Opts.BackupDir, s.Opts.IntervalHours, s.Opts.RetentionDays)
+
+	checkAndRun := func() {
+		if s.shouldRunAutoBackup(interval) {
+			info, err := s.CreateSnapshot("auto")
+			if err != nil {
+				log.Printf("backup: automatic snapshot failed: %v", err)
+				return
+			}
+			pruned := s.PruneOldAutoBackups()
+			log.Printf("backup: automatic snapshot saved (%s, %d bytes, pruned=%d)",
+				info.Name, info.SizeBytes, pruned)
+		}
+	}
+
+	go func() {
+		// Short initial delay so HTTP server is immediately ready first
+		select {
+		case <-time.After(3 * time.Second):
+			checkAndRun()
+		case <-ctx.Done():
+			return
+		}
+
+		ticker := time.NewTicker(1 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				checkAndRun()
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+}
+
+func (s *Service) shouldRunAutoBackup(interval time.Duration) bool {
+	items, err := s.ListBackups()
+	if err != nil {
+		return true
+	}
+	for _, it := range items {
+		if it.Kind != "auto" {
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339, it.CreatedAt)
+		if err != nil {
+			continue
+		}
+		// ListBackups is sorted newest first
+		return time.Since(ts) >= interval
+	}
+	return true
+}
+
+// CreateSnapshot creates a consistent compacted SQLite backup using VACUUM INTO.
+func (s *Service) CreateSnapshot(kind string) (BackupInfo, error) {
+	if kind != "auto" && kind != "pre_restore" {
+		kind = "manual"
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := os.MkdirAll(s.Opts.BackupDir, 0o755); err != nil {
+		return BackupInfo{}, fmt.Errorf("create backup dir: %w", err)
+	}
+
+	now := time.Now()
+	name := fmt.Sprintf("avledger_%s_%s.db", kind, now.Format("2006-01-02_150405"))
+	finalPath := filepath.Join(s.Opts.BackupDir, name)
+	tmpPath := filepath.Join(s.Opts.BackupDir, fmt.Sprintf(".tmp_%d_%s", now.UnixNano(), name))
+
+	// Ensure tmpPath does not exist before VACUUM INTO
+	_ = os.Remove(tmpPath)
+
+	if err := s.vacuumInto(tmpPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return BackupInfo{}, err
+	}
+
+	if err := os.Rename(tmpPath, finalPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return BackupInfo{}, fmt.Errorf("finalize backup file: %w", err)
+	}
+
+	st, err := os.Stat(finalPath)
+	if err != nil {
+		return BackupInfo{}, err
+	}
+
+	return BackupInfo{
+		Name:      name,
+		Kind:      kind,
+		SizeBytes: st.Size(),
+		CreatedAt: st.ModTime().UTC().Format(time.RFC3339),
+	}, nil
+}
+
+func (s *Service) vacuumInto(targetPath string) error {
+	absPath, err := filepath.Abs(targetPath)
+	if err != nil {
+		absPath = targetPath
+	}
+	escaped := strings.ReplaceAll(absPath, "'", "''")
+	if _, err := s.DB.Exec(fmt.Sprintf("VACUUM INTO '%s'", escaped)); err != nil {
+		return fmt.Errorf("sqlite VACUUM INTO failed: %w", err)
+	}
+	return nil
+}
+
+// PruneOldAutoBackups deletes automatic backups older than RetentionDays while always keeping at least 1 auto backup.
+func (s *Service) PruneOldAutoBackups() int {
+	if s.Opts.RetentionDays <= 0 {
+		return 0
+	}
+	items, err := s.ListBackups()
+	if err != nil {
+		return 0
+	}
+
+	cutoff := time.Now().AddDate(0, 0, -s.Opts.RetentionDays)
+	autoSeen := 0
+	pruned := 0
+	for _, it := range items {
+		if it.Kind != "auto" {
+			continue
+		}
+		autoSeen++
+		if autoSeen == 1 {
+			// Always retain the most recent auto backup
+			continue
+		}
+		ts, err := time.Parse(time.RFC3339, it.CreatedAt)
+		if err != nil {
+			continue
+		}
+		if ts.Before(cutoff) {
+			if os.Remove(filepath.Join(s.Opts.BackupDir, it.Name)) == nil {
+				pruned++
+			}
+		}
+	}
+	return pruned
+}
+
+func (s *Service) ListBackups() ([]BackupInfo, error) {
+	entries, err := os.ReadDir(s.Opts.BackupDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return []BackupInfo{}, nil
+		}
+		return nil, err
+	}
+
+	items := make([]BackupInfo, 0, len(entries))
+	for _, de := range entries {
+		if de.IsDir() {
+			continue
+		}
+		name := de.Name()
+		m := validBackupName.FindStringSubmatch(name)
+		if m == nil {
+			continue
+		}
+		info, err := de.Info()
+		if err != nil {
+			continue
+		}
+		items = append(items, BackupInfo{
+			Name:      name,
+			Kind:      m[1],
+			SizeBytes: info.Size(),
+			CreatedAt: info.ModTime().UTC().Format(time.RFC3339),
+		})
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].CreatedAt == items[j].CreatedAt {
+			return items[i].Name > items[j].Name
+		}
+		return items[i].CreatedAt > items[j].CreatedAt
+	})
+
+	return items, nil
+}
+
+func (s *Service) currentDBSize() int64 {
+	var total int64
+	for _, p := range []string{s.Opts.DBPath, s.Opts.DBPath + "-wal"} {
+		if st, err := os.Stat(p); err == nil {
+			total += st.Size()
+		}
+	}
+	return total
+}
+
+func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
+	items, err := s.ListBackups()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore lettura backup")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"backups": items,
+		"config": map[string]any{
+			"backup_dir":     s.Opts.BackupDir,
+			"interval_hours": s.Opts.IntervalHours,
+			"retention_days": s.Opts.RetentionDays,
+			"db_size_bytes":  s.currentDBSize(),
+		},
+	})
+}
+
+func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
+	info, err := s.CreateSnapshot("manual")
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore creazione backup: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"backup": info,
+	})
+}
+
+func (s *Service) handleDownloadLive(w http.ResponseWriter, r *http.Request) {
+	tmpFile, err := os.CreateTemp("", "avledger_live_*.db")
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore file temporaneo")
+		return
+	}
+	tmpPath := tmpFile.Name()
+	tmpFile.Close()
+	_ = os.Remove(tmpPath)
+	defer os.Remove(tmpPath)
+
+	s.mu.Lock()
+	err = s.vacuumInto(tmpPath)
+	s.mu.Unlock()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore generazione snapshot live")
+		return
+	}
+
+	filename := fmt.Sprintf("avledger_backup_%s.db", time.Now().Format("2006-01-02_150405"))
+	streamSQLiteFile(w, tmpPath, filename)
+}
+
+func (s *Service) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !validBackupName.MatchString(name) {
+		writeJSONError(w, http.StatusBadRequest, "Nome file backup non valido")
+		return
+	}
+	fullPath := filepath.Join(s.Opts.BackupDir, name)
+	if _, err := os.Stat(fullPath); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Backup non trovato")
+		return
+	}
+	streamSQLiteFile(w, fullPath, name)
+}
+
+func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !validBackupName.MatchString(name) {
+		writeJSONError(w, http.StatusBadRequest, "Nome file backup non valido")
+		return
+	}
+	fullPath := filepath.Join(s.Opts.BackupDir, name)
+	if err := os.Remove(fullPath); err != nil {
+		if os.IsNotExist(err) {
+			writeJSONError(w, http.StatusNotFound, "Backup non trovato")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "Errore eliminazione backup")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Service) handleRestoreFile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !validBackupName.MatchString(name) {
+		writeJSONError(w, http.StatusBadRequest, "Nome file backup non valido")
+		return
+	}
+	fullPath := filepath.Join(s.Opts.BackupDir, name)
+	if _, err := os.Stat(fullPath); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Backup non trovato")
+		return
+	}
+
+	var sessToken string
+	if c, err := r.Cookie(auth.SessionCookieName); err == nil {
+		sessToken = c.Value
+	}
+
+	safety, tables, err := s.RestoreFromFile(r.Context(), fullPath, sessToken)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	log.Printf("backup: restored from snapshot %s (tables=%d, safety=%s)", name, tables, safety.Name)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":          "restored",
+		"restored_from":   name,
+		"safety_backup":   safety.Name,
+		"tables_restored": tables,
+	})
+}
+
+func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
+	const maxUploadBytes = 100 << 20 // 100 MB
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Upload non valido o file troppo grande (max 100 MB)")
+		return
+	}
+
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "File .db mancante")
+		return
+	}
+	defer file.Close()
+
+	tmpFile, err := os.CreateTemp("", "avledger_upload_*.db")
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio file temporaneo")
+		return
+	}
+	tmpPath := tmpFile.Name()
+	defer os.Remove(tmpPath)
+
+	if _, err := io.Copy(tmpFile, file); err != nil {
+		tmpFile.Close()
+		writeJSONError(w, http.StatusInternalServerError, "Errore lettura file caricato")
+		return
+	}
+	if err := tmpFile.Close(); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore chiusura file temporaneo")
+		return
+	}
+
+	var sessToken string
+	if c, err := r.Cookie(auth.SessionCookieName); err == nil {
+		sessToken = c.Value
+	}
+
+	safety, tables, err := s.RestoreFromFile(r.Context(), tmpPath, sessToken)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	log.Printf("backup: restored from uploaded file %q (tables=%d, safety=%s)", header.Filename, tables, safety.Name)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":          "restored",
+		"restored_from":   header.Filename,
+		"safety_backup":   safety.Name,
+		"tables_restored": tables,
+	})
+}
+
+func validateSQLiteBackup(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("impossibile leggere il file di backup")
+	}
+	magic := make([]byte, 16)
+	n, err := io.ReadFull(f, magic)
+	f.Close()
+	if err != nil || n < 16 || string(magic) != "SQLite format 3\x00" {
+		return fmt.Errorf("file non valido: non è un database SQLite 3")
+	}
+
+	checkDB, err := sql.Open("sqlite", path)
+	if err != nil {
+		return fmt.Errorf("impossibile aprire il database di backup: %w", err)
+	}
+	defer checkDB.Close()
+
+	var integrity string
+	if err := checkDB.QueryRow("PRAGMA integrity_check").Scan(&integrity); err != nil || strings.ToLower(integrity) != "ok" {
+		return fmt.Errorf("controllo integrità SQLite fallito (%s)", integrity)
+	}
+
+	for _, reqTable := range []string{"users", "logbook_entries"} {
+		var name string
+		err := checkDB.QueryRow("SELECT name FROM sqlite_master WHERE type='table' AND name = ?", reqTable).Scan(&name)
+		if err != nil {
+			return fmt.Errorf("database non compatibile con AVLedger (tabella %q mancante)", reqTable)
+		}
+	}
+
+	var adminCount int
+	if err := checkDB.QueryRow("SELECT COUNT(*) FROM users WHERE is_admin = 1").Scan(&adminCount); err != nil || adminCount < 1 {
+		return fmt.Errorf("il backup non contiene alcun account amministratore")
+	}
+	return nil
+}
+
+// RestoreFromFile validates sourcePath, creates a pre-restore safety snapshot,
+// and atomically restores all AVLedger tables inside the live WAL database.
+func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionToken string) (BackupInfo, int, error) {
+	if err := validateSQLiteBackup(sourcePath); err != nil {
+		return BackupInfo{}, 0, err
+	}
+
+	// Always save an automatic pre-restore safety snapshot first
+	safety, err := s.CreateSnapshot("pre_restore")
+	if err != nil {
+		return BackupInfo{}, 0, fmt.Errorf("impossibile creare snapshot di sicurezza pre-ripristino: %w", err)
+	}
+
+	absSource, err := filepath.Abs(sourcePath)
+	if err != nil {
+		absSource = sourcePath
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	conn, err := s.DB.Conn(ctx)
+	if err != nil {
+		return safety, 0, fmt.Errorf("connessione DB fallita: %w", err)
+	}
+	defer conn.Close()
+
+	// Remember current admin session so the admin stays logged in after restore if user still exists
+	var keepUserID, keepExp int64
+	hasKeepSession := false
+	if keepSessionToken != "" {
+		if err := conn.QueryRowContext(ctx,
+			"SELECT user_id, expires_at FROM main.sessions WHERE token = ?", keepSessionToken,
+		).Scan(&keepUserID, &keepExp); err == nil {
+			hasKeepSession = true
+		}
+	}
+
+	// Foreign keys and ATTACH must be configured outside of a transaction in SQLite
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return safety, 0, fmt.Errorf("disabilitazione foreign_keys fallita: %w", err)
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.Background(), "PRAGMA foreign_keys = ON")
+	}()
+
+	escaped := strings.ReplaceAll(absSource, "'", "''")
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("ATTACH DATABASE '%s' AS restore_src", escaped)); err != nil {
+		return safety, 0, fmt.Errorf("attach backup fallito: %w", err)
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.Background(), "DETACH DATABASE restore_src")
+	}()
+
+	mainTables, err := listSchemaTables(ctx, conn, "main")
+	if err != nil {
+		return safety, 0, fmt.Errorf("lettura schema locale fallita: %w", err)
+	}
+	srcTablesList, err := listSchemaTables(ctx, conn, "restore_src")
+	if err != nil {
+		return safety, 0, fmt.Errorf("lettura schema backup fallita: %w", err)
+	}
+	srcTables := make(map[string]bool, len(srcTablesList))
+	for _, tbl := range srcTablesList {
+		srcTables[tbl] = true
+	}
+
+	// Precompute column intersections before starting the write transaction
+	tableCols := make(map[string][]string, len(mainTables))
+	for _, tbl := range mainTables {
+		if !srcTables[tbl] {
+			continue
+		}
+		mCols, err := listTableColumns(ctx, conn, "main", tbl)
+		if err != nil {
+			return safety, 0, err
+		}
+		sCols, err := listTableColumns(ctx, conn, "restore_src", tbl)
+		if err != nil {
+			return safety, 0, err
+		}
+		sSet := make(map[string]bool, len(sCols))
+		for _, c := range sCols {
+			sSet[c] = true
+		}
+		var common []string
+		for _, c := range mCols {
+			if sSet[c] {
+				common = append(common, quoteIdent(c))
+			}
+		}
+		tableCols[tbl] = common
+	}
+
+	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return safety, 0, fmt.Errorf("inizio transazione restore fallito: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
+		}
+	}()
+
+	restoredCount := 0
+	for _, tbl := range mainTables {
+		qTbl := quoteIdent(tbl)
+		if _, err := conn.ExecContext(ctx, fmt.Sprintf("DELETE FROM main.%s", qTbl)); err != nil {
+			return safety, 0, fmt.Errorf("pulizia tabella %s fallita: %w", tbl, err)
+		}
+		cols := tableCols[tbl]
+		if len(cols) == 0 {
+			continue
+		}
+		colList := strings.Join(cols, ", ")
+		q := fmt.Sprintf("INSERT INTO main.%s (%s) SELECT %s FROM restore_src.%s", qTbl, colList, colList, qTbl)
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			return safety, 0, fmt.Errorf("ripristino tabella %s fallito: %w", tbl, err)
+		}
+		restoredCount++
+	}
+
+	// Restore AUTOINCREMENT counters if sqlite_sequence exists in both DBs
+	var hasMainSeq, hasSrcSeq int
+	_ = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM main.sqlite_master WHERE type='table' AND name='sqlite_sequence'").Scan(&hasMainSeq)
+	_ = conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM restore_src.sqlite_master WHERE type='table' AND name='sqlite_sequence'").Scan(&hasSrcSeq)
+	if hasMainSeq > 0 && hasSrcSeq > 0 {
+		_, _ = conn.ExecContext(ctx, "DELETE FROM main.sqlite_sequence")
+		_, _ = conn.ExecContext(ctx, "INSERT INTO main.sqlite_sequence (name, seq) SELECT name, seq FROM restore_src.sqlite_sequence")
+	}
+
+	// Preserve current admin session if their user still exists in the restored database
+	if hasKeepSession {
+		var exists int
+		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM main.users WHERE id = ?", keepUserID).Scan(&exists); err == nil && exists > 0 {
+			_, _ = conn.ExecContext(ctx,
+				"INSERT OR REPLACE INTO main.sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
+				keepSessionToken, keepUserID, keepExp,
+			)
+		}
+	}
+
+	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		return safety, 0, fmt.Errorf("commit restore fallito: %w", err)
+	}
+	committed = true
+
+	_, _ = conn.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	return safety, restoredCount, nil
+}
+
+func quoteIdent(ident string) string {
+	return `"` + strings.ReplaceAll(ident, `"`, `""`) + `"`
+}
+
+func listSchemaTables(ctx context.Context, conn *sql.Conn, schema string) ([]string, error) {
+	rows, err := conn.QueryContext(ctx, fmt.Sprintf(
+		"SELECT name FROM %s.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%%' ORDER BY name",
+		schema,
+	))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err == nil {
+			tables = append(tables, name)
+		}
+	}
+	return tables, nil
+}
+
+func listTableColumns(ctx context.Context, conn *sql.Conn, schema, table string) ([]string, error) {
+	rows, err := conn.QueryContext(ctx, fmt.Sprintf("PRAGMA %s.table_info(%s)", schema, quoteIdent(table)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var cols []string
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil {
+			cols = append(cols, name)
+		}
+	}
+	return cols, nil
+}
+
+func streamSQLiteFile(w http.ResponseWriter, path, downloadName string) {
+	f, err := os.Open(path)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore apertura file backup")
+		return
+	}
+	defer f.Close()
+
+	st, err := f.Stat()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore lettura dimensione backup")
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/x-sqlite3")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, downloadName))
+	w.Header().Set("Content-Length", strconv.FormatInt(st.Size(), 10))
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, f)
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeJSONError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
