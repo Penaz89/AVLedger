@@ -37,6 +37,7 @@ type createUserRequest struct {
 	LicenceNumber string `json:"licence_number"`
 	IsAdmin       bool   `json:"is_admin"`
 	IsModerator   bool   `json:"is_moderator"`
+	Lang          string `json:"lang"`
 }
 
 type updateUserRoleRequest struct {
@@ -418,6 +419,9 @@ func (s *Service) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) 
 	}
 
 	id, _ := res.LastInsertId()
+	if !strings.EqualFold(req.Username, "demo") {
+		seedWelcomeMarkdownNote(s.DB, id, req.Lang)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":       id,
 		"username": req.Username,

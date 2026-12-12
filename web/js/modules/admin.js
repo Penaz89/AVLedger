@@ -1,5 +1,5 @@
 import { apiFetch, downloadFile, esc, toast } from '../api.js';
-import { t, L } from '../i18n.js';
+import { t, L, getLang } from '../i18n.js';
 import { openDeleteOrgModal } from './orgs.js?v=__APP_VERSION__';
 
 const state = {
@@ -247,6 +247,7 @@ function bindEvents(ctx) {
                     full_name: document.getElementById('adm-name').value.trim(),
                     is_admin: document.getElementById('adm-isadmin').checked,
                     is_moderator: document.getElementById('adm-ismod').checked,
+                    lang: getLang(),
                 }),
             });
             ev.target.reset();

@@ -124,7 +124,7 @@ func (s *Service) SeedAdmin(username, password string) {
 		return
 	}
 
-	_, err = s.DB.Exec(
+	res, err := s.DB.Exec(
 		`INSERT INTO users (username, password, is_admin, must_change_pw, default_category, default_job_type)
 		 VALUES (?, ?, 1, 1, 'B1.1', 'Line')`,
 		username, string(hashed),
@@ -132,6 +132,9 @@ func (s *Service) SeedAdmin(username, password string) {
 	if err != nil {
 		log.Printf("auth: seed admin error: %v", err)
 		return
+	}
+	if adminID, idErr := res.LastInsertId(); idErr == nil && adminID > 0 {
+		seedWelcomeMarkdownNote(s.DB, adminID, "en")
 	}
 	log.Printf("auth: default admin created (%s) — password change required on first login", username)
 }

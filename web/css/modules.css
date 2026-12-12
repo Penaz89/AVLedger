@@ -1988,7 +1988,8 @@
     border-bottom: none;
     border-radius: var(--radius-sm) var(--radius-sm) 0 0;
 }
-.md-toolbar + .field-textarea {
+.md-toolbar + .field-textarea,
+.md-cheatsheet + .field-textarea {
     border-top-left-radius: 0;
     border-top-right-radius: 0;
 }
@@ -2012,6 +2013,80 @@
     border-color: var(--label);
     color: var(--label);
     background: rgba(56, 197, 220, 0.08);
+}
+.md-tb-help {
+    margin-left: auto;
+    color: var(--label);
+    border-color: rgba(56, 197, 220, 0.35);
+    font-weight: 700;
+}
+.md-tb-help.active {
+    background: rgba(56, 197, 220, 0.18);
+    border-color: var(--label);
+    color: #fff;
+}
+.md-cheatsheet {
+    padding: 9px 10px;
+    background: rgba(11, 20, 30, 0.92);
+    border: 1px solid var(--line2);
+    border-top: 1px dashed rgba(56, 197, 220, 0.35);
+    border-bottom: none;
+    font-size: 11px;
+}
+.md-cs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    color: var(--label);
+    font-weight: 700;
+}
+.md-cs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+}
+.md-cs-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    color: var(--dim);
+    min-width: 0;
+}
+.md-cs-item code {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--label);
+    background: rgba(56, 197, 220, 0.08);
+    border: 1px solid rgba(56, 197, 220, 0.2);
+    border-radius: 3px;
+    padding: 1px 5px;
+    white-space: nowrap;
+}
+.md-cs-item span {
+    font-size: 11px;
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.md-cs-foot {
+    margin-top: 7px;
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1.4;
+}
+@media (max-width: 600px) {
+    .md-cs-grid {
+        grid-template-columns: 1fr;
+    }
 }
 .md-preview-box {
     min-height: 140px;

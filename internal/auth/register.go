@@ -60,6 +60,7 @@ type registerRequest struct {
 	FullName     string `json:"full_name"`
 	Organization string `json:"organization"`
 	InviteCode   string `json:"invite_code"`
+	Lang         string `json:"lang"`
 	Website      string `json:"website"` // hidden anti-bot honeypot field
 }
 
@@ -264,6 +265,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	uid, _ := res.LastInsertId()
+	seedWelcomeMarkdownNote(tx, uid, req.Lang)
 	if err := tx.Commit(); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio registrazione")
 		return

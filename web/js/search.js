@@ -125,17 +125,21 @@ export function openGlobalSearch(ctx) {
         };
 
         // 1. Notes & Ref
+        const starterTitles = new Set(['Guida rapida Markdown & Notes', 'Markdown & Notes Quick Guide', 'Guía rápida de Markdown y Notas']);
         const notes = serverData?.notes || [];
         pushSection(`✎ NOTES & REF (${notes.length})`, notes.map(n => {
             const idx = flatActions.length;
             flatActions.push({ route: 'notes', params: { viewId: n.id, q } });
+            const dispTitle = (!n.org_id && n.reference_code === 'MARKDOWN' && starterTitles.has(n.title))
+                ? L('Guida rapida Markdown & Notes', 'Markdown & Notes Quick Guide', 'Guía rápida de Markdown y Notas')
+                : n.title;
             const orgPill = n.org_id ? `<span class="badge badge-org">👥 ${esc(n.org_code || n.org_name)}</span>` : '';
             const meta = [n.reference_code, n.ata ? `ATA ${n.ata}` : '', n.reg_marks].filter(Boolean).join(' · ');
             return `
                 <button type="button" class="gsearch-item" data-gs-idx="${idx}">
                     <span class="gsearch-item-icon">✎</span>
                     <div class="gsearch-item-main">
-                        <div class="gsearch-item-title">${esc(n.title)} ${orgPill}</div>
+                        <div class="gsearch-item-title">${esc(dispTitle)} ${orgPill}</div>
                         <div class="gsearch-item-sub">${esc(meta || n.kind)}</div>
                     </div>
                     <span class="badge">${esc(n.kind)}</span>

@@ -360,6 +360,7 @@ function bindEvents() {
             full_name: document.getElementById('reg-fullname').value.trim(),
             organization: document.getElementById('reg-org').value.trim(),
             invite_code: document.getElementById('reg-invite-code')?.value.trim().toUpperCase() || '',
+            lang: getLang(),
             website: document.getElementById('reg-website')?.value || '',
         };
 

@@ -139,7 +139,7 @@ func TestPersonalExportJSONAndIsolation(t *testing.T) {
 		t.Fatalf("unexpected header metadata: %+v", parsed)
 	}
 	if parsed.Counts["logbook_entries"] != 1 || parsed.Counts["aircraft"] != 1 || parsed.Counts["assessors"] != 1 ||
-		parsed.Counts["notes"] != 1 || parsed.Counts["certs"] != 1 || parsed.Counts["tooling"] != 1 ||
+		parsed.Counts["notes"] != 2 || parsed.Counts["certs"] != 1 || parsed.Counts["tooling"] != 1 ||
 		parsed.Counts["roster_shift_types"] != 1 || parsed.Counts["roster_days"] != 1 || parsed.Counts["organizations"] != 1 {
 		t.Fatalf("unexpected personal counts: %+v", parsed.Counts)
 	}

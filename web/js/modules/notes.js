@@ -1,7 +1,142 @@
 import { apiFetch, esc, toast, openModal, closeModal } from '../api.js';
 import { ATA_CHAPTERS, COMMON_AIRCRAFT, lookupATA } from '../ata.js';
-import { L } from '../i18n.js';
+import { L, getLang } from '../i18n.js';
 import { renderMarkdown, toggleMarkdownTask, stripMarkdown } from '../markdown.js?v=__APP_VERSION__';
+
+const STARTER_MD_NOTES = {
+    it: {
+        title: 'Guida rapida Markdown & Notes',
+        body: `Benvenuto in **Notes & Ref**! Questa nota mostra come formattare i tuoi appunti tecnici con **Markdown**.
+Puoi cliccare **MODIFICA** per vedere il testo originale oppure **eliminarla** quando non ti serve più.
+
+## Formattazione testo
+- **Grassetto**: \`**testo**\` · *Corsivo*: \`*testo*\` · ~~Barrato~~: \`~~testo~~\`
+- Riferimenti e P/N in codice inline: \`AMM 32-41-11\` · \`P/N MS28775-012\`
+- Link cliccabile: \`[EASA](https://www.easa.europa.eu)\`
+
+## Callout & Avvisi
+> CAUTION: Usa \`>\` a inizio riga per evidenziare avvisi, note di sicurezza o handover di turno.
+
+## Checklist interattiva
+Le checklist con \`- [ ]\` sono **cliccabili direttamente** in lettura e si salvano in automatico:
+- [x] Apri questa nota e guarda il risultato formattato
+- [ ] Clicca questa casella per provare la checklist interattiva
+- [ ] Premi \`Ctrl+F\` (o l'icona lente in alto) e prova **FILTRA** per cercare dentro la nota
+
+## Tabelle (es. coppie / P/N / fluidi)
+| Voce | Riferimento / Valore |
+| --- | --- |
+| Serraggio dado ruota | \`AMM 32-41-11\` |
+| Fluido idraulico | \`Type IV Phosphate Ester\` |
+| Verifica pressione gomme | \`Daily / Transit\` |
+
+## Blocco codice / testo preformattato
+\`\`\`
+ATA 32 - LANDING GEAR
+TOOLING: Torque Wrench 100-500 Nm (check calibration date)
+\`\`\`
+
+---
+**Tip:** Nell'editor puoi usare la barra rapida (\`B I H • ☑ </> > ▦\`), il tasto **\`?\`** per la legenda e **ANTEPRIMA** per controllare il risultato prima di salvare.`,
+    },
+    en: {
+        title: 'Markdown & Notes Quick Guide',
+        body: `Welcome to **Notes & Ref**! This starter note shows how to format technical notes with **Markdown**.
+Click **EDIT** to inspect the raw syntax, or **delete** this note anytime once you're familiar with it.
+
+## Text Formatting
+- **Bold**: \`**text**\` · *Italic*: \`*text*\` · ~~Strikethrough~~: \`~~text~~\`
+- Inline code for references & P/Ns: \`AMM 32-41-11\` · \`P/N MS28775-012\`
+- Clickable link: \`[EASA](https://www.easa.europa.eu)\`
+
+## Callouts & Cautions
+> CAUTION: Start a line with \`>\` to highlight safety cautions, reminders, or shift handover notes.
+
+## Interactive Checklists
+Checklists written with \`- [ ]\` can be **ticked directly** while reading and auto-save instantly:
+- [x] Open this note and inspect the rendered formatting
+- [ ] Click this checkbox to test interactive checklists
+- [ ] Press \`Ctrl+F\` (or the magnifying glass above) and try **FILTER** to narrow down rows inside a note
+
+## Tables (e.g. torques / P/Ns / fluids)
+| Item | Reference / Value |
+| --- | --- |
+| Wheel Nut Torque | \`AMM 32-41-11\` |
+| Hydraulic Fluid | \`Type IV Phosphate Ester\` |
+| Tire Pressure Check | \`Daily / Transit\` |
+
+## Code / Preformatted Block
+\`\`\`
+ATA 32 - LANDING GEAR
+TOOLING: Torque Wrench 100-500 Nm (check calibration date)
+\`\`\`
+
+---
+**Tip:** In the editor, use the quick toolbar (\`B I H • ☑ </> > ▦\`), click **\`?\`** for the inline cheatsheet, and switch to **PREVIEW** before saving.`,
+    },
+    es: {
+        title: 'Guía rápida de Markdown y Notas',
+        body: `¡Bienvenido a **Notes & Ref**! Esta nota muestra cómo dar formato a tus apuntes técnicos con **Markdown**.
+Puedes pulsar **EDITAR** para ver la sintaxis original o **eliminarla** cuando ya no la necesites.
+
+## Formato de texto
+- **Negrita**: \`**texto**\` · *Cursiva*: \`*texto*\` · ~~Tachado~~: \`~~texto~~\`
+- Referencias y P/N en código en línea: \`AMM 32-41-11\` · \`P/N MS28775-012\`
+- Enlace clicable: \`[EASA](https://www.easa.europa.eu)\`
+
+## Avisos y notas destacadas
+> CAUTION: Usa \`>\` al inicio de una línea para resaltar avisos de seguridad o relevos de turno.
+
+## Checklist interactiva
+Las listas con \`- [ ]\` se pueden **marcar directamente** al leer la nota y se guardan automáticamente:
+- [x] Abre esta nota para ver el formato renderizado
+- [ ] Haz clic en esta casilla para probar la checklist interactiva
+- [ ] Pulsa \`Ctrl+F\` (o el icono de lupa arriba) y prueba **FILTRAR** dentro de la nota
+
+## Tablas (ej. pares / P/N / fluidos)
+| Elemento | Referencia / Valor |
+| --- | --- |
+| Par tuerca rueda | \`AMM 32-41-11\` |
+| Fluido hidráulico | \`Type IV Phosphate Ester\` |
+| Presión neumáticos | \`Daily / Transit\` |
+
+## Bloque de código / texto preformateado
+\`\`\`
+ATA 32 - LANDING GEAR
+TOOLING: Torque Wrench 100-500 Nm (check calibration date)
+\`\`\`
+
+---
+**Tip:** En el editor puedes usar la barra rápida (\`B I H • ☑ </> > ▦\`), el botón **\`?\`** para ver la chuleta y **VISTA PREVIA** antes de guardar.`,
+    },
+};
+
+const normalizeStarterBody = (s) => String(s || '')
+    .replace(/\r\n?/g, '\n')
+    .replace(/^(\s*[-*+]\s+\[)[ xX](\])/gm, '$1 $2')
+    .trim();
+
+const STARTER_TITLES = new Set(Object.values(STARTER_MD_NOTES).map(v => v.title));
+const STARTER_NORM_BODIES = new Set(Object.values(STARTER_MD_NOTES).map(v => normalizeStarterBody(v.body)));
+
+function localizeStarterNote(note) {
+    if (!note || note.org_id || note.kind !== 'REF' || note.reference_code !== 'MARKDOWN') return note;
+    if (!STARTER_TITLES.has(note.title) || !STARTER_NORM_BODIES.has(normalizeStarterBody(note.body))) return note;
+
+    const target = STARTER_MD_NOTES[getLang()] || STARTER_MD_NOTES.en;
+    const states = [];
+    String(note.body || '').replace(/^(\s*[-*+]\s+\[)([ xX])(\])/gm, (_, _a, mark) => {
+        states.push(mark.toLowerCase() === 'x');
+        return '';
+    });
+    let idx = 0;
+    const body = target.body.replace(/^(\s*[-*+]\s+\[)[ xX](\])/gm, (m, pre, post) => {
+        const checked = idx < states.length ? states[idx] : m.includes('[x]');
+        idx++;
+        return `${pre}${checked ? 'x' : ' '}${post}`;
+    });
+    return { ...note, title: target.title, body };
+}
 
 function getKindMeta(kind) {
     const map = {
@@ -225,7 +360,8 @@ function renderGrid() {
 
     const hasOrgs = state.orgs.length > 0;
 
-    grid.innerHTML = state.notes.map(n => {
+    grid.innerHTML = state.notes.map(rawNote => {
+        const n = localizeStarterNote(rawNote);
         const meta = getKindMeta(n.kind);
         const isShared = Boolean(n.org_id);
         const orgTag = isShared ? (n.org_code || n.org_name || 'ORG') : '';
@@ -303,7 +439,8 @@ function renderGrid() {
         btn.addEventListener('click', async () => {
             const note = state.notes.find(n => n.id === Number(btn.dataset.ntDel));
             if (!note) return;
-            if (!confirm(L(`Eliminare la nota "${note.title}"?`, `Delete note "${note.title}"?`, `¿Eliminar la nota "${note.title}"?`))) return;
+            const disp = localizeStarterNote(note);
+            if (!confirm(L(`Eliminare la nota "${disp.title}"?`, `Delete note "${disp.title}"?`, `¿Eliminar la nota "${disp.title}"?`))) return;
             try {
                 await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' });
                 toast(L('Nota eliminata', 'Note deleted', 'Nota eliminada'), 'warn');
@@ -337,7 +474,8 @@ function renderGrid() {
     });
 }
 
-function sendNoteToLogbook(note) {
+function sendNoteToLogbook(rawNote) {
+    const note = localizeStarterNote(rawNote);
     const cleanBody = stripMarkdown(note.body || '');
     const detailParts = [
         note.title,
@@ -386,7 +524,8 @@ async function handleToggleNoteTask(noteId, taskIdx, reopenView = false) {
     }
 }
 
-function openNoteViewModal(note, initialQuery = '', initialFilter = false) {
+function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false) {
+    const note = localizeStarterNote(rawNote);
     const meta = getKindMeta(note.kind);
     const isShared = Boolean(note.org_id);
     const orgTag = isShared ? (note.org_code || note.org_name || 'ORG') : '';
@@ -688,8 +827,9 @@ function openNoteViewModal(note, initialQuery = '', initialFilter = false) {
     });
 }
 
-function openNoteModal(note) {
-    const isEdit = Boolean(note);
+function openNoteModal(rawNote) {
+    const isEdit = Boolean(rawNote);
+    const note = isEdit ? localizeStarterNote(rawNote) : null;
     const defaultOrgID = (!isEdit && state.filters.scope.startsWith('ORG:'))
         ? Number(state.filters.scope.slice(4))
         : null;
@@ -788,6 +928,28 @@ function openNoteModal(note) {
                             <button type="button" class="md-tb-btn" data-md-act="code" title="${L('Codice (`ref` o blocco)', 'Code (`ref` or block)', 'Código (`ref` o bloque)')}">&lt;/&gt;</button>
                             <button type="button" class="md-tb-btn" data-md-act="quote" title="${L('Nota / Caution (> )', 'Callout / Quote (> )', 'Nota / Caution (> )')}">&gt;</button>
                             <button type="button" class="md-tb-btn" data-md-act="table" title="${L('Inserisci tabella', 'Insert table', 'Insertar tabla')}">▦</button>
+                            <button type="button" class="md-tb-btn md-tb-help" id="nt-md-help-btn" title="${L('Guida rapida Markdown', 'Markdown Quick Guide', 'Guía rápida de Markdown')}" aria-expanded="false">?</button>
+                        </div>
+                        <div id="nt-md-cheatsheet" class="md-cheatsheet hidden">
+                            <div class="md-cs-head">
+                                <span>${L('GUIDA RAPIDA MARKDOWN', 'MARKDOWN QUICK GUIDE', 'GUÍA RÁPIDA DE MARKDOWN')}</span>
+                                <button type="button" class="btn-icon" id="nt-md-help-close" style="width:20px; height:20px; font-size:10px;" aria-label="Close">✕</button>
+                            </div>
+                            <div class="md-cs-grid">
+                                <div class="md-cs-item"><code>**${L('testo', 'text', 'texto')}**</code><span><strong>${L('Grassetto', 'Bold', 'Negrita')}</strong></span></div>
+                                <div class="md-cs-item"><code>*${L('testo', 'text', 'texto')}*</code><span><em>${L('Corsivo', 'Italic', 'Cursiva')}</em></span></div>
+                                <div class="md-cs-item"><code>~~${L('testo', 'text', 'texto')}~~</code><span><del>${L('Barrato', 'Strikethrough', 'Tachado')}</del></span></div>
+                                <div class="md-cs-item"><code>\`AMM 32-41\`</code><span>${L('Codice / P/N', 'Code / P/N', 'Código / P/N')}</span></div>
+                                <div class="md-cs-item"><code>## ${L('Sezione', 'Section', 'Sección')}</code><span>${L('Titolo (# – ####)', 'Heading (# – ####)', 'Encabezado (# – ####)')}</span></div>
+                                <div class="md-cs-item"><code>- ${L('Voce', 'Item', 'Elemento')}</code><span>${L('Elenco (- o 1.)', 'List (- or 1.)', 'Lista (- o 1.)')}</span></div>
+                                <div class="md-cs-item"><code>- [ ] Step</code><span>${L('Checklist cliccabile', 'Clickable checklist', 'Checklist clicable')}</span></div>
+                                <div class="md-cs-item"><code>&gt; CAUTION: ...</code><span>${L('Box avviso / nota', 'Caution / callout box', 'Cuadro aviso / nota')}</span></div>
+                                <div class="md-cs-item"><code>| A | B |</code><span>${L('Tabella (+ | --- | --- |)', 'Table (+ | --- | --- |)', 'Tabla (+ | --- | --- |)')}</span></div>
+                                <div class="md-cs-item"><code>\`\`\` ... \`\`\`</code><span>${L('Blocco preformattato', 'Code / text block', 'Bloque preformateado')}</span></div>
+                                <div class="md-cs-item"><code>[EASA](https://...)</code><span>${L('Link cliccabile', 'Clickable link', 'Enlace clicable')}</span></div>
+                                <div class="md-cs-item"><code>---</code><span>${L('Linea separatrice', 'Divider line', 'Línea divisoria')}</span></div>
+                            </div>
+                            <div class="md-cs-foot">${L('Usa i bottoni sopra per inserire rapidamente la sintassi, poi controlla in ANTEPRIMA.', 'Use the toolbar buttons above to insert syntax quickly, then check PREVIEW.', 'Usa los botones de arriba para insertar la sintaxis rápido y revísalo en VISTA PREVIA.')}</div>
                         </div>
                         <textarea id="nt-body" class="field-textarea mono" rows="7" placeholder="${L('Supporta Markdown: **grassetto**, `codice`, ## Titolo, - [ ] checklist, > CAUTION, tabelle | col | col |...', 'Supports Markdown: **bold**, `code`, ## Heading, - [ ] checklist, > CAUTION, tables | col | col |...', 'Admite Markdown: **negrita**, `código`, ## Encabezado, - [ ] checklist, > CAUTION, tablas | col | col |...')}">${esc(d.body)}</textarea>
                         <div id="nt-body-preview" class="md-preview-box md-content hidden"></div>
@@ -826,12 +988,31 @@ function openNoteModal(note) {
     const toolbarEl = document.getElementById('nt-md-toolbar');
     const writeBtn = document.getElementById('nt-mode-write');
     const previewBtn = document.getElementById('nt-mode-preview');
+    const helpBtn = document.getElementById('nt-md-help-btn');
+    const helpBox = document.getElementById('nt-md-cheatsheet');
+    const helpCloseBtn = document.getElementById('nt-md-help-close');
+    let helpOpen = false;
+
+    const syncHelpBox = (isPreview = false) => {
+        helpBtn?.classList.toggle('active', helpOpen);
+        helpBtn?.setAttribute('aria-expanded', helpOpen ? 'true' : 'false');
+        helpBox?.classList.toggle('hidden', isPreview || !helpOpen);
+    };
+    helpBtn?.addEventListener('click', () => {
+        helpOpen = !helpOpen;
+        syncHelpBox(false);
+    });
+    helpCloseBtn?.addEventListener('click', () => {
+        helpOpen = false;
+        syncHelpBox(false);
+    });
 
     const setEditorMode = (isPreview) => {
         writeBtn?.classList.toggle('active', !isPreview);
         previewBtn?.classList.toggle('active', isPreview);
         bodyEl?.classList.toggle('hidden', isPreview);
         toolbarEl?.classList.toggle('hidden', isPreview);
+        syncHelpBox(isPreview);
         previewEl?.classList.toggle('hidden', !isPreview);
         if (isPreview && previewEl) {
             const val = bodyEl?.value || '';

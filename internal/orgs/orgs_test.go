@@ -266,18 +266,18 @@ func TestOrganizationsGuildAndSharedNotes(t *testing.T) {
 	}
 	r.Body.Close()
 
-	// techB (not in any org yet) sees 0 notes
+	// techB (not in any org yet) sees only their own starter Markdown guide note (no org notes)
 	r = reqJSON(t, srv.URL, techBCk, "GET", "/api/notes", "")
 	var bNotes struct {
 		Notes []notes.Note `json:"notes"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&bNotes)
 	r.Body.Close()
-	if len(bNotes.Notes) != 0 {
-		t.Fatalf("expected 0 notes for techB before joining, got %d", len(bNotes.Notes))
+	if len(bNotes.Notes) != 1 || bNotes.Notes[0].OrgID != nil || bNotes.Notes[0].ReferenceCode != "MARKDOWN" {
+		t.Fatalf("expected only starter guide note for techB before joining, got %+v", bNotes.Notes)
 	}
 
-	// techB joins Alpha -> sees ONLY Alpha note (NOT techA's personal note, NOT Beta note)
+	// techB joins Alpha -> sees their starter note + ONLY Alpha note (NOT techA's personal note, NOT Beta note)
 	r = reqJSON(t, srv.URL, techBCk, "POST", "/api/orgs/join",
 		fmt.Sprintf(`{"invite_code":%q}`, alphaRes.Org.InviteCode))
 	r.Body.Close()
@@ -286,7 +286,13 @@ func TestOrganizationsGuildAndSharedNotes(t *testing.T) {
 	bNotes.Notes = nil
 	_ = json.NewDecoder(r.Body).Decode(&bNotes)
 	r.Body.Close()
-	if len(bNotes.Notes) != 1 || bNotes.Notes[0].Title != "Alpha MLG Torque" || bNotes.Notes[0].CanEdit || bNotes.Notes[0].CanManage {
+	var alphaSeen *notes.Note
+	for i := range bNotes.Notes {
+		if bNotes.Notes[i].OrgID != nil {
+			alphaSeen = &bNotes.Notes[i]
+		}
+	}
+	if len(bNotes.Notes) != 2 || alphaSeen == nil || alphaSeen.Title != "Alpha MLG Torque" || alphaSeen.CanEdit || alphaSeen.CanManage {
 		t.Fatalf("unexpected notes for techB after joining Alpha: %+v", bNotes.Notes)
 	}
 
@@ -340,8 +346,8 @@ func TestOrganizationsGuildAndSharedNotes(t *testing.T) {
 	bNotes.Notes = nil
 	_ = json.NewDecoder(r.Body).Decode(&bNotes)
 	r.Body.Close()
-	if len(bNotes.Notes) != 0 {
-		t.Fatalf("expected 0 notes for techB after removal, got %d", len(bNotes.Notes))
+	if len(bNotes.Notes) != 1 || bNotes.Notes[0].OrgID != nil || bNotes.Notes[0].ReferenceCode != "MARKDOWN" {
+		t.Fatalf("expected only starter guide note for techB after removal, got %+v", bNotes.Notes)
 	}
 	r = reqJSON(t, srv.URL, techBCk, "GET", "/api/tooling", "")
 	bTools.Tools = nil
@@ -365,8 +371,8 @@ func TestOrganizationsGuildAndSharedNotes(t *testing.T) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&aNotesAfter)
 	r.Body.Close()
-	if len(aNotesAfter.Notes) != 2 || aNotesAfter.Stats.Personal != 1 || aNotesAfter.Stats.Shared != 1 {
-		t.Fatalf("expected 1 personal + 1 alpha note after Beta delete, got len=%d stats=%+v", len(aNotesAfter.Notes), aNotesAfter.Stats)
+	if len(aNotesAfter.Notes) != 3 || aNotesAfter.Stats.Personal != 2 || aNotesAfter.Stats.Shared != 1 {
+		t.Fatalf("expected 2 personal (starter + private) + 1 alpha note after Beta delete, got len=%d stats=%+v", len(aNotesAfter.Notes), aNotesAfter.Stats)
 	}
 	r = reqJSON(t, srv.URL, techACk, "GET", "/api/tooling", "")
 	var aToolsAfter struct {
@@ -393,8 +399,8 @@ func TestOrganizationsGuildAndSharedNotes(t *testing.T) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&aNotesKept)
 	r.Body.Close()
-	if len(aNotesKept.Notes) != 2 || aNotesKept.Stats.Personal != 2 || aNotesKept.Stats.Shared != 0 {
-		t.Fatalf("expected 2 personal notes (0 shared) after Alpha delete with keep_notes=1, got len=%d stats=%+v", len(aNotesKept.Notes), aNotesKept.Stats)
+	if len(aNotesKept.Notes) != 3 || aNotesKept.Stats.Personal != 3 || aNotesKept.Stats.Shared != 0 {
+		t.Fatalf("expected 3 personal notes (0 shared) after Alpha delete with keep_notes=1, got len=%d stats=%+v", len(aNotesKept.Notes), aNotesKept.Stats)
 	}
 
 	r = reqJSON(t, srv.URL, techACk, "GET", "/api/tooling", "")
