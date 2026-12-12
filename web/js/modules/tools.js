@@ -12,6 +12,8 @@ const M39029_LABEL_ES = {
 const state = {
     activeTab: 'torque', // 'torque' | 'conv' | 'tires' | 'hardware' | 'avionics'
     fuelDensity: 0.80,
+    n2Unit: 'psi',
+    n2LoadMode: 'same', // 'same' | 'to_loaded' | 'to_unloaded'
     drillFilter: 'COMMON', // 'COMMON' | 'NUM' | 'LET' | 'FRAC' | 'ALL'
     drillQuery: '',
     boltQuery: '',
@@ -37,12 +39,12 @@ const PRESSURE_TO_PSI = {
 
 const INCH_FRACTIONS = [
     { frac: '1/16"', dec: 1 / 16, dash: '' },
-    { frac: '3/32"', dec: 3 / 32, dash: '' },
-    { frac: '1/8"', dec: 1 / 8, dash: '-2' },
-    { frac: '5/32"', dec: 5 / 32, dash: '' },
-    { frac: '3/16"', dec: 3 / 16, dash: '-3 (AN3)' },
+    { frac: '3/32"', dec: 3 / 32, dash: '-3 (Rivet)' },
+    { frac: '1/8"', dec: 1 / 8, dash: '-2 (Tube) · -4 (Rivet)' },
+    { frac: '5/32"', dec: 5 / 32, dash: '-5 (Rivet)' },
+    { frac: '3/16"', dec: 3 / 16, dash: '-3 (AN3) · -6 (Rivet)' },
     { frac: '7/32"', dec: 7 / 32, dash: '' },
-    { frac: '1/4"', dec: 1 / 4, dash: '-4 (AN4)' },
+    { frac: '1/4"', dec: 1 / 4, dash: '-4 (AN4) · -8 (Rivet)' },
     { frac: '9/32"', dec: 9 / 32, dash: '' },
     { frac: '5/16"', dec: 5 / 16, dash: '-5 (AN5)' },
     { frac: '11/32"', dec: 11 / 32, dash: '' },
@@ -99,10 +101,14 @@ export function renderTools(root, _ctx, params = {}) {
                         <span class="dim-small">Tw = Ta · L / (L + E·cos θ)</span>
                     </div>
 
-                    <div class="form-grid-2">
+                    <div class="form-grid-3">
                         <div class="field-group">
                             <label class="field-label" for="tq-ta">${L('COPPIA AMM (Ta)', 'AMM TORQUE (Ta)', 'PAR DE APRIETE AMM (Ta)')}</label>
                             <input type="number" id="tq-ta" class="field-input" step="any" min="0" value="100">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="tq-drag" title="${L('Coppia di attrito / prevalente per dadi autobloccanti (MS21042 / AN365)', 'Prevailing / run-on drag torque for self-locking nuts (MS21042 / AN365)', 'Par de arrastre / fricción para tuercas autoblocantes (MS21042 / AN365)')}">${L('+ DRAG / RUN-ON', '+ DRAG / RUN-ON', '+ DRAG / RUN-ON')}</label>
+                            <input type="number" id="tq-drag" class="field-input" step="any" min="0" value="0" placeholder="0">
                         </div>
                         <div class="field-group">
                             <label class="field-label" for="tq-unit">${L('UNITÀ COPPIA', 'TORQUE UNIT', 'UNIDAD DE PAR')}</label>
@@ -117,11 +123,11 @@ export function renderTools(root, _ctx, params = {}) {
 
                     <div class="form-grid-3" style="margin-top:10px;">
                         <div class="field-group">
-                            <label class="field-label" for="tq-l">${L('CHIAVE (L)', 'WRENCH (L)', 'LLAVE (L)')}</label>
+                            <label class="field-label" for="tq-l" title="${L('Centro impugnatura ↔ centro quadro', 'Center of grip ↔ center of drive', 'Centro empuñadura ↔ centro cuadradillo')}">${L('CHIAVE (L)', 'WRENCH (L)', 'LLAVE (L)')}</label>
                             <input type="number" id="tq-l" class="field-input" step="any" min="0.1" value="300">
                         </div>
                         <div class="field-group">
-                            <label class="field-label" for="tq-e">${L('PROLUNGA (E)', 'EXTENSION (E)', 'EXTENSIÓN (E)')}</label>
+                            <label class="field-label" for="tq-e" title="${L('Centro quadro ↔ centro dado', 'Center of drive ↔ center of fastener', 'Centro cuadradillo ↔ centro tuerca')}">${L('PROLUNGA (E)', 'EXTENSION (E)', 'EXTENSIÓN (E)')}</label>
                             <input type="number" id="tq-e" class="field-input" step="any" min="0" value="50">
                         </div>
                         <div class="field-group">
@@ -131,6 +137,9 @@ export function renderTools(root, _ctx, params = {}) {
                                 <option value="in">in</option>
                             </select>
                         </div>
+                    </div>
+                    <div class="dim-small" style="margin-top:5px;">
+                        ${L('L = centro impugnatura ↔ centro quadro · E = centro quadro ↔ centro dado', 'L = grip center ↔ drive center · E = drive center ↔ fastener center', 'L = centro empuñadura ↔ centro cuadradillo · E = centro cuadradillo ↔ centro tuerca')}
                     </div>
 
                     <div class="field-group" style="margin-top:10px;">
@@ -192,7 +201,7 @@ export function renderTools(root, _ctx, params = {}) {
                             <span class="panel-label">${L('RANGE AMM (MIN – MAX → TARGET MEDIO)', 'AMM RANGE (MIN – MAX → MID TARGET)', 'RANGO AMM (MIN – MAX → OBJETIVO MEDIO)')}</span>
                             <span class="dim-small">${L('CONVERSIONE AUTOMATICA', 'AUTO CONVERSION', 'CONVERSIÓN AUTOMÁTICA')}</span>
                         </div>
-                        <div class="form-grid-3">
+                        <div class="form-grid-2">
                             <div class="field-group">
                                 <label class="field-label" for="tr-min">MIN</label>
                                 <input type="number" id="tr-min" class="field-input" step="any" value="100">
@@ -200,6 +209,12 @@ export function renderTools(root, _ctx, params = {}) {
                             <div class="field-group">
                                 <label class="field-label" for="tr-max">MAX</label>
                                 <input type="number" id="tr-max" class="field-input" step="any" value="120">
+                            </div>
+                        </div>
+                        <div class="form-grid-2" style="margin-top:8px;">
+                            <div class="field-group">
+                                <label class="field-label" for="tr-drag">${L('+ DRAG / RUN-ON', '+ DRAG / RUN-ON', '+ DRAG / RUN-ON')}</label>
+                                <input type="number" id="tr-drag" class="field-input" step="any" min="0" value="0" placeholder="0">
                             </div>
                             <div class="field-group">
                                 <label class="field-label" for="tr-unit">${L('UNITÀ AMM', 'AMM UNIT', 'UNIDAD AMM')}</label>
@@ -346,7 +361,7 @@ export function renderTools(root, _ctx, params = {}) {
                                     <th>${L('FRAZIONE', 'FRACTION', 'FRACCIÓN')}</th>
                                     <th>${L('DECIMALE (in)', 'DECIMAL (in)', 'DECIMAL (in)')}</th>
                                     <th>mm</th>
-                                    <th>DASH / AN</th>
+                                    <th>DASH (1/16" · RIVET 1/32")</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -361,6 +376,54 @@ export function renderTools(root, _ctx, params = {}) {
                             </tbody>
                         </table>
                     </div>
+                </div>
+            </div>
+
+            <!-- Refuel Uplift / Discrepancy Check (Ramp Turnaround) -->
+            <div class="panel" style="margin-top:12px;">
+                <div class="panel-header">
+                    <span class="panel-label">${L('CONTROLLO RIFORNIMENTO & DISCREPANZA (REFUEL UPLIFT CHECK)', 'REFUEL UPLIFT & DISCREPANCY CHECK', 'CONTROL DE REPOSTAJE Y DISCREPANCIA (REFUEL UPLIFT CHECK)')}</span>
+                    <span class="dim-small">ATA 12-11 · TURNAROUND</span>
+                </div>
+                <div class="form-grid-3">
+                    <div class="field-group">
+                        <label class="field-label" for="rf-before">${L('FOB PRIMA (BEFORE)', 'FOB BEFORE', 'FOB ANTES (BEFORE)')}</label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="number" id="rf-before" class="field-input" step="any" min="0" value="3200">
+                            <select id="rf-mass-unit" class="field-select" style="width:74px; flex-shrink:0;">
+                                <option value="kg" selected>kg</option>
+                                <option value="lb">lb</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="rf-uplift">${L('UPLIFT BOTTE (METER)', 'BOWSER UPLIFT', 'CARGA CISTERNA (UPLIFT)')}</label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="number" id="rf-uplift" class="field-input" step="any" min="0" value="4500">
+                            <select id="rf-vol-unit" class="field-select" style="width:86px; flex-shrink:0;">
+                                <option value="l" selected>L</option>
+                                <option value="usg">US Gal</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="rf-sg">${L('DENSITÀ TICKET (kg/L)', 'TICKET DENSITY (kg/L)', 'DENSIDAD TICKET (kg/L)')}</label>
+                        <input type="number" id="rf-sg" class="field-input" step="0.001" min="0.5" max="1.2" value="0.800">
+                    </div>
+                </div>
+                <div class="form-grid-2" style="margin-top:10px; align-items:end;">
+                    <div class="field-group">
+                        <label class="field-label" for="rf-ind">${L('FOB INDICATO DOPO (FQIS / ECAM) — OPZIONALE', 'INDICATED FOB AFTER (FQIS / ECAM) — OPTIONAL', 'FOB INDICADO DESPUÉS (FQIS / ECAM) — OPCIONAL')}</label>
+                        <input type="number" id="rf-ind" class="field-input" step="any" min="0" placeholder="${L('es. 6820 (lascia vuoto per solo calcolo atteso)', 'e.g. 6820 (leave blank for expected FOB only)', 'ej. 6820 (dejar vacío solo para FOB esperado)')}">
+                    </div>
+                    <div class="readout-box cyan" id="rf-result-box" style="margin-top:0; padding:10px 12px;"></div>
+                </div>
+                <div class="disclaimer-note">
+                    ${L(
+                        'Soglie indicative: Δ ≤ 2% OK · > 2% verificare limiti AMM 12-11 / FCOM (dipendono da tipo aeromobile, pitch/roll piazzale e temperatura carburante).',
+                        'Reference bands: Δ ≤ 2% OK · > 2% check AMM 12-11 / FCOM discrepancy limits (vary by aircraft type, ramp attitude, and fuel temperature).',
+                        'Bandas de referencia: Δ ≤ 2% OK · > 2% comprobar límites AMM 12-11 / FCOM (varían según tipo de aeronave, pendiente de plataforma y temperatura del combustible).'
+                    )}
                 </div>
             </div>
         </div>
@@ -398,6 +461,15 @@ export function renderTools(root, _ctx, params = {}) {
                     </div>
                 </div>
 
+                <div class="field-group" style="margin-top:10px;">
+                    <label class="field-label">${L('STATO CARICO PNEUMATICO (LOADED ↔ UNLOADED ±4%)', 'TIRE LOAD STATE (LOADED ↔ UNLOADED ±4%)', 'ESTADO DE CARGA NEUMÁTICO (CARGADO ↔ DESCARGADO ±4%)')}</label>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="toggle-btn active" data-n2-load="same">${L('STESSO STATO (×1.00)', 'SAME STATE (×1.00)', 'MISMO ESTADO (×1.00)')}</button>
+                        <button type="button" class="toggle-btn" data-n2-load="to_loaded">${L('AMM UNLOADED → SU A/C (+4%)', 'AMM UNLOADED → ON A/C (+4%)', 'AMM DESCARGADO → EN A/C (+4%)')}</button>
+                        <button type="button" class="toggle-btn" data-n2-load="to_unloaded">${L('AMM LOADED → SHOP / JACKED (−4%)', 'AMM LOADED → SHOP / JACKED (−4%)', 'AMM CARGADO → TALLER / GATOS (−4%)')}</button>
+                    </div>
+                </div>
+
                 <div class="readout-box ok" id="n2-result-box">
                     <div class="readout-label">${L('PRESSIONE COMPENSATA ATTESA (P₂)', 'EXPECTED COMPENSATED PRESSURE (P₂)', 'PRESIÓN COMPENSADA ESPERADA (P₂)')}</div>
                     <div class="readout-big" id="n2-p2-val" style="color:var(--ok);">—</div>
@@ -406,9 +478,9 @@ export function renderTools(root, _ctx, params = {}) {
 
                 <div class="disclaimer-note">
                     ${L(
-                        "Calcolo basato su P₂_abs = P₁_abs · (T₂_K / T₁_K) con P_atm = 14.7 PSI (1.013 bar). Per pneumatici caldi post-atterraggio o ammortizzatori, fare sempre riferimento alle curve e tolleranze specifiche dell'AMM (ATA 12 / ATA 32).",
-                        "Calculated via P₂_abs = P₁_abs · (T₂_K / T₁_K) using P_atm = 14.7 PSI (1.013 bar). For hot post-landing tires or shock struts, always consult the aircraft AMM charts and limits (ATA 12 / ATA 32).",
-                        "Calculado mediante P₂_abs = P₁_abs · (T₂_K / T₁_K) usando P_atm = 14.7 PSI (1.013 bar). Para neumáticos calientes tras el aterrizaje o amortiguadores oleoneumáticos, consulta siempre las tablas y límites del AMM (ATA 12 / ATA 32)."
+                        "Calcolo basato su P₂_abs = P₁_abs · (T₂_K / T₁_K) con P_atm = 14.7 PSI (1.013 bar) e fattore ±4% Loaded/Unloaded. Per pneumatici caldi post-atterraggio, soglie di sostituzione per underinflation o ammortizzatori, verificare sempre l'AMM (ATA 12 / ATA 32).",
+                        "Calculated via P₂_abs = P₁_abs · (T₂_K / T₁_K) using P_atm = 14.7 PSI (1.013 bar) and ±4% Loaded/Unloaded factor. For hot post-landing tires, underinflation removal limits, or shock struts, always consult the aircraft AMM (ATA 12 / ATA 32).",
+                        "Calculado mediante P₂_abs = P₁_abs · (T₂_K / T₁_K) usando P_atm = 14.7 PSI (1.013 bar) y factor ±4% Cargado/Descargado. Para neumáticos calientes tras el aterrizaje, límites de sustitución por baja presión o amortiguadores, consulta siempre el AMM (ATA 12 / ATA 32)."
                     )}
                 </div>
             </div>
@@ -487,8 +559,8 @@ export function renderTools(root, _ctx, params = {}) {
                                         <th>BOLT</th>
                                         <th>DIA</th>
                                         <th>UNF</th>
-                                        <th>${L('CHIAVE', 'SOCKET', 'VASO')}</th>
-                                        <th>DRILL</th>
+                                        <th>${L('CHIAVE (TESTA/DADO)', 'SOCKET (HEAD/NUT)', 'VASO (CAB./TUERCA)')}</th>
+                                        <th>CLEAR. DRILL</th>
                                         <th>TORQUE (in·lb / N·m)</th>
                                     </tr>
                                 </thead>
@@ -591,7 +663,7 @@ export function renderTools(root, _ctx, params = {}) {
                             <label class="field-label" for="el-awg">${L('WIRE GAUGE (AWG)', 'WIRE GAUGE (AWG)', 'CALIBRE DE CABLE (AWG)')}</label>
                             <select id="el-awg" class="field-select">
                                 ${AWG_TABLE.map(w => `
-                                    <option value="${w.awg}" ${w.awg === '18' ? 'selected' : ''}>AWG ${w.awg} (${w.areaMm2} mm² · max ${w.maxAmp}A)</option>
+                                    <option value="${w.awg}" ${w.awg === '18' ? 'selected' : ''}>AWG ${w.awg} (${w.areaMm2} mm² · bundle max ${w.maxAmp}A)</option>
                                 `).join('')}
                             </select>
                         </div>
@@ -631,9 +703,9 @@ export function renderTools(root, _ctx, params = {}) {
 
                     <div class="disclaimer-note">
                         ${L(
-                            'Limiti tipici AS50881 servizio continuo: ≤ 1.0V (3.5%) su 28V DC · ≤ 4.0V (3.5%) su 115V AC. Calcolo su rame stagnato a 20°C — verificare sempre SWPM / WDM.',
-                            'Typical AS50881 continuous-duty limits: ≤ 1.0V (3.5%) on 28V DC · ≤ 4.0V (3.5%) on 115V AC. Based on 20°C copper — always verify against SWPM / WDM.',
-                            'Límites típicos AS50881 en servicio continuo: ≤ 1.0V (3.5%) en 28V DC · ≤ 4.0V (3.5%) en 115V AC. Basado en cobre a 20°C — verificar siempre en SWPM / WDM.'
+                            'Limiti tipici AS50881 servizio continuo: ≤ 1.0V (3.5%) su 28V DC · ≤ 4.0V (3.5%) su 115V AC. Correnti max riferite a cavi in fascio (bundle) su rame a 20°C (su 115V AC 400 Hz per AWG ≤ 4 considerare anche la reattanza) — verificare sempre SWPM / WDM.',
+                            'Typical AS50881 continuous-duty limits: ≤ 1.0V (3.5%) on 28V DC · ≤ 4.0V (3.5%) on 115V AC. Max currents are bundle-rated on 20°C copper (on 115V AC 400 Hz for AWG 4–00 also consider reactance) — always verify against SWPM / WDM.',
+                            'Límites típicos AS50881 en servicio continuo: ≤ 1.0V (3.5%) en 28V DC · ≤ 4.0V (3.5%) en 115V AC. Corrientes máx. para cables en mazo (bundle) de cobre a 20°C (en 115V AC 400 Hz para AWG 4–00 considerar reactancia) — verificar siempre en SWPM / WDM.'
                         )}
                     </div>
                 </div>
@@ -650,7 +722,7 @@ export function renderTools(root, _ctx, params = {}) {
                             <button type="button" class="toggle-btn" data-ohm-v="28">28V DC</button>
                             <button type="button" class="toggle-btn" data-ohm-v="24">24V BAT</button>
                             <button type="button" class="toggle-btn" data-ohm-v="115">115V AC</button>
-                            <button type="button" class="toggle-btn" data-ohm-v="200">200V 3Φ</button>
+                            <button type="button" class="toggle-btn" data-ohm-v="12">12V DC</button>
                             <button type="button" class="toggle-btn" data-ohm-v="5">5V</button>
                         </div>
 
@@ -673,7 +745,7 @@ export function renderTools(root, _ctx, params = {}) {
                             </div>
                         </div>
                         <div class="readout-sub" id="ohm-hint" style="margin-top:8px;">
-                            ${L('Modifica 2 campi qualsiasi: gli altri 2 vengono calcolati automaticamente.', 'Edit any 2 fields: the remaining 2 are calculated automatically.', 'Modifica 2 campos cualesquiera: los otros 2 se calculan automáticamente.')}
+                            ${L('Modifica 2 campi qualsiasi (DC / 1Φ resistivo): gli altri 2 vengono calcolati automaticamente.', 'Edit any 2 fields (DC / 1Φ resistive): the remaining 2 are calculated automatically.', 'Modifica 2 campos cualesquiera (DC / 1Φ resistivo): los otros 2 se calculan automáticamente.')}
                         </div>
                     </div>
 
@@ -702,7 +774,8 @@ export function renderTools(root, _ctx, params = {}) {
                                         <th>SIZE</th>
                                         <th>AWG</th>
                                         <th>${L('INS / EXT COLOR', 'INS / EXT COLOR', 'COLOR INS / EXT')}</th>
-                                        <th>TOOL</th>
+                                        <th>INS / EXT TOOL</th>
+                                        <th>CRIMP TOOL</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -716,6 +789,7 @@ export function renderTools(root, _ctx, params = {}) {
                                                 ${L(c.labelIT, c.labelEN, c.labelES || M39029_LABEL_ES[c.size] || c.labelEN)}
                                             </td>
                                             <td class="mono text-label">${c.tool}</td>
+                                            <td class="mono dim">${c.crimpTool}</td>
                                         </tr>
                                     `).join('')}
                                 </tbody>
@@ -739,7 +813,7 @@ export function renderTools(root, _ctx, params = {}) {
                                 <th>AREA (mm²)</th>
                                 <th>DIA (mm)</th>
                                 <th>RES (Ω/km)</th>
-                                <th>MAX A (FREE AIR)</th>
+                                <th>MAX A (BUNDLE)</th>
                                 <th>CRIMP / PIDG</th>
                             </tr>
                         </thead>
@@ -812,6 +886,8 @@ function bindTabEvents(root) {
 function bindTorqueEvents() {
     const calcCrowfoot = () => {
         const ta = parseFloat(document.getElementById('tq-ta').value);
+        const dragRaw = parseFloat(document.getElementById('tq-drag')?.value);
+        const drag = Number.isFinite(dragRaw) && dragRaw > 0 ? dragRaw : 0;
         const l = parseFloat(document.getElementById('tq-l').value);
         const e = parseFloat(document.getElementById('tq-e').value) || 0;
         const angleDeg = parseFloat(document.getElementById('tq-angle').value) || 0;
@@ -850,10 +926,11 @@ function bindTorqueEvents() {
             return;
         }
 
-        const tw = (ta * l) / denom;
+        const taEff = ta + drag;
+        const tw = (taEff * l) / denom;
         const ratio = l / denom;
         const twNm = tw * TORQUE_TO_NM[unitKey];
-        const uncorrectedActual = ta * (denom / l);
+        const uncorrectedActual = taEff * (denom / l);
 
         box.className = 'readout-box';
         valEl.style.color = 'var(--warn)';
@@ -864,17 +941,22 @@ function bindTorqueEvents() {
             ? `${fmt(twNm / TORQUE_TO_NM.lbfin, 1)} lbf·in · ${fmt(twNm / TORQUE_TO_NM.danm, 2)} daN·m`
             : `${fmt(twNm, 2)} N·m · ${fmt(twNm / TORQUE_TO_NM.danm, 2)} daN·m`;
 
+        const dragLine = drag > 0
+            ? `<div>${L('Target al dado', 'Total fastener target', 'Objetivo total en tuerca')}: <strong class="text-ok">${fmt(taEff, 2)} ${uLbl}</strong> (${fmt(ta, 2)} AMM + ${fmt(drag, 2)} Drag)</div>`
+            : '';
+
         subEl.innerHTML = `
+            ${dragLine}
             <div>${L('Fattore correzione', 'Correction factor', 'Factor de corrección')}: <strong class="text-label">×${ratio.toFixed(4)}</strong> · Equiv: ${altUnit}</div>
             <div>${L(
-                `Senza correzione (impostando ${fmt(ta, 1)} ${uLbl}) applicheresti <strong class="${Math.abs(uncorrectedActual - ta) / ta > 0.05 ? 'text-warn' : 'text-ok'}">${fmt(uncorrectedActual, 2)} ${uLbl}</strong> sul dado.`,
-                `Without correction (setting ${fmt(ta, 1)} ${uLbl}) you would apply <strong class="${Math.abs(uncorrectedActual - ta) / ta > 0.05 ? 'text-warn' : 'text-ok'}">${fmt(uncorrectedActual, 2)} ${uLbl}</strong> at the fastener.`,
-                `Sin corrección (ajustando ${fmt(ta, 1)} ${uLbl}) aplicarías <strong class="${Math.abs(uncorrectedActual - ta) / ta > 0.05 ? 'text-warn' : 'text-ok'}">${fmt(uncorrectedActual, 2)} ${uLbl}</strong> en el perno / tuerca.`
+                `Senza correzione (impostando ${fmt(taEff, 1)} ${uLbl}) applicheresti <strong class="${Math.abs(uncorrectedActual - taEff) / taEff > 0.05 ? 'text-warn' : 'text-ok'}">${fmt(uncorrectedActual, 2)} ${uLbl}</strong> sul dado.`,
+                `Without correction (setting ${fmt(taEff, 1)} ${uLbl}) you would apply <strong class="${Math.abs(uncorrectedActual - taEff) / taEff > 0.05 ? 'text-warn' : 'text-ok'}">${fmt(uncorrectedActual, 2)} ${uLbl}</strong> at the fastener.`,
+                `Sin corrección (ajustando ${fmt(taEff, 1)} ${uLbl}) aplicarías <strong class="${Math.abs(uncorrectedActual - taEff) / taEff > 0.05 ? 'text-warn' : 'text-ok'}">${fmt(uncorrectedActual, 2)} ${uLbl}</strong> en el perno / tuerca.`
             )}</div>
         `;
     };
 
-    ['tq-ta', 'tq-l', 'tq-e', 'tq-angle'].forEach(id => {
+    ['tq-ta', 'tq-drag', 'tq-l', 'tq-e', 'tq-angle'].forEach(id => {
         document.getElementById(id).addEventListener('input', () => {
             if (id === 'tq-angle') {
                 const v = document.getElementById('tq-angle').value;
@@ -919,23 +1001,28 @@ function bindTorqueEvents() {
         el.addEventListener('input', () => updateTorqueConv(el.dataset.tc));
     });
 
-    // AMM Min-Max Range helper
+    // AMM Min-Max Range helper (with optional Run-on / Drag torque)
     const calcRange = () => {
         const mn = parseFloat(document.getElementById('tr-min').value);
         const mx = parseFloat(document.getElementById('tr-max').value);
+        const dragRaw = parseFloat(document.getElementById('tr-drag')?.value);
+        const drag = Number.isFinite(dragRaw) && dragRaw > 0 ? dragRaw : 0;
         const u = document.getElementById('tr-unit').value;
         const out = document.getElementById('tr-result');
         if (!Number.isFinite(mn) || !Number.isFinite(mx)) {
             out.innerHTML = `<div class="readout-sub">${L('Inserisci Min e Max AMM.', 'Enter AMM Min and Max values.', 'Introduce los valores Mín y Máx del AMM.')}</div>`;
             return;
         }
-        const mid = (mn + mx) / 2;
-        const minNm = mn * TORQUE_TO_NM[u];
+        const mnEff = mn + drag;
+        const mxEff = mx + drag;
+        const mid = (mnEff + mxEff) / 2;
+        const minNm = mnEff * TORQUE_TO_NM[u];
         const midNm = mid * TORQUE_TO_NM[u];
-        const maxNm = mx * TORQUE_TO_NM[u];
+        const maxNm = mxEff * TORQUE_TO_NM[u];
         const midLbl = L('medio', 'mid', 'medio');
+        const dragTag = drag > 0 ? ` · +${fmt(drag, 2)} DRAG` : '';
         out.innerHTML = `
-            <div class="readout-label">${L('TARGET MEDIO & EQUIVALENTI', 'MID TARGET & EQUIVALENTS', 'OBJETIVO MEDIO Y EQUIVALENTES')}</div>
+            <div class="readout-label">${L('TARGET MEDIO & EQUIVALENTI', 'MID TARGET & EQUIVALENTS', 'OBJETIVO MEDIO Y EQUIVALENTES')}${dragTag}</div>
             <div style="font-family:var(--mono); font-size:13px; margin-top:6px; line-height:1.7;" class="tabular">
                 <div><span class="dim">N·m:</span> <strong class="text-label">${fmt(minNm, 2)} – ${fmt(maxNm, 2)}</strong> (${midLbl} <strong class="text-warn">${fmt(midNm, 2)} N·m</strong>)</div>
                 <div><span class="dim">daN·m:</span> <strong>${fmt(minNm / 10, 2)} – ${fmt(maxNm / 10, 2)}</strong> (${midLbl} <strong>${fmt(midNm / 10, 2)} daN·m</strong>)</div>
@@ -944,7 +1031,7 @@ function bindTorqueEvents() {
             </div>
         `;
     };
-    ['tr-min', 'tr-max'].forEach(id => document.getElementById(id).addEventListener('input', calcRange));
+    ['tr-min', 'tr-max', 'tr-drag'].forEach(id => document.getElementById(id).addEventListener('input', calcRange));
     document.getElementById('tr-unit').addEventListener('change', calcRange);
 
     calcCrowfoot();
@@ -1078,41 +1165,163 @@ function bindConverterEvents() {
     document.querySelectorAll('[data-ln]').forEach(el => {
         el.addEventListener('input', () => updateLen(el.dataset.ln));
     });
+
+    // Refuel Uplift & Discrepancy Check
+    const calcRefuel = () => {
+        const box = document.getElementById('rf-result-box');
+        if (!box) return;
+        const beforeRaw = parseFloat(document.getElementById('rf-before').value);
+        const upliftRaw = parseFloat(document.getElementById('rf-uplift').value);
+        const sgRaw = parseFloat(document.getElementById('rf-sg').value);
+        const indStr = document.getElementById('rf-ind').value.trim();
+        const indRaw = indStr === '' ? NaN : parseFloat(indStr);
+        const massUnit = document.getElementById('rf-mass-unit').value; // 'kg' | 'lb'
+        const volUnit = document.getElementById('rf-vol-unit').value;   // 'l' | 'usg'
+
+        if (!Number.isFinite(beforeRaw) || beforeRaw < 0 || !Number.isFinite(upliftRaw) || upliftRaw < 0 || !Number.isFinite(sgRaw) || sgRaw <= 0) {
+            box.className = 'readout-box cyan';
+            box.innerHTML = `<div class="readout-sub">${L('Inserisci FOB iniziale, uplift e densità validi.', 'Enter valid FOB before, uplift, and density.', 'Introduce FOB inicial, uplift y densidad válidos.')}</div>`;
+            return;
+        }
+
+        const LB_PER_KG = 1 / 0.45359237;
+        const beforeKg = massUnit === 'lb' ? beforeRaw * 0.45359237 : beforeRaw;
+        const upliftL = volUnit === 'usg' ? upliftRaw * 3.785411784 : upliftRaw;
+        const upliftKg = upliftL * sgRaw;
+        const expectedKg = beforeKg + upliftKg;
+
+        const uLbl = massUnit;
+        const toDisp = (kg) => massUnit === 'lb' ? kg * LB_PER_KG : kg;
+        const altDisp = (kg) => massUnit === 'lb'
+            ? `${fmt(kg, 0)} kg`
+            : `${fmt(kg * LB_PER_KG, 0)} lb`;
+
+        let discHtml = '';
+        box.className = 'readout-box cyan';
+
+        if (Number.isFinite(indRaw) && indRaw >= 0) {
+            const indKg = massUnit === 'lb' ? indRaw * 0.45359237 : indRaw;
+            const diffKg = indKg - expectedKg;
+            const diffDisp = toDisp(diffKg);
+            const sign = diffKg >= 0 ? '+' : '';
+            const pctUplift = upliftKg > 0 ? (Math.abs(diffKg) / upliftKg) * 100 : 0;
+            const pctTotal = expectedKg > 0 ? (Math.abs(diffKg) / expectedKg) * 100 : 0;
+            const refPct = upliftKg > 0 ? pctUplift : pctTotal;
+
+            let badgeCls = 'text-ok';
+            let statusTxt = 'OK';
+            if (refPct > 4) {
+                box.className = 'readout-box crit';
+                badgeCls = 'text-crit';
+                statusTxt = L('CHECK AMM LIMIT!', 'CHECK AMM LIMIT!', '¡VERIFICAR LÍMITE AMM!');
+            } else if (refPct > 2) {
+                box.className = 'readout-box';
+                badgeCls = 'text-warn';
+                statusTxt = L('ATTENZIONE (>2%)', 'CAUTION (>2%)', 'ATENCIÓN (>2%)');
+            } else {
+                box.className = 'readout-box ok';
+            }
+
+            discHtml = `
+                <div style="margin-top:4px; padding-top:4px; border-top:1px solid var(--line);">
+                    ${L('Discrepanza (FQIS − Atteso)', 'Discrepancy (FQIS − Expected)', 'Discrepancia (FQIS − Esperado)')}:
+                    <strong class="${badgeCls}">${sign}${fmt(diffDisp, 0)} ${uLbl}</strong>
+                    <span class="dim">(${fmt(pctUplift, 1)}% uplift · ${fmt(pctTotal, 1)}% FOB)</span>
+                    · <strong class="${badgeCls}">${statusTxt}</strong>
+                </div>
+            `;
+        }
+
+        box.innerHTML = `
+            <div class="readout-label">${L('FOB ATTESO & UPLIFT', 'EXPECTED FOB & UPLIFT', 'FOB ESPERADO Y UPLIFT')}</div>
+            <div class="readout-sub tabular" style="margin-top:4px; line-height:1.55;">
+                <div>${L('Uplift calcolato', 'Calculated uplift', 'Uplift calculado')}: <strong class="text-label">${fmt(toDisp(upliftKg), 0)} ${uLbl}</strong> <span class="dim">(${altDisp(upliftKg)})</span></div>
+                <div>${L('FOB atteso totale', 'Expected total FOB', 'FOB total esperado')}: <strong class="text-warn" style="font-size:14px;">${fmt(toDisp(expectedKg), 0)} ${uLbl}</strong> <span class="dim">(${altDisp(expectedKg)})</span></div>
+                ${discHtml}
+            </div>
+        `;
+    };
+    ['rf-before', 'rf-uplift', 'rf-sg', 'rf-ind'].forEach(id => document.getElementById(id)?.addEventListener('input', calcRefuel));
+    ['rf-mass-unit', 'rf-vol-unit'].forEach(id => document.getElementById(id)?.addEventListener('change', calcRefuel));
+    calcRefuel();
 }
 
 // ── 4. Nitrogen / Tire Pressure Temperature Compensation ──
 function bindN2Events() {
+    state.n2Unit = document.getElementById('n2-unit')?.value || 'psi';
+    state.n2LoadMode = 'same';
+
     const calcN2 = () => {
         const p1 = parseFloat(document.getElementById('n2-p1').value);
         const t1 = parseFloat(document.getElementById('n2-t1').value);
         const t2 = parseFloat(document.getElementById('n2-t2').value);
         const unit = document.getElementById('n2-unit').value;
+        const box = document.getElementById('n2-result-box');
         const valEl = document.getElementById('n2-p2-val');
         const subEl = document.getElementById('n2-p2-sub');
 
-        if (!Number.isFinite(p1) || !Number.isFinite(t1) || !Number.isFinite(t2)) {
+        if (!Number.isFinite(p1) || p1 < 0 || !Number.isFinite(t1) || !Number.isFinite(t2) || t1 <= -273 || t2 <= -273) {
+            box.className = 'readout-box crit';
+            valEl.style.color = 'var(--crit)';
             valEl.textContent = '—';
+            subEl.textContent = L(
+                'Inserisci pressione ≥ 0 e temperature > −273 °C.',
+                'Enter pressure ≥ 0 and temperatures > −273 °C.',
+                'Introduce presión ≥ 0 y temperaturas > −273 °C.'
+            );
             return;
         }
 
         const pAtm = unit === 'bar' ? 1.01325 : 14.6959;
-        const p2 = (p1 + pAtm) * ((t2 + 273.15) / (t1 + 273.15)) - pAtm;
+        const pTempComp = (p1 + pAtm) * ((t2 + 273.15) / (t1 + 273.15)) - pAtm;
+        const loadFactor = state.n2LoadMode === 'to_loaded'
+            ? 1.04
+            : (state.n2LoadMode === 'to_unloaded' ? (1 / 1.04) : 1.0);
+        const p2 = Math.max(0, pTempComp * loadFactor);
         const delta = p2 - p1;
         const sign = delta >= 0 ? '+' : '';
+        const decs = unit === 'bar' ? 2 : 1;
         const equiv = unit === 'psi'
             ? `${fmt(p2 / 14.503773773, 2)} bar`
             : `${fmt(p2 * 14.503773773, 1)} PSI`;
         const uLbl = unit === 'bar' ? 'bar' : 'PSI';
 
-        valEl.textContent = `${fmt(p2, unit === 'bar' ? 2 : 1)} ${uLbl}`;
+        box.className = 'readout-box ok';
+        valEl.style.color = 'var(--ok)';
+        valEl.textContent = `${fmt(p2, decs)} ${uLbl}`;
+        const loadNote = state.n2LoadMode === 'to_loaded'
+            ? ` · <span class="text-label">+4% Loaded</span>`
+            : (state.n2LoadMode === 'to_unloaded' ? ` · <span class="text-label">−4% Unloaded</span>` : '');
+
         subEl.innerHTML = `
-            <div>${L('Variazione ΔP', 'Delta ΔP', 'Variación ΔP')}: <strong class="${delta >= 0 ? 'text-warn' : 'text-label'}">${sign}${fmt(delta, unit === 'bar' ? 2 : 1)} ${uLbl}</strong> · Equiv: <strong>${equiv}</strong></div>
-            <div>${L('Fascia ±5% di riferimento', 'Reference ±5% band', 'Banda de referencia ±5%')}: ${fmt(p2 * 0.95, 1)} – ${fmt(p2 * 1.05, 1)} ${uLbl}</div>
+            <div>${L('Variazione ΔP', 'Delta ΔP', 'Variación ΔP')}: <strong class="${delta >= 0 ? 'text-warn' : 'text-label'}">${sign}${fmt(delta, decs)} ${uLbl}</strong> · Equiv: <strong>${equiv}</strong>${loadNote}</div>
+            <div>${L('Fascia servizio a freddo (0% / +5%)', 'Cold service band (0% / +5%)', 'Banda servicio en frío (0% / +5%)')}: <strong class="text-ok">${fmt(p2, decs)} – ${fmt(p2 * 1.05, decs)} ${uLbl}</strong></div>
+            <div>${L('Soglia attenzione underinflation (−10%)', 'Underinflation alert (−10%)', 'Alerta baja presión (−10%)')}: <strong class="text-warn">&lt; ${fmt(p2 * 0.90, decs)} ${uLbl}</strong></div>
         `;
     };
 
     ['n2-p1', 'n2-t1', 'n2-t2'].forEach(id => document.getElementById(id).addEventListener('input', calcN2));
-    document.getElementById('n2-unit').addEventListener('change', calcN2);
+    document.getElementById('n2-unit').addEventListener('change', (ev) => {
+        const nextUnit = ev.target.value;
+        const p1El = document.getElementById('n2-p1');
+        const curP1 = parseFloat(p1El.value);
+        if (nextUnit !== state.n2Unit && Number.isFinite(curP1) && curP1 >= 0) {
+            if (state.n2Unit === 'psi' && nextUnit === 'bar') {
+                p1El.value = fmt(curP1 / 14.503773773, 2);
+            } else if (state.n2Unit === 'bar' && nextUnit === 'psi') {
+                p1El.value = fmt(curP1 * 14.503773773, 1);
+            }
+        }
+        state.n2Unit = nextUnit;
+        calcN2();
+    });
+    document.querySelectorAll('[data-n2-load]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.n2LoadMode = btn.dataset.n2Load;
+            document.querySelectorAll('[data-n2-load]').forEach(b => b.classList.toggle('active', b === btn));
+            calcN2();
+        });
+    });
     calcN2();
 }
 
@@ -1226,8 +1435,9 @@ function bindHardwareEvents() {
         out.innerHTML = `
             <div class="readout-label">${L('RISULTATO GRIP & LUNGHEZZA', 'GRIP & LENGTH RESULT', 'RESULTADO DE GRIP Y LONGITUD')}</div>
             <div class="readout-sub" style="margin-top:5px;">
-                <div><strong>${L('Hi-Lok / Bolt Grip', 'Hi-Lok / Bolt Grip', 'Grip Hi-Lok / Perno')}:</strong> <span class="text-label">-${hiLokGrip}</span> (${hiLokGrip}/16" = ${fmt(hiLokGrip / 16, 4)}" · ${fmt((hiLokGrip / 16) * 25.4, 2)} mm)</div>
+                <div><strong>${L('Hi-Lok / NAS Grip (1/16")', 'Hi-Lok / NAS Grip (1/16")', 'Grip Hi-Lok / NAS (1/16")')}:</strong> <span class="text-label">-${hiLokGrip}</span> (${hiLokGrip}/16" = ${fmt(hiLokGrip / 16, 4)}" · ${fmt((hiLokGrip / 16) * 25.4, 2)} mm)</div>
                 <div><strong>${L('Rivetto solido', 'Solid Rivet', 'Remache sólido')} (${riv.dash}):</strong> <span class="text-ok">${riv.dash}-${rivetLenDash}</span> (${L('totale', 'total', 'total')} ≈ ${fmt(rivetTotalIn, 3)}" · ${fmt(rivetTotalIn * 25.4, 1)} mm · ${L('punta', 'drill', 'broca')} ${riv.drill})</div>
+                <div class="dim" style="margin-top:3px; font-size:10.5px;">${L('Nota: i bulloni AN standard usano incrementi da 1/8" (saltando -8 e -9), non 1/16".', 'Note: standard AN bolts use 1/8" length increments (skipping -8 and -9), not 1/16".', 'Nota: los pernos AN estándar usan incrementos de 1/8" (saltando -8 y -9), no 1/16".')}</div>
             </div>
         `;
     };
@@ -1317,7 +1527,7 @@ function bindAvionicsEvents() {
         valEl.textContent = `${fmt(vDrop, 2)} V (${fmt(pct, 2)}%)`;
         subEl.innerHTML = `
             <div>${statusBadge} · V<sub>load</sub>: <strong>${fmt(vLoad, 2)} V</strong> · R: <strong>${fmt(resistance, 3)} Ω</strong> · ${L('Loss', 'Loss', 'Pérdida')}: <strong>${fmt(pLoss, 1)} W</strong></div>
-            <div>AWG ${wire.awg} (${wire.areaMm2} mm² · max ${wire.maxAmp}A) · ${L('Consigliato min.', 'Recommended min.', 'Mín. recomendado')}: <strong class="text-label">${recWire ? `AWG ${recWire.awg}` : '> AWG 00'}</strong></div>
+            <div>AWG ${wire.awg} (${wire.areaMm2} mm² · bundle max ${wire.maxAmp}A) · ${L('Consigliato min.', 'Recommended min.', 'Mín. recomendado')}: <strong class="text-label">${recWire ? `AWG ${recWire.awg}` : '> AWG 00'}</strong></div>
         `;
     };
 

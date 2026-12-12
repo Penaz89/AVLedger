@@ -1,15 +1,15 @@
 // Verified aerospace reference datasets (FAA AC 43.13-1B, AS50881, MS/AN/NAS, M39029)
 
 export const AN_BOLTS = [
-    { dash: 'AN3',  size: '3/16"', mm: 4.76,  thread: '10-32',   wrench: '3/8"',   wrenchMm: 9.5,  drill: '#10 (0.1935")', tqInLb: '20–25',     tqNm: '2.3–2.8' },
-    { dash: 'AN4',  size: '1/4"',  mm: 6.35,  thread: '1/4-28',  wrench: '7/16"',  wrenchMm: 11.1, drill: 'F (0.2570")',   tqInLb: '50–70',     tqNm: '5.6–7.9' },
-    { dash: 'AN5',  size: '5/16"', mm: 7.94,  thread: '5/16-24', wrench: '1/2"',   wrenchMm: 12.7, drill: 'O (0.3160")',   tqInLb: '100–140',   tqNm: '11.3–15.8' },
-    { dash: 'AN6',  size: '3/8"',  mm: 9.53,  thread: '3/8-24',  wrench: '9/16"',  wrenchMm: 14.3, drill: 'W (0.3860")',   tqInLb: '160–190',   tqNm: '18.1–21.5' },
-    { dash: 'AN7',  size: '7/16"', mm: 11.11, thread: '7/16-20', wrench: '5/8"',   wrenchMm: 15.9, drill: '29/64"',        tqInLb: '450–500',   tqNm: '50.8–56.5' },
-    { dash: 'AN8',  size: '1/2"',  mm: 12.70, thread: '1/2-20',  wrench: '3/4"',   wrenchMm: 19.1, drill: '33/64"',        tqInLb: '480–690',   tqNm: '54.2–78.0' },
-    { dash: 'AN9',  size: '9/16"', mm: 14.29, thread: '9/16-18', wrench: '7/8"',   wrenchMm: 22.2, drill: '37/64"',        tqInLb: '800–1000',  tqNm: '90.4–113' },
-    { dash: 'AN10', size: '5/8"',  mm: 15.88, thread: '5/8-18',  wrench: '15/16"', wrenchMm: 23.8, drill: '41/64"',        tqInLb: '1100–1300', tqNm: '124–147' },
-    { dash: 'AN12', size: '3/4"',  mm: 19.05, thread: '3/4-16',  wrench: '1-1/8"', wrenchMm: 28.6, drill: '49/64"',        tqInLb: '2300–2500', tqNm: '260–282' },
+    { dash: 'AN3',  size: '3/16"', mm: 4.76,  thread: '10-32',   wrench: '3/8"',            wrenchMm: '9.5',         drill: '#10 (0.1935")', tqInLb: '20–25',     tqNm: '2.3–2.8' },
+    { dash: 'AN4',  size: '1/4"',  mm: 6.35,  thread: '1/4-28',  wrench: '7/16"',           wrenchMm: '11.1',        drill: 'F (0.2570")',   tqInLb: '50–70',     tqNm: '5.6–7.9' },
+    { dash: 'AN5',  size: '5/16"', mm: 7.94,  thread: '5/16-24', wrench: '1/2"',            wrenchMm: '12.7',        drill: 'O (0.3160")',   tqInLb: '100–140',   tqNm: '11.3–15.8' },
+    { dash: 'AN6',  size: '3/8"',  mm: 9.53,  thread: '3/8-24',  wrench: '9/16"',           wrenchMm: '14.3',        drill: 'W (0.3860")',   tqInLb: '160–190',   tqNm: '18.1–21.5' },
+    { dash: 'AN7',  size: '7/16"', mm: 11.11, thread: '7/16-20', wrench: '5/8" / 11/16"',   wrenchMm: '15.9 / 17.5', drill: '29/64"',        tqInLb: '450–500',   tqNm: '50.8–56.5' },
+    { dash: 'AN8',  size: '1/2"',  mm: 12.70, thread: '1/2-20',  wrench: '3/4"',            wrenchMm: '19.1',        drill: '33/64"',        tqInLb: '480–690',   tqNm: '54.2–78.0' },
+    { dash: 'AN9',  size: '9/16"', mm: 14.29, thread: '9/16-18', wrench: '7/8"',            wrenchMm: '22.2',        drill: '37/64"',        tqInLb: '800–1000',  tqNm: '90.4–113' },
+    { dash: 'AN10', size: '5/8"',  mm: 15.88, thread: '5/8-18',  wrench: '15/16"',          wrenchMm: '23.8',        drill: '41/64"',        tqInLb: '1100–1300', tqNm: '124–147' },
+    { dash: 'AN12', size: '3/4"',  mm: 19.05, thread: '3/4-16',  wrench: '1-1/16" / 1-1/8"', wrenchMm: '27.0 / 28.6', drill: '49/64"',       tqInLb: '2300–2500', tqNm: '260–282' },
 ];
 
 export const RIVET_REF = [
@@ -58,16 +58,16 @@ export const ALL_DRILLS = [
     ...FRACTION_DRILLS.map(([name, dec, note = '', common = false]) => ({ name, kind: 'FRAC', dec, mm: dec * 25.4, note, common })),
 ].sort((a, b) => a.dec - b.dec);
 
-// Standard aircraft copper wire (AS22759 / AS50881 reference, 20°C nominal DC resistance)
+// Standard aircraft copper wire (AS22759 / AS50881 / AC 43.13-1B bundle rating, 20°C nominal DC resistance)
 export const AWG_TABLE = [
-    { awg: '24', areaMm2: 0.205, diaMm: 0.51, resOhmKm: 84.2,  maxAmp: 3.5,  crimp: '22D',    crimpColor: '#38D94A' },
-    { awg: '22', areaMm2: 0.326, diaMm: 0.64, resOhmKm: 52.7,  maxAmp: 5.0,  crimp: 'Red',    crimpColor: '#FF4D3D' },
-    { awg: '20', areaMm2: 0.518, diaMm: 0.81, resOhmKm: 33.3,  maxAmp: 7.5,  crimp: 'Red',    crimpColor: '#FF4D3D' },
-    { awg: '18', areaMm2: 0.823, diaMm: 1.02, resOhmKm: 21.0,  maxAmp: 10.0, crimp: 'Red',    crimpColor: '#FF4D3D' },
-    { awg: '16', areaMm2: 1.31,  diaMm: 1.29, resOhmKm: 13.2,  maxAmp: 13.0, crimp: 'Blue',   crimpColor: '#38C5DC' },
-    { awg: '14', areaMm2: 2.08,  diaMm: 1.63, resOhmKm: 8.29,  maxAmp: 17.0, crimp: 'Blue',   crimpColor: '#38C5DC' },
-    { awg: '12', areaMm2: 3.31,  diaMm: 2.05, resOhmKm: 5.21,  maxAmp: 23.0, crimp: 'Yellow', crimpColor: '#FFA51F' },
-    { awg: '10', areaMm2: 5.26,  diaMm: 2.59, resOhmKm: 3.28,  maxAmp: 33.0, crimp: 'Yellow', crimpColor: '#FFA51F' },
+    { awg: '24', areaMm2: 0.205, diaMm: 0.51, resOhmKm: 84.2,  maxAmp: 3.5,  crimp: '22D',         crimpColor: '#38D94A' },
+    { awg: '22', areaMm2: 0.326, diaMm: 0.64, resOhmKm: 52.7,  maxAmp: 5.0,  crimp: 'Red',         crimpColor: '#FF4D3D' },
+    { awg: '20', areaMm2: 0.518, diaMm: 0.81, resOhmKm: 33.3,  maxAmp: 7.5,  crimp: 'Red',         crimpColor: '#FF4D3D' },
+    { awg: '18', areaMm2: 0.823, diaMm: 1.02, resOhmKm: 21.0,  maxAmp: 10.0, crimp: 'Red',         crimpColor: '#FF4D3D' },
+    { awg: '16', areaMm2: 1.31,  diaMm: 1.29, resOhmKm: 13.2,  maxAmp: 13.0, crimp: 'Red / Blue',  crimpColor: '#38C5DC' },
+    { awg: '14', areaMm2: 2.08,  diaMm: 1.63, resOhmKm: 8.29,  maxAmp: 17.0, crimp: 'Blue',        crimpColor: '#38C5DC' },
+    { awg: '12', areaMm2: 3.31,  diaMm: 2.05, resOhmKm: 5.21,  maxAmp: 23.0, crimp: 'Yellow',      crimpColor: '#FFA51F' },
+    { awg: '10', areaMm2: 5.26,  diaMm: 2.59, resOhmKm: 3.28,  maxAmp: 33.0, crimp: 'Yellow',      crimpColor: '#FFA51F' },
     { awg: '8',  areaMm2: 8.37,  diaMm: 3.26, resOhmKm: 2.06,  maxAmp: 46.0, crimp: 'Red (HD)',    crimpColor: '#FF4D3D' },
     { awg: '6',  areaMm2: 13.3,  diaMm: 4.11, resOhmKm: 1.30,  maxAmp: 60.0, crimp: 'Blue (HD)',   crimpColor: '#38C5DC' },
     { awg: '4',  areaMm2: 21.2,  diaMm: 5.19, resOhmKm: 0.815, maxAmp: 80.0, crimp: 'Yellow (HD)', crimpColor: '#FFA51F' },
@@ -77,14 +77,14 @@ export const AWG_TABLE = [
 ];
 
 export const M39029_CONTACTS = [
-    { size: '22D', awg: '22–28 AWG', tool: 'M81969/14-01', insColor: '#38D94A', extColor: '#E8EEF2', labelIT: 'Verde / Bianco',  labelEN: 'Green / White',  crimpTool: 'M22520/2-01' },
-    { size: '20',  awg: '20–24 AWG', tool: 'M81969/14-10', insColor: '#FF4D3D', extColor: '#E8EEF2', labelIT: 'Rosso / Bianco',  labelEN: 'Red / White',    crimpTool: 'M22520/1-01 · /2-01' },
-    { size: '16',  awg: '16–20 AWG', tool: 'M81969/14-03', insColor: '#38C5DC', extColor: '#E8EEF2', labelIT: 'Blu / Bianco',    labelEN: 'Blue / White',   crimpTool: 'M22520/1-01' },
-    { size: '12',  awg: '12–14 AWG', tool: 'M81969/14-04', insColor: '#FFA51F', extColor: '#E8EEF2', labelIT: 'Giallo / Bianco', labelEN: 'Yellow / White', crimpTool: 'M22520/1-01' },
+    { size: '22D', awg: '22–28 AWG', tool: 'M81969/14-01',          insColor: '#38D94A', extColor: '#E8EEF2', labelIT: 'Verde / Bianco',  labelEN: 'Green / White',  labelES: 'Verde / Blanco',    crimpTool: 'M22520/2-01' },
+    { size: '20',  awg: '20–24 AWG', tool: 'M81969/14-11 (/14-10)', insColor: '#FF4D3D', extColor: '#E8EEF2', labelIT: 'Rosso / Bianco',  labelEN: 'Red / White',    labelES: 'Rojo / Blanco',     crimpTool: 'M22520/1-01 · /2-01' },
+    { size: '16',  awg: '16–20 AWG', tool: 'M81969/14-03',          insColor: '#38C5DC', extColor: '#E8EEF2', labelIT: 'Blu / Bianco',    labelEN: 'Blue / White',   labelES: 'Azul / Blanco',     crimpTool: 'M22520/1-01' },
+    { size: '12',  awg: '12–14 AWG', tool: 'M81969/14-04',          insColor: '#FFA51F', extColor: '#E8EEF2', labelIT: 'Giallo / Bianco', labelEN: 'Yellow / White', labelES: 'Amarillo / Blanco', crimpTool: 'M22520/1-01' },
 ];
 
 export const PIDG_TERMINALS = [
     { name: 'RED',    awg: '22–16 AWG', mm2: '0.3–1.5 mm²',  color: '#FF4D3D' },
     { name: 'BLUE',   awg: '16–14 AWG', mm2: '1.5–2.5 mm²',  color: '#38C5DC' },
-    { name: 'YELLOW', awg: '12–10 AWG', mm2: '4.0–6.0 mm²',  color: '#FFA51F' },
+    { name: 'YELLOW', awg: '12–10 AWG', mm2: '3.0–6.0 mm²',  color: '#FFA51F' },
 ];

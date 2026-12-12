@@ -89,7 +89,7 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 | :--- | :--- | :--- | :--- |
 | **`HUB`** | **Operations Overview** | `/` | Live KPIs, Today/Tomorrow shift strip, module launcher, **Global Search (`Ctrl+K`)**, ECAM cert/tooling expiry alert banners, and recent logbook feed |
 | **`MOD-01`** | **LOGBOOK** | `/logbook` | Maintenance Experience Record (`Mech`, `A`, `B1`, `B2`, `C`) with pure-Go Logbook PDF export, **AMOS / CSV Import Wizard**, ATA 100 Ref, Fleet & Assessors |
-| **`MOD-02`** | **UTILITIES** | `/tools` | Torque & Crowfoot, aviation converters, N₂ compensation, Hardware/Drill/Socket (`AN/NAS`) & Avionics/Electrical (`AWG`, Ohm, `M39029`) |
+| **`MOD-02`** | **UTILITIES** | `/tools` | Torque & Crowfoot (`+ Drag`), converters & **Refuel Uplift Check**, N₂ tire compensation (`Loaded/Unloaded ±4%`), Hardware/Drill/Socket (`AN/NAS`) & Avionics (`AWG`, Ohm, `M39029`) |
 | **`MOD-03`** | **MEL & DD** | `/mel` | MEL rectification expiry calculator (Cat A/B/C/D) & Deferred Defects expiry calculator (60-day standard / custom) with dual UTC/Local clocks |
 | **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** notes (interactive checklists, tables, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook drafts |
 | **`MOD-05`** | **CERTS & CURRENCY** | `/certs` | Part-66 AML & recurrent training tracker (HF, EWIS, FTS, badges) + live EASA **6-in-24 month recency** from Logbook |
@@ -116,11 +116,11 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 - **CSV Export (`CSV ↓`)**: UTF-8 BOM Excel-compatible export of all or filtered tasks.
 
 ### `MOD-02` · UTILITIES
-- **Torque & Crowfoot**: Live schematic + exact formula $T_W = \frac{T_A \cdot L}{L + E \cdot \cos(\theta)}$, multi-unit converter (`N·m`, `daN·m`, `lbf·in`, `lbf·ft`, `kgf·m`), and AMM Min–Max range midpoint converter.
-- **Aviation Converters**: Pressure (`PSI`, `bar`, `kPa`, `hPa`, `inHg`), Fuel Mass ↔ Volume (`kg`, `lb`, `L`, `US Gal`, `Imp Gal` with Jet A-1 density selector), Temperature & ISA Deviation, and `mm ↔ in` with AN/NAS hardware fraction table.
-- **Tires / N₂**: Ideal gas law pressure-temperature compensation on absolute pressure (`PSI` / `bar`).
-- **Hardware & Drill Ref**: Nearest drill finder (`#1–#60`, `A–Z`, fractions, `mm`), searchable `AN3–AN12` bolt/socket/torque table (`AC 43.13-1B`), and Rivet / Hi-Lok grip length calculator.
-- **Avionics / Electrical**: `AWG 24–00` wire gauge & voltage drop calculator (`28V DC` / `115V AC` per `AS50881` with auto-recommended gauge), Ohm's Law & Power solver (`V/I/R/P`), and `PIDG` / `M39029` contact color-code reference.
+- **Torque & Crowfoot**: Live schematic + exact formula $T_W = \frac{(T_A + T_{\text{drag}}) \cdot L}{L + E \cdot \cos(\theta)}$ with optional **+ Drag / Run-on torque** for self-locking nuts, multi-unit converter (`N·m`, `daN·m`, `lbf·in`, `lbf·ft`, `kgf·m`), and AMM Min–Max range midpoint converter (with drag support).
+- **Aviation Converters & Refuel Uplift Check**: Pressure (`PSI`, `bar`, `kPa`, `hPa`, `inHg`), Fuel Mass ↔ Volume (`kg`, `lb`, `L`, `US Gal`, `Imp Gal` with Jet A-1 density selector), **Turnaround Refuel Uplift & Discrepancy Check** (`FOB Before + Uplift × Ticket Density` vs `FQIS Indicated` with ECAM `%` alerts), Temperature & ISA Deviation, and `mm ↔ in` with AN/NAS/Rivet dash fraction table.
+- **Tires / N₂**: Ideal gas law pressure-temperature compensation on absolute pressure (`PSI` ↔ `bar` auto-converting), **Loaded ↔ Unloaded (`±4%`)** toggle, `0% / +5%` cold service band, and `−10%` underinflation alert threshold.
+- **Hardware & Drill Ref**: Nearest drill finder (`#1–#60`, `A–Z`, fractions, `mm`), searchable `AN3–AN12` bolt/head-nut socket/clearance drill/torque table (`AC 43.13-1B`), and Solid Rivet / `Hi-Lok / NAS (1/16")` grip length calculator.
+- **Avionics / Electrical**: `AWG 24–00` wire gauge & voltage drop calculator (`28V DC` / `115V AC` per `AS50881` bundle ratings with auto-recommended gauge), DC / 1Φ Ohm's Law & Power solver (`V/I/R/P`), and `PIDG` / `M39029` contact color-code, extraction (`M81969`), and crimp tool (`M22520`) reference.
 
 ### `MOD-03` · MEL & DD
 - **Dual Clocks**: Live **UTC / ZULU** and **Local Time** readouts always visible at the top.
