@@ -53,7 +53,7 @@
     margin: 0 auto 14px;
     border-radius: 14px;
     border: 1px solid var(--line2);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    box-shadow: var(--shadow-card);
 }
 .auth-logo-icon-warn {
     border-color: rgba(255, 165, 31, 0.55);
@@ -208,7 +208,7 @@
 }
 .field-input:focus, .field-select:focus, .field-textarea:focus {
     border-color: var(--label);
-    background: #0C1318;
+    background: var(--bg-input-focus);
 }
 .field-input::placeholder, .field-textarea::placeholder {
     color: var(--dim);
@@ -243,14 +243,14 @@
 }
 
 .btn-primary {
-    color: var(--bg);
+    color: var(--on-accent);
     background: var(--label);
     border: 1px solid var(--label);
 }
 .btn-primary:hover { opacity: 0.88; }
 
 .btn-amber {
-    color: var(--bg);
+    color: var(--on-accent);
     background: var(--warn);
     border: 1px solid var(--warn);
 }
@@ -270,7 +270,7 @@
     border: 1px solid var(--line2);
 }
 .btn-ghost:hover {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--hover-tint);
     border-color: var(--dim);
 }
 
@@ -358,11 +358,18 @@
 }
 
 .sidebar-brand {
-    padding: 18px 16px 15px;
+    padding: 15px 12px 13px 16px;
     border-bottom: 1px solid var(--line);
     display: flex;
     align-items: center;
-    gap: 11px;
+    justify-content: space-between;
+    gap: 8px;
+}
+.sidebar-brand-home {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
     cursor: pointer;
 }
 .sidebar-logo {
@@ -409,9 +416,9 @@
     min-width: 0;
 }
 .sidebar-wordmark-img {
-    height: 24px;
+    height: 22px;
     width: auto;
-    max-width: 175px;
+    max-width: 148px;
     display: block;
     object-fit: contain;
     object-position: left center;
@@ -427,7 +434,7 @@
 .sidebar-utc {
     width: 100%;
     padding: 11px 16px;
-    background: #0A1014;
+    background: var(--bg-input);
     border: none;
     border-bottom: 1px solid var(--line);
     text-align: left;
@@ -568,7 +575,7 @@
 .sidebar-footer {
     padding: 12px 14px;
     border-top: 1px solid var(--line);
-    background: #0B1115;
+    background: var(--surface-bar);
 }
 .sidebar-user-name {
     font-family: var(--mono);
@@ -635,7 +642,7 @@
     display: block;
     border-radius: 2px;
     overflow: hidden;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+    box-shadow: 0 0 0 1px var(--flag-ring);
     flex-shrink: 0;
 }
 
@@ -648,7 +655,7 @@
     right: 0;
     height: calc(var(--mobile-topbar-h) + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) 10px 0;
-    background: rgba(14, 21, 25, 0.96);
+    background: var(--surface-topbar);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     border-bottom: 1px solid var(--line);
@@ -725,7 +732,7 @@
     bottom: 0;
     height: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px));
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    background: rgba(11, 17, 21, 0.98);
+    background: var(--surface-bottomnav);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     border-top: 1px solid var(--line2);
@@ -773,7 +780,7 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    border: 1.5px solid #0B1115;
+    border: 1.5px solid var(--surface-bar);
 }
 .mob-more-dot.warn {
     display: block;
@@ -789,7 +796,7 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(4, 8, 11, 0.72);
+    background: var(--surface-backdrop);
     backdrop-filter: blur(3px);
     -webkit-backdrop-filter: blur(3px);
     z-index: 48;
@@ -808,7 +815,7 @@
     border-top: 1px solid var(--line2);
     border-radius: 12px 12px 0 0;
     padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px));
-    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6);
+    box-shadow: var(--shadow-sheet);
 }
 .mob-more-sheet.open {
     display: block;
@@ -895,7 +902,7 @@
     min-width: 0;
 }
 .mob-nav-btn.mob-add {
-    color: var(--bg);
+    color: var(--on-accent);
 }
 .mob-add-pill {
     display: inline-flex;
@@ -905,7 +912,7 @@
     height: 32px;
     border-radius: 3px;
     background: var(--warn);
-    color: var(--bg);
+    color: var(--on-accent);
     font-family: var(--mono);
     font-size: 20px;
     font-weight: 700;
@@ -1151,7 +1158,7 @@
 .modal-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(8, 12, 15, 0.86);
+    background: var(--surface-overlay);
     backdrop-filter: blur(4px);
     display: flex;
     justify-content: center;
@@ -1189,7 +1196,7 @@
     flex-shrink: 0;
     padding: 14px 16px;
     border-bottom: 1px solid var(--line);
-    background: #0B1115;
+    background: var(--surface-bar);
 }
 .modal-body {
     flex: 1 1 auto;
@@ -1207,7 +1214,7 @@
     gap: 8px;
     padding: 12px 16px;
     border-top: 1px solid var(--line);
-    background: #0B1115;
+    background: var(--surface-bar);
 }
 
 .form-grid-2 {
@@ -1245,7 +1252,7 @@
     border: 1px solid var(--line2);
     border-left: 3px solid var(--label);
     color: var(--text);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-card);
     animation: toastIn 0.2s ease;
 }
 .toast.ok { border-left-color: var(--ok); }
@@ -1595,4 +1602,173 @@
     padding: 8px 12px;
     border-top: 1px solid var(--line);
     background: var(--panel);
+}
+
+/* ── Theme Toggle (Night ECAM <-> Daylight Ramp Mode) ── */
+.auth-top-controls {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.theme-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    color: var(--warn);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.14s, background 0.14s, color 0.14s;
+}
+.theme-toggle-btn:hover {
+    border-color: var(--warn);
+    background: rgba(255, 165, 31, 0.12);
+}
+html[data-theme="day"] .theme-toggle-btn {
+    color: var(--label);
+    background: var(--panel);
+    border-color: var(--line2);
+}
+html[data-theme="day"] .theme-toggle-btn:hover {
+    border-color: var(--label);
+    background: rgba(0, 110, 133, 0.10);
+}
+.mob-theme-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+}
+.theme-toggle-btn .theme-ico-moon { display: none; }
+.theme-toggle-btn .theme-ico-sun  { display: block; }
+html[data-theme="day"] .theme-toggle-btn .theme-ico-sun  { display: none; }
+html[data-theme="day"] .theme-toggle-btn .theme-ico-moon { display: block; }
+
+.theme-segmented {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+}
+.theme-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.14s;
+}
+.theme-seg-btn:hover {
+    color: var(--text);
+}
+.theme-seg-btn.active {
+    background: var(--label);
+    border-color: var(--label);
+    color: var(--on-accent);
+}
+
+/* ── Daylight / Ramp High-Contrast Refinements ── */
+html[data-theme="day"] .panel,
+html[data-theme="day"] .kpi-card,
+html[data-theme="day"] .modal-card {
+    box-shadow: 0 1px 3px rgba(11, 23, 32, 0.06);
+}
+html[data-theme="day"] .sidebar {
+    box-shadow: 1px 0 0 var(--line);
+}
+html[data-theme="day"] .mobile-topbar {
+    box-shadow: 0 1px 4px rgba(11, 23, 32, 0.07);
+}
+html[data-theme="day"] .mobile-bottom-nav {
+    box-shadow: 0 -1px 6px rgba(11, 23, 32, 0.08);
+}
+html[data-theme="day"] .nav-item.active {
+    background: rgba(0, 110, 133, 0.12);
+    border-color: rgba(0, 110, 133, 0.45);
+}
+html[data-theme="day"] .toggle-btn.active {
+    background: rgba(0, 110, 133, 0.13);
+    border-color: var(--label);
+    color: var(--label);
+    font-weight: 700;
+}
+html[data-theme="day"] .toggle-btn.active[data-color="warn"] {
+    background: rgba(184, 93, 0, 0.12);
+    border-color: var(--warn);
+    color: var(--warn);
+}
+html[data-theme="day"] .toggle-btn.active[data-color="ok"] {
+    background: rgba(19, 122, 42, 0.12);
+    border-color: var(--ok);
+    color: var(--ok);
+}
+html[data-theme="day"] .toggle-btn.active[data-color="cx"] {
+    background: rgba(123, 50, 168, 0.12);
+    border-color: var(--cx);
+    color: var(--cx);
+}
+html[data-theme="day"] .badge {
+    background: rgba(0, 110, 133, 0.10);
+    border-color: rgba(0, 110, 133, 0.35);
+}
+html[data-theme="day"] .badge-warn {
+    background: rgba(184, 93, 0, 0.11);
+    border-color: rgba(184, 93, 0, 0.42);
+}
+html[data-theme="day"] .badge-ok {
+    background: rgba(19, 122, 42, 0.11);
+    border-color: rgba(19, 122, 42, 0.42);
+}
+html[data-theme="day"] .badge-crit {
+    background: rgba(198, 40, 40, 0.11);
+    border-color: rgba(198, 40, 40, 0.45);
+}
+html[data-theme="day"] .badge-cx {
+    background: rgba(123, 50, 168, 0.11);
+    border-color: rgba(123, 50, 168, 0.42);
+}
+html[data-theme="day"] .badge-org {
+    background: rgba(19, 122, 42, 0.10);
+    border-color: rgba(19, 122, 42, 0.40);
+}
+html[data-theme="day"] .badge-dim {
+    background: var(--panel2);
+    border-color: var(--line2);
+}
+html[data-theme="day"] .lang-flag-btn.active {
+    background: rgba(0, 110, 133, 0.14);
+    border-color: var(--label);
+}
+html[data-theme="day"] .offline-banner {
+    background: rgba(184, 93, 0, 0.14);
+    border-color: rgba(184, 93, 0, 0.55);
+}
+
+@media (max-width: 400px) {
+    .mobile-topbar-actions {
+        gap: 3px;
+    }
+    .mobile-utc-pill {
+        padding: 3px 6px;
+        font-size: 9.5px;
+    }
 }

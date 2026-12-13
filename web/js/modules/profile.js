@@ -46,6 +46,7 @@ export async function renderProfile(root, ctx) {
         </div>
     ` : '';
 
+    const curTheme = ctx?.getTheme?.() || 'dark';
     root.innerHTML = `
         <div class="header-bar">
             <div>
@@ -54,6 +55,10 @@ export async function renderProfile(root, ctx) {
             </div>
             <div class="header-actions">
                 <span class="badge ${roleBadgeCls}">${roleTag} · ${esc(user.username)}</span>
+                <div class="theme-segmented" role="group" aria-label="${L('Tema display', 'Display theme', 'Tema de pantalla')}">
+                    <button type="button" class="theme-seg-btn ${curTheme === 'dark' ? 'active' : ''}" data-set-theme="dark" aria-pressed="${curTheme === 'dark' ? 'true' : 'false'}">☾ ${L('NOTTE', 'NIGHT', 'NOCHE')}</button>
+                    <button type="button" class="theme-seg-btn ${curTheme === 'day' ? 'active' : ''}" data-set-theme="day" aria-pressed="${curTheme === 'day' ? 'true' : 'false'}">☀ ${L('GIORNO', 'DAYLIGHT', 'DÍA')}</button>
+                </div>
                 ${langPickerHTML()}
                 <button type="button" class="btn-ghost btn-sm" id="prof-logout-btn">${esc(t('btn_logout'))}</button>
             </div>

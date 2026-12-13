@@ -312,7 +312,7 @@
     font-size: 12px;
 }
 .lb-table thead th {
-    background: #0B1115;
+    background: var(--surface-bar);
     border-bottom: 1px solid var(--line2);
     padding: 9px 10px;
     font-family: var(--mono);
@@ -739,7 +739,7 @@
 .imp-section-box {
     margin-top: 12px;
     padding: 11px 12px;
-    background: rgba(11, 17, 21, 0.55);
+    background: var(--surface-subtle);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
 }
@@ -759,7 +759,7 @@
     margin-top: 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: rgba(11, 17, 21, 0.5);
+    background: var(--surface-subtle);
 }
 .imp-map-details summary {
     padding: 8px 11px;
@@ -955,7 +955,7 @@
 .frac-table th {
     position: sticky;
     top: 0;
-    background: #0B1115;
+    background: var(--surface-bar);
     border-bottom: 1px solid var(--line2);
     padding: 7px 10px;
     text-align: left;
@@ -2020,9 +2020,9 @@
 }
 .md-tb-link.active,
 .md-tb-help.active {
-    background: rgba(56, 197, 220, 0.18);
+    background: var(--label);
     border-color: var(--label);
-    color: #fff;
+    color: var(--on-accent);
 }
 .md-tb-help {
     margin-left: auto;
@@ -2033,7 +2033,7 @@
 .md-link-picker,
 .md-cheatsheet {
     padding: 9px 10px;
-    background: rgba(11, 20, 30, 0.92);
+    background: var(--surface-elevated);
     border: 1px solid var(--line2);
     border-top: 1px dashed rgba(56, 197, 220, 0.35);
     border-bottom: none;
@@ -2123,9 +2123,9 @@
     transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 .md-note-link:hover {
-    background: rgba(56, 197, 220, 0.22);
+    background: var(--label);
     border-color: var(--label);
-    color: #fff;
+    color: var(--on-accent);
 }
 .md-note-link .md-nl-ico {
     font-size: 0.85em;
@@ -2145,7 +2145,7 @@
 .note-backlinks {
     margin-top: 14px;
     padding: 10px 11px;
-    background: rgba(11, 20, 30, 0.7);
+    background: var(--surface-subtle);
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
 }
@@ -2320,7 +2320,7 @@
     font-size: 10px;
 }
 .note-find-filter-btn.active {
-    color: var(--bg);
+    color: var(--on-accent);
     background: var(--label);
     border-color: var(--label);
     font-weight: 700;
@@ -2333,7 +2333,7 @@ mark.note-find-hit {
 }
 mark.note-find-hit.active {
     background: var(--warn);
-    color: #080C0F;
+    color: var(--on-accent);
     font-weight: 700;
     box-shadow: 0 0 0 1px rgba(255, 165, 31, 0.6);
 }
@@ -2371,7 +2371,7 @@ mark.note-find-hit.active {
 }
 .md-content .md-pre-wrap {
     margin: 7px 0;
-    background: #06090C;
+    background: var(--surface-code);
     border: 1px solid var(--line2);
     border-radius: var(--radius-sm);
     overflow: hidden;
@@ -2383,7 +2383,7 @@ mark.note-find-hit.active {
     letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--dim);
-    background: rgba(255, 255, 255, 0.03);
+    background: var(--hover-tint);
     border-bottom: 1px solid var(--line);
 }
 .md-content .md-pre {
@@ -2494,4 +2494,61 @@ mark.note-find-hit.active {
     background: rgba(56, 197, 220, 0.08);
     color: var(--label);
     font-weight: 600;
+}
+
+/* ── Daylight / Ramp High-Contrast Module Refinements ── */
+html[data-theme="day"] .app-card,
+html[data-theme="day"] .note-card,
+html[data-theme="day"] .cert-card,
+html[data-theme="day"] .tool-card,
+html[data-theme="day"] .mob-task-card,
+html[data-theme="day"] .org-card {
+    box-shadow: 0 1px 3px rgba(11, 23, 32, 0.06);
+}
+html[data-theme="day"] .ros-day {
+    background: var(--panel);
+}
+html[data-theme="day"] .ros-day.wknd:not(.filled) {
+    background: rgba(184, 93, 0, 0.05);
+}
+html[data-theme="day"] .ros-day.filled {
+    background: color-mix(in srgb, var(--day-color, var(--label)) 15%, #FFFFFF);
+    border-color: color-mix(in srgb, var(--day-color, var(--label)) 40%, var(--line));
+    border-top: 3px solid color-mix(in srgb, var(--day-color, var(--label)) 82%, #08131B);
+}
+html[data-theme="day"] .ros-day-code {
+    color: color-mix(in srgb, var(--day-color, var(--text)) 62%, #08131B);
+}
+html[data-theme="day"] .md-cs-item {
+    border-bottom-color: var(--line);
+}
+html[data-theme="day"] .md-note-link {
+    background: rgba(0, 110, 133, 0.09);
+    border-color: rgba(0, 110, 133, 0.38);
+}
+html[data-theme="day"] .md-note-link-missing {
+    background: rgba(184, 93, 0, 0.08);
+    border-color: rgba(184, 93, 0, 0.48);
+}
+html[data-theme="day"] .md-content .md-code {
+    background: rgba(0, 110, 133, 0.09);
+    border-color: rgba(0, 110, 133, 0.25);
+}
+html[data-theme="day"] .md-content .md-table th {
+    background: rgba(0, 110, 133, 0.09);
+}
+html[data-theme="day"] mark.note-find-hit {
+    background: rgba(0, 110, 133, 0.22);
+}
+html[data-theme="day"] .readout-box {
+    background: rgba(184, 93, 0, 0.07);
+}
+html[data-theme="day"] .readout-box.cyan {
+    background: rgba(0, 110, 133, 0.07);
+}
+html[data-theme="day"] .readout-box.ok {
+    background: rgba(19, 122, 42, 0.07);
+}
+html[data-theme="day"] .readout-box.crit {
+    background: rgba(198, 40, 40, 0.08);
 }

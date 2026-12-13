@@ -13,6 +13,60 @@ import { renderOrgs } from './modules/orgs.js?v=__APP_VERSION__';
 import { renderProfile } from './modules/profile.js?v=__APP_VERSION__';
 import { renderAdmin } from './modules/admin.js?v=__APP_VERSION__';
 
+const THEME_STORAGE_KEY = 'avledger_theme';
+
+function getTheme() {
+    try {
+        return localStorage.getItem(THEME_STORAGE_KEY) === 'day' ? 'day' : 'dark';
+    } catch {
+        return 'dark';
+    }
+}
+
+function syncThemeUI(theme) {
+    const isDay = theme === 'day';
+    const wordmarkSrc = isDay ? '/icons/wordmark-light-480.png' : '/icons/wordmark-dark-480.png';
+    document.querySelectorAll('.theme-wordmark').forEach(img => {
+        if (img.getAttribute('src') !== wordmarkSrc) {
+            img.setAttribute('src', wordmarkSrc);
+        }
+    });
+    const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+        meta.setAttribute('content', isDay ? '#EAF0F4' : '#080C0F');
+    }
+    const toggleTitle = isDay
+        ? L('Passa a modalità Notte (ECAM Dark)', 'Switch to Night Mode (ECAM Dark)', 'Cambiar a modo Noche (ECAM Oscuro)')
+        : L('Passa a modalità Giorno / Rampa (Alto contrasto)', 'Switch to Daylight / Ramp Mode (High Contrast)', 'Cambiar a modo Día / Plataforma (Alto contraste)');
+    document.querySelectorAll('[data-toggle-theme]').forEach(btn => {
+        btn.title = toggleTitle;
+        btn.setAttribute('aria-label', toggleTitle);
+        btn.setAttribute('aria-pressed', isDay ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+        const active = btn.dataset.setTheme === theme;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+}
+
+function applyTheme(nextTheme, persist = true) {
+    const theme = nextTheme === 'day' ? 'day' : 'dark';
+    if (theme === 'day') {
+        document.documentElement.dataset.theme = 'day';
+    } else {
+        delete document.documentElement.dataset.theme;
+    }
+    if (persist) {
+        try {
+            localStorage.setItem(THEME_STORAGE_KEY, theme);
+        } catch {
+            // ignore storage errors
+        }
+    }
+    syncThemeUI(theme);
+}
+
 // Modular Hub Route Registry — add future sub-apps here
 const MODULES = {
     hub: { title: 'HUB', render: renderHub },
@@ -131,6 +185,7 @@ const ctx = {
         if (lang === getLang()) return;
         setLang(lang);
         applyStaticI18n();
+        syncThemeUI(getTheme());
         if (appState.user && !appState.user.must_change_pw) {
             navigateTo(appState.route, {}, false);
         }
@@ -138,9 +193,26 @@ const ctx = {
     toggleLanguage() {
         toggleLang();
         applyStaticI18n();
+        syncThemeUI(getTheme());
         if (appState.user && !appState.user.must_change_pw) {
             navigateTo(appState.route, {}, false);
         }
+    },
+    getTheme() {
+        return getTheme();
+    },
+    setTheme(theme) {
+        applyTheme(theme, true);
+    },
+    toggleTheme() {
+        const next = getTheme() === 'day' ? 'dark' : 'day';
+        applyTheme(next, true);
+        toast(
+            next === 'day'
+                ? L('Modalità Giorno / Rampa attivata', 'Daylight / Ramp Mode enabled', 'Modo Día / Plataforma activado')
+                : L('Modalità Notte ECAM attivata', 'ECAM Night Mode enabled', 'Modo Noche ECAM activado'),
+            'ok'
+        );
     },
     navigate(route, params = {}) {
         navigateTo(route, params, true);
@@ -475,9 +547,29 @@ function bindEvents() {
 
     // Language picker (delegated across auth, sidebar, mobile sheet, and settings)
     document.addEventListener('click', (ev) => {
-        const btn = ev.target?.closest?.('[data-set-lang]');
-        if (!btn) return;
-        ctx.setLanguage(btn.dataset.setLang);
+        const langBtn = ev.target?.closest?.('[data-set-lang]');
+        if (langBtn) {
+            ctx.setLanguage(langBtn.dataset.setLang);
+            return;
+        }
+        const themeToggle = ev.target?.closest?.('[data-toggle-theme]');
+        if (themeToggle) {
+            ctx.toggleTheme();
+            return;
+        }
+        const themeSet = ev.target?.closest?.('[data-set-theme]');
+        if (themeSet) {
+            const want = themeSet.dataset.setTheme;
+            if (want !== getTheme()) {
+                ctx.setTheme(want);
+                toast(
+                    want === 'day'
+                        ? L('Modalità Giorno / Rampa attivata', 'Daylight / Ramp Mode enabled', 'Modo Día / Plataforma activado')
+                        : L('Modalità Notte ECAM attivata', 'ECAM Night Mode enabled', 'Modo Noche ECAM activado'),
+                    'ok'
+                );
+            }
+        }
     });
 
     // Browser back/forward
@@ -567,7 +659,9 @@ async function loadServerFlags() {
 }
 
 async function bootstrap() {
+    applyTheme(getTheme(), false);
     applyStaticI18n();
+    syncThemeUI(getTheme());
     bindEvents();
     startGlobalUTCClock();
     startPresenceHeartbeat();

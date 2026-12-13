@@ -12,6 +12,7 @@ const PRECACHE_ASSETS = [
     '/icon.svg',
     '/icons/icon-192.png',
     '/icons/wordmark-dark-480.png',
+    '/icons/wordmark-light-480.png',
     `/css/tokens.css?v=${APP_VERSION}`,
     `/css/shell.css?v=${APP_VERSION}`,
     `/css/modules.css?v=${APP_VERSION}`,

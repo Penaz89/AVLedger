@@ -31,7 +31,7 @@ import (
 
 // AppVersion is the single source of truth for UI labels, cache-busting, SW cache version, and /api/health.
 // Can also be overridden at build time via: go build -ldflags="-X main.AppVersion=x.y.z"
-var AppVersion = "3.3.0"
+var AppVersion = "3.4.0"
 
 //go:embed all:web
 var webFS embed.FS

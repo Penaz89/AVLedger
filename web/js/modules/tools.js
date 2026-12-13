@@ -1052,18 +1052,18 @@ function renderWrenchSVG(angleDeg, l, e, unit) {
 
     wrap.innerHTML = `
         <svg viewBox="0 0 360 110" aria-label="${L('Schema prolunga chiave dinamometrica', 'Torque wrench extension schematic', 'Esquema de extensión de llave dinamométrica')}">
-            <rect x="26" y="${yBase - 7}" width="44" height="14" rx="2" fill="#1E2C34" stroke="#38C5DC" stroke-width="1.5"/>
-            <line x1="70" y1="${yBase}" x2="${xDrive}" y2="${yBase}" stroke="#DCE7EC" stroke-width="4"/>
-            <circle cx="${xDrive}" cy="${yBase}" r="7" fill="#0E1519" stroke="#38C5DC" stroke-width="2"/>
+            <rect x="26" y="${yBase - 7}" width="44" height="14" rx="2" fill="var(--panel2)" stroke="var(--label)" stroke-width="1.5"/>
+            <line x1="70" y1="${yBase}" x2="${xDrive}" y2="${yBase}" stroke="var(--text)" stroke-width="4"/>
+            <circle cx="${xDrive}" cy="${yBase}" r="7" fill="var(--panel)" stroke="var(--label)" stroke-width="2"/>
             ${e > 0 ? `
-                <line x1="${xDrive}" y1="${yBase}" x2="${xBolt.toFixed(1)}" y2="${yBolt.toFixed(1)}" stroke="#FFA51F" stroke-width="3.5" stroke-dasharray="5 2"/>
-                <circle cx="${xBolt.toFixed(1)}" cy="${yBolt.toFixed(1)}" r="6" fill="#FFA51F"/>
-                <text x="${((xDrive + xBolt) / 2).toFixed(1)}" y="${((yBase + yBolt) / 2 - 10).toFixed(1)}" text-anchor="middle" fill="#FFA51F" font-family="monospace" font-size="10">E=${fmt(e, 1)}${esc(unit)}</text>
+                <line x1="${xDrive}" y1="${yBase}" x2="${xBolt.toFixed(1)}" y2="${yBolt.toFixed(1)}" stroke="var(--warn)" stroke-width="3.5" stroke-dasharray="5 2"/>
+                <circle cx="${xBolt.toFixed(1)}" cy="${yBolt.toFixed(1)}" r="6" fill="var(--warn)"/>
+                <text x="${((xDrive + xBolt) / 2).toFixed(1)}" y="${((yBase + yBolt) / 2 - 10).toFixed(1)}" text-anchor="middle" fill="var(--warn)" font-family="monospace" font-size="10">E=${fmt(e, 1)}${esc(unit)}</text>
             ` : ''}
-            <line x1="${xHandle}" y1="${yBase + 22}" x2="${xDrive}" y2="${yBase + 22}" stroke="#6F868F" stroke-width="1"/>
-            <line x1="${xHandle}" y1="${yBase + 17}" x2="${xHandle}" y2="${yBase + 27}" stroke="#6F868F" stroke-width="1"/>
-            <line x1="${xDrive}" y1="${yBase + 17}" x2="${xDrive}" y2="${yBase + 27}" stroke="#6F868F" stroke-width="1"/>
-            <text x="${(xHandle + xDrive) / 2}" y="${yBase + 35}" text-anchor="middle" fill="#38C5DC" font-family="monospace" font-size="10.5">L = ${fmt(l, 1)} ${esc(unit)}   (θ = ${fmt(angleDeg, 0)}°)</text>
+            <line x1="${xHandle}" y1="${yBase + 22}" x2="${xDrive}" y2="${yBase + 22}" stroke="var(--dim)" stroke-width="1"/>
+            <line x1="${xHandle}" y1="${yBase + 17}" x2="${xHandle}" y2="${yBase + 27}" stroke="var(--dim)" stroke-width="1"/>
+            <line x1="${xDrive}" y1="${yBase + 17}" x2="${xDrive}" y2="${yBase + 27}" stroke="var(--dim)" stroke-width="1"/>
+            <text x="${(xHandle + xDrive) / 2}" y="${yBase + 35}" text-anchor="middle" fill="var(--label)" font-family="monospace" font-size="10.5">L = ${fmt(l, 1)} ${esc(unit)}   (θ = ${fmt(angleDeg, 0)}°)</text>
         </svg>
     `;
 }

@@ -16,6 +16,7 @@ const QUICK_COMMANDS = [
     { route: 'tooling', params: {}, icon: '⚒', titleIT: 'Tooling Calibrato & Scadenze', titleEN: 'Calibrated Tooling & Due Dates', titleES: 'Tooling Calibrado y Vencimientos', sub: 'TOOLING', kw: 'tooling dinamometriche taratura calibrazione calibracion herramientas sn' },
     { route: 'certs', params: {}, icon: '✦', titleIT: 'Certificati, Licenze & Recency 6/24M', titleEN: 'Certs, Licences & 6/24M Recency', titleES: 'Certificados, Licencias y Recency 6/24M', sub: 'CERTS', kw: 'certs licenze licencias certificados ewis hf fts recency scadenze vencimientos' },
     { route: 'orgs', params: {}, icon: '⬡', titleIT: 'Organizzazioni & Codici Invito', titleEN: 'Organizations & Invite Codes', titleES: 'Organizaciones y Códigos de Invitación', sub: 'ORG / TEAM', kw: 'org team gilda compagnia aerolinea invito invitacion membri miembros' },
+    { run: (ctx) => ctx?.toggleTheme?.(), icon: '☀', titleIT: 'Cambia Tema (Notte ECAM ↔ Giorno / Rampa)', titleEN: 'Toggle Theme (ECAM Night ↔ Ramp Daylight)', titleES: 'Cambiar Tema (Noche ECAM ↔ Día / Plataforma)', sub: 'DISPLAY', kw: 'tema theme dark light daylight notte giorno rampa sole sun ramp mode noche dia' },
 ];
 
 let searchSeq = 0;
@@ -64,6 +65,10 @@ export function openGlobalSearch(ctx) {
         const act = flatActions[idx];
         if (!act) return;
         closeModal();
+        if (typeof act.run === 'function') {
+            act.run(ctx);
+            return;
+        }
         ctx.navigate(act.route, act.params || {});
     };
 
@@ -83,7 +88,7 @@ export function openGlobalSearch(ctx) {
         `;
         html += cmds.map((c) => {
             const idx = flatActions.length;
-            flatActions.push({ route: c.route, params: c.params });
+            flatActions.push({ route: c.route, params: c.params, run: c.run });
             return `
                 <button type="button" class="gsearch-item" data-gs-idx="${idx}">
                     <span class="gsearch-item-icon">${c.icon}</span>
@@ -253,7 +258,7 @@ export function openGlobalSearch(ctx) {
         ).slice(0, 4);
         pushSection(`⚡ ${L('STRUMENTI & AZIONI', 'TOOLS & ACTIONS', 'HERRAMIENTAS Y ACCIONES')} (${cmdHits.length})`, cmdHits.map(c => {
             const idx = flatActions.length;
-            flatActions.push({ route: c.route, params: c.params });
+            flatActions.push({ route: c.route, params: c.params, run: c.run });
             return `
                 <button type="button" class="gsearch-item" data-gs-idx="${idx}">
                     <span class="gsearch-item-icon">${c.icon}</span>

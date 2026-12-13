@@ -6,7 +6,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>AVLedger · AME Operations Hub</title>
     <meta name="description" content="AVLedger — Hub operativo per Aircraft Maintenance Engineers con EASA Part-66 Logbook ed export PDF">
-    <meta name="theme-color" content="#080C0F">
+    <meta name="theme-color" content="#080C0F" id="meta-theme-color">
+    <script>
+        try {
+            if (localStorage.getItem('avledger_theme') === 'day') {
+                document.documentElement.dataset.theme = 'day';
+                var m = document.getElementById('meta-theme-color');
+                if (m) m.setAttribute('content', '#EAF0F4');
+            }
+        } catch (e) {}
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="AVLedger">
@@ -28,7 +37,11 @@
     <div id="app">
         <!-- Auth View -->
         <div id="auth-view" class="view active">
-            <div style="position:absolute; top: 1rem; right: 1rem;">
+            <div class="auth-top-controls">
+                <button type="button" class="theme-toggle-btn" data-toggle-theme title="Modalità Giorno / Ramp" aria-label="Cambia tema">
+                    <svg class="theme-ico-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                    <svg class="theme-ico-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                </button>
                 <div class="lang-picker" role="group" aria-label="Language">
                     <button type="button" class="lang-flag-btn active" data-set-lang="it" title="Italiano" aria-label="Italiano" aria-pressed="true"><svg class="lang-flag-svg" width="18" height="12" viewBox="0 0 24 16" aria-hidden="true"><rect width="8" height="16" fill="#009246"/><rect x="8" width="8" height="16" fill="#F4F5F0"/><rect x="16" width="8" height="16" fill="#CE2B37"/></svg></button>
                     <button type="button" class="lang-flag-btn" data-set-lang="en" title="English" aria-label="English" aria-pressed="false"><svg class="lang-flag-svg" width="18" height="12" viewBox="0 0 24 16" aria-hidden="true"><polygon points="0,0 24,0 0,16" fill="#F4F5F0"/><g fill="#B22234"><polygon points="0,0 24,0 22,1.33 0,1.33"/><polygon points="0,2.67 20,2.67 18,4 0,4"/><polygon points="0,5.33 16,5.33 14,6.67 0,6.67"/><polygon points="0,8 12,8 10,9.33 0,9.33"/><polygon points="0,10.67 8,10.67 6,12 0,12"/><polygon points="0,13.33 4,13.33 2,14.67 0,14.67"/></g><rect width="10.4" height="8.2" fill="#3C3B6E"/><g fill="#FFFFFF"><circle cx="2" cy="1.7" r="0.65"/><circle cx="5.2" cy="1.7" r="0.65"/><circle cx="8.4" cy="1.7" r="0.65"/><circle cx="3.6" cy="3.3" r="0.65"/><circle cx="6.8" cy="3.3" r="0.65"/><circle cx="2" cy="4.9" r="0.65"/><circle cx="5.2" cy="4.9" r="0.65"/><circle cx="8.4" cy="4.9" r="0.65"/><circle cx="3.6" cy="6.5" r="0.65"/><circle cx="6.8" cy="6.5" r="0.65"/></g><polygon points="24,0 24,16 0,16" fill="#012169"/><polygon points="10.2,9.2 13.8,6.8 24,13.6 24,16 20.4,16" fill="#FFFFFF"/><polygon points="11.1,8.6 12.9,7.4 24,14.8 24,16 22.2,16" fill="#C8102E"/><polygon points="15.6,5.6 24,5.6 24,10.4 8.4,10.4" fill="#FFFFFF"/><polygon points="9.6,9.6 14.4,6.4 14.4,16 9.6,16" fill="#FFFFFF"/><polygon points="14.1,6.6 24,6.6 24,9.4 9.9,9.4" fill="#C8102E"/><polygon points="10.6,8.93 13.4,7.07 13.4,16 10.6,16" fill="#C8102E"/><line x1="24" y1="0" x2="0" y2="16" stroke="#FFFFFF" stroke-width="0.65" stroke-opacity="0.9"/></svg></button>
@@ -37,7 +50,7 @@
             </div>
             <div class="auth-card">
                 <h1 class="auth-wordmark-wrap">
-                    <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="auth-wordmark">
+                    <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="auth-wordmark theme-wordmark">
                 </h1>
                 <p class="auth-subtitle" data-i18n="auth_subtitle">AME OPERATIONS HUB</p>
                 <div class="auth-mode-tabs hidden" id="auth-mode-tabs" role="tablist">
@@ -102,7 +115,7 @@
         <!-- Forced First-Login Password Change View -->
         <div id="changepw-view" class="view">
             <div class="auth-card">
-                <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="auth-wordmark auth-wordmark-sm">
+                <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="auth-wordmark auth-wordmark-sm theme-wordmark">
                 <h1 class="auth-title" data-i18n="cpw_title">CAMBIO PASSWORD</h1>
                 <p class="auth-subtitle" data-i18n="cpw_subtitle">AGGIORNA LA PASSWORD AL PRIMO ACCESSO</p>
                 <form id="force-changepw-form">
@@ -128,11 +141,17 @@
         <div id="shell-view" class="view">
             <!-- Desktop Sidebar -->
             <aside class="sidebar">
-                <div class="sidebar-brand" id="sidebar-brand-home">
-                    <div class="sidebar-brand-text">
-                        <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="sidebar-wordmark-img">
-                        <div class="sidebar-brand-sub">V__APP_VERSION__</div>
+                <div class="sidebar-brand">
+                    <div class="sidebar-brand-home" id="sidebar-brand-home">
+                        <div class="sidebar-brand-text">
+                            <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="sidebar-wordmark-img theme-wordmark">
+                            <div class="sidebar-brand-sub">V__APP_VERSION__</div>
+                        </div>
                     </div>
+                    <button type="button" class="theme-toggle-btn" data-toggle-theme title="Modalità Giorno / Ramp" aria-label="Cambia tema">
+                        <svg class="theme-ico-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                        <svg class="theme-ico-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    </button>
                 </div>
 
                 <!-- Always-visible UTC / Zulu Clock -->
@@ -240,7 +259,7 @@
             <!-- Mobile Topbar -->
             <header class="mobile-topbar">
                 <div class="mobile-brand" id="mobile-brand-home">
-                    <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="mobile-wordmark-img">
+                    <img src="/icons/wordmark-dark-480.png" alt="AVLedger" class="mobile-wordmark-img theme-wordmark">
                     <div class="mobile-brand-meta">
                         <span class="mobile-app-ver">V__APP_VERSION__</span>
                         <span class="mobile-meta-sep">·</span>
@@ -251,6 +270,10 @@
                     <button type="button" class="mobile-utc-pill" id="mobile-utc-clock" data-i18n-title="ttl_open_mel" title="Apri MEL &amp; UTC">
                         <span class="sidebar-utc-dot"></span>
                         <span id="mobile-utc-time">--:--:-- Z</span>
+                    </button>
+                    <button type="button" class="theme-toggle-btn mob-theme-btn" id="mob-theme-btn" data-toggle-theme title="Modalità Giorno / Ramp" aria-label="Cambia tema">
+                        <svg class="theme-ico-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                        <svg class="theme-ico-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
                     </button>
                     <button type="button" class="btn-ghost btn-sm mob-search-btn" id="mob-search-btn" data-i18n-title="ttl_global_search" aria-label="Ricerca globale" title="Ricerca globale">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -360,6 +383,10 @@
                     </button>
                 </div>
                 <div class="mob-sheet-footer">
+                    <button type="button" class="theme-toggle-btn" data-toggle-theme title="Modalità Giorno / Ramp" aria-label="Cambia tema">
+                        <svg class="theme-ico-sun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                        <svg class="theme-ico-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    </button>
                     <div class="lang-picker" role="group" aria-label="Language">
                         <button type="button" class="lang-flag-btn active" data-set-lang="it" title="Italiano" aria-label="Italiano" aria-pressed="true"><svg class="lang-flag-svg" width="18" height="12" viewBox="0 0 24 16" aria-hidden="true"><rect width="8" height="16" fill="#009246"/><rect x="8" width="8" height="16" fill="#F4F5F0"/><rect x="16" width="8" height="16" fill="#CE2B37"/></svg></button>
                         <button type="button" class="lang-flag-btn" data-set-lang="en" title="English" aria-label="English" aria-pressed="false"><svg class="lang-flag-svg" width="18" height="12" viewBox="0 0 24 16" aria-hidden="true"><polygon points="0,0 24,0 0,16" fill="#F4F5F0"/><g fill="#B22234"><polygon points="0,0 24,0 22,1.33 0,1.33"/><polygon points="0,2.67 20,2.67 18,4 0,4"/><polygon points="0,5.33 16,5.33 14,6.67 0,6.67"/><polygon points="0,8 12,8 10,9.33 0,9.33"/><polygon points="0,10.67 8,10.67 6,12 0,12"/><polygon points="0,13.33 4,13.33 2,14.67 0,14.67"/></g><rect width="10.4" height="8.2" fill="#3C3B6E"/><g fill="#FFFFFF"><circle cx="2" cy="1.7" r="0.65"/><circle cx="5.2" cy="1.7" r="0.65"/><circle cx="8.4" cy="1.7" r="0.65"/><circle cx="3.6" cy="3.3" r="0.65"/><circle cx="6.8" cy="3.3" r="0.65"/><circle cx="2" cy="4.9" r="0.65"/><circle cx="5.2" cy="4.9" r="0.65"/><circle cx="8.4" cy="4.9" r="0.65"/><circle cx="3.6" cy="6.5" r="0.65"/><circle cx="6.8" cy="6.5" r="0.65"/></g><polygon points="24,0 24,16 0,16" fill="#012169"/><polygon points="10.2,9.2 13.8,6.8 24,13.6 24,16 20.4,16" fill="#FFFFFF"/><polygon points="11.1,8.6 12.9,7.4 24,14.8 24,16 22.2,16" fill="#C8102E"/><polygon points="15.6,5.6 24,5.6 24,10.4 8.4,10.4" fill="#FFFFFF"/><polygon points="9.6,9.6 14.4,6.4 14.4,16 9.6,16" fill="#FFFFFF"/><polygon points="14.1,6.6 24,6.6 24,9.4 9.9,9.4" fill="#C8102E"/><polygon points="10.6,8.93 13.4,7.07 13.4,16 10.6,16" fill="#C8102E"/><line x1="24" y1="0" x2="0" y2="16" stroke="#FFFFFF" stroke-width="0.65" stroke-opacity="0.9"/></svg></button>
