@@ -2512,12 +2512,12 @@ html[data-theme="day"] .ros-day.wknd:not(.filled) {
     background: rgba(184, 93, 0, 0.05);
 }
 html[data-theme="day"] .ros-day.filled {
-    background: color-mix(in srgb, var(--day-color, var(--label)) 15%, #FFFFFF);
-    border-color: color-mix(in srgb, var(--day-color, var(--label)) 40%, var(--line));
+    background: color-mix(in srgb, var(--day-color, var(--label)) 20%, #D2DBE2);
+    border-color: color-mix(in srgb, var(--day-color, var(--label)) 44%, var(--line));
     border-top: 3px solid color-mix(in srgb, var(--day-color, var(--label)) 82%, #08131B);
 }
 html[data-theme="day"] .ros-day-code {
-    color: color-mix(in srgb, var(--day-color, var(--text)) 62%, #08131B);
+    color: color-mix(in srgb, var(--day-color, var(--text)) 55%, #08131B);
 }
 html[data-theme="day"] .md-cs-item {
     border-bottom-color: var(--line);

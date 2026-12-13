@@ -12,7 +12,7 @@
 
 **Free & Open Source (FOSS) Self-Hosted Operations Hub for Aircraft Maintenance Engineers (EASA Part-66)**
 
-*ECAM Night & Daylight Ramp UI · Zero SaaS lock-in · Offline-first Mobile PWA · Single static Go binary · Pure-Go PDF engine*
+*Nightshift ECAM & Dayshift Ramp UI · Zero SaaS lock-in · Offline-first Mobile PWA · Single static Go binary · Pure-Go PDF engine*
 
 <p>
   <a href="https://github.com/Penaz89/AVLedger/releases"><img src="https://img.shields.io/github/v/release/Penaz89/AVLedger?style=flat-square&color=0B2545&label=Release" alt="Latest Release" /></a>
@@ -49,7 +49,7 @@
 | | Feature | What You Get |
 | :--- | :--- | :--- |
 | 🔒 | **Zero SaaS Lock-In** | Self-hosted SQLite (WAL mode), automated `VACUUM INTO` hot backups, 1-click live restore, and **per-user personal JSON export** right from Settings. |
-| 📱 | **Built for the Ramp (Offline PWA & Daylight Mode)** | Installable iOS/Android PWA with 5-tab thumb bar, live UTC/Zulu clock, and **1-tap ECAM Night ↔ High-Contrast Daylight Ramp theme** for direct sunlight readability. **Utilities** & **MEL/DD** work 100% offline; operational modules stay readable from cache. |
+| 📱 | **Built for the Ramp (Offline PWA & Dayshift Mode)** | Installable iOS/Android PWA with 5-tab thumb bar, live UTC/Zulu clock, and **1-tap Nightshift ↔ Dayshift theme** (ECAM dark vs anti-glare matte gray for direct sunlight). **Utilities** & **MEL/DD** work 100% offline; operational modules stay readable from cache. |
 | 📥 | **AMOS & Universal CSV Import** | Native 2-step dry-run importer tailored for **Swiss-AS AMOS Experience Reports** (auto-skipping banners/footers, parsing `HH:MM`, sub-ATA, `AC`/`AC Type`) plus custom column mapping. |
 | 📄 | **Pure-Go Vector PDFs** | Built-in PDF 1.4 generator for **Part-66 Maintenance Experience Record** (A4 Landscape) and **trilingual Monthly Roster Timesheets** — zero Chromium or Node bloat. |
 | 👥 | **Multi-Airline Organizations** | Guild-style teams for engineers across multiple airlines/stations to collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private. |

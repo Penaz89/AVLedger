@@ -38,37 +38,37 @@
     --radius-sm: 2px;
 }
 
-/* High-Contrast Daylight / Ramp Mode (direct sunlight readability) */
+/* High-Contrast Daylight / Ramp Mode (anti-glare matte cool-gray avionics palette) */
 html[data-theme="day"] {
-    --bg: #EAF0F4;
-    --bg-input: #FFFFFF;
-    --bg-input-focus: #FFFFFF;
-    --panel: #FFFFFF;
-    --panel2: #E2EAEF;
-    --panel-hover: #D8E4EC;
-    --surface-bar: #F3F7FA;
-    --surface-subtle: #F1F5F8;
-    --surface-elevated: #F4F8FB;
-    --surface-code: #EDF3F7;
-    --surface-topbar: rgba(255, 255, 255, 0.97);
-    --surface-bottomnav: rgba(255, 255, 255, 0.98);
-    --surface-backdrop: rgba(11, 20, 28, 0.42);
-    --surface-overlay: rgba(11, 20, 28, 0.56);
-    --hover-tint: rgba(12, 24, 33, 0.06);
-    --flag-ring: rgba(12, 24, 33, 0.25);
-    --on-accent: #FFFFFF;
-    --on-label-hover: #FFFFFF;
-    --line: #C5D2DC;
-    --line2: #8FA4B5;
-    --text: #0B1720;
-    --dim: #445A6B;
-    --label: #006E85;
-    --ok: #137A2A;
-    --warn: #B85D00;
-    --crit: #C62828;
-    --cx: #7B32A8;
-    --shadow-card: 0 6px 20px rgba(11, 23, 32, 0.10);
-    --shadow-sheet: 0 -8px 26px rgba(11, 23, 32, 0.16);
+    --bg: #C2CCD4;
+    --bg-input: #DFE6EC;
+    --bg-input-focus: #E8EEF2;
+    --panel: #D2DBE2;
+    --panel2: #BAC5CE;
+    --panel-hover: #B0BDC7;
+    --surface-bar: #C8D2DA;
+    --surface-subtle: #C6D0D8;
+    --surface-elevated: #CBD5DD;
+    --surface-code: #BDC8D1;
+    --surface-topbar: rgba(200, 210, 218, 0.96);
+    --surface-bottomnav: rgba(196, 206, 215, 0.98);
+    --surface-backdrop: rgba(11, 20, 28, 0.46);
+    --surface-overlay: rgba(11, 20, 28, 0.60);
+    --hover-tint: rgba(12, 24, 33, 0.07);
+    --flag-ring: rgba(12, 24, 33, 0.30);
+    --on-accent: #EEF3F6;
+    --on-label-hover: #EEF3F6;
+    --line: #9EAFB9;
+    --line2: #748898;
+    --text: #09131B;
+    --dim: #314452;
+    --label: #00576B;
+    --ok: #0F6222;
+    --warn: #964800;
+    --crit: #A81C1C;
+    --cx: #62238B;
+    --shadow-card: 0 6px 20px rgba(9, 19, 27, 0.16);
+    --shadow-sheet: 0 -8px 26px rgba(9, 19, 27, 0.22);
     color-scheme: light;
 }
 

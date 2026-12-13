@@ -16,7 +16,7 @@ const QUICK_COMMANDS = [
     { route: 'tooling', params: {}, icon: '⚒', titleIT: 'Tooling Calibrato & Scadenze', titleEN: 'Calibrated Tooling & Due Dates', titleES: 'Tooling Calibrado y Vencimientos', sub: 'TOOLING', kw: 'tooling dinamometriche taratura calibrazione calibracion herramientas sn' },
     { route: 'certs', params: {}, icon: '✦', titleIT: 'Certificati, Licenze & Recency 6/24M', titleEN: 'Certs, Licences & 6/24M Recency', titleES: 'Certificados, Licencias y Recency 6/24M', sub: 'CERTS', kw: 'certs licenze licencias certificados ewis hf fts recency scadenze vencimientos' },
     { route: 'orgs', params: {}, icon: '⬡', titleIT: 'Organizzazioni & Codici Invito', titleEN: 'Organizations & Invite Codes', titleES: 'Organizaciones y Códigos de Invitación', sub: 'ORG / TEAM', kw: 'org team gilda compagnia aerolinea invito invitacion membri miembros' },
-    { run: (ctx) => ctx?.toggleTheme?.(), icon: '☀', titleIT: 'Cambia Tema (Notte ECAM ↔ Giorno / Rampa)', titleEN: 'Toggle Theme (ECAM Night ↔ Ramp Daylight)', titleES: 'Cambiar Tema (Noche ECAM ↔ Día / Plataforma)', sub: 'DISPLAY', kw: 'tema theme dark light daylight notte giorno rampa sole sun ramp mode noche dia' },
+    { run: (ctx) => ctx?.toggleTheme?.(), icon: '☀', titleIT: 'Cambia Tema (Nightshift ↔ Dayshift)', titleEN: 'Toggle Theme (Nightshift ↔ Dayshift)', titleES: 'Cambiar Tema (Nightshift ↔ Dayshift)', sub: 'DISPLAY', kw: 'tema theme dark light daylight nightshift dayshift notte giorno rampa sole sun ramp mode noche dia' },
 ];
 
 let searchSeq = 0;

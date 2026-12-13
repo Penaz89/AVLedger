@@ -33,11 +33,11 @@ function syncThemeUI(theme) {
     });
     const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
     if (meta) {
-        meta.setAttribute('content', isDay ? '#EAF0F4' : '#080C0F');
+        meta.setAttribute('content', isDay ? '#C2CCD4' : '#080C0F');
     }
     const toggleTitle = isDay
-        ? L('Passa a modalità Notte (ECAM Dark)', 'Switch to Night Mode (ECAM Dark)', 'Cambiar a modo Noche (ECAM Oscuro)')
-        : L('Passa a modalità Giorno / Rampa (Alto contrasto)', 'Switch to Daylight / Ramp Mode (High Contrast)', 'Cambiar a modo Día / Plataforma (Alto contraste)');
+        ? L('Passa a Nightshift (ECAM Dark)', 'Switch to Nightshift (ECAM Dark)', 'Cambiar a Nightshift (ECAM Oscuro)')
+        : L('Passa a Dayshift (Alto contrasto)', 'Switch to Dayshift (High Contrast)', 'Cambiar a Dayshift (Alto contraste)');
     document.querySelectorAll('[data-toggle-theme]').forEach(btn => {
         btn.title = toggleTitle;
         btn.setAttribute('aria-label', toggleTitle);
@@ -209,8 +209,8 @@ const ctx = {
         applyTheme(next, true);
         toast(
             next === 'day'
-                ? L('Modalità Giorno / Rampa attivata', 'Daylight / Ramp Mode enabled', 'Modo Día / Plataforma activado')
-                : L('Modalità Notte ECAM attivata', 'ECAM Night Mode enabled', 'Modo Noche ECAM activado'),
+                ? L('Tema Dayshift attivato', 'Dayshift theme enabled', 'Tema Dayshift activado')
+                : L('Tema Nightshift attivato', 'Nightshift theme enabled', 'Tema Nightshift activado'),
             'ok'
         );
     },
@@ -564,8 +564,8 @@ function bindEvents() {
                 ctx.setTheme(want);
                 toast(
                     want === 'day'
-                        ? L('Modalità Giorno / Rampa attivata', 'Daylight / Ramp Mode enabled', 'Modo Día / Plataforma activado')
-                        : L('Modalità Notte ECAM attivata', 'ECAM Night Mode enabled', 'Modo Noche ECAM activado'),
+                        ? L('Tema Dayshift attivato', 'Dayshift theme enabled', 'Tema Dayshift activado')
+                        : L('Tema Nightshift attivato', 'Nightshift theme enabled', 'Tema Nightshift activado'),
                     'ok'
                 );
             }
