@@ -26,7 +26,7 @@ Puoi cliccare **MODIFICA** per vedere il testo originale oppure **eliminarla** q
 ## Formattazione testo
 - **Grassetto**: ` + "`**testo**`" + ` · *Corsivo*: ` + "`*testo*`" + ` · ~~Barrato~~: ` + "`~~testo~~`" + `
 - Riferimenti e P/N in codice inline: ` + "`AMM 32-41-11`" + ` · ` + "`P/N MS28775-012`" + `
-- Link cliccabile: ` + "`[EASA](https://www.easa.europa.eu)`" + `
+- Link cliccabile: ` + "`[EASA](https://www.easa.europa.eu)`" + ` · Link ad altra nota: ` + "`[[Titolo nota]]`" + ` o tasto ` + "`🔗`" + `
 
 ## Callout & Avvisi
 > CAUTION: Usa ` + "`>`" + ` a inizio riga per evidenziare avvisi, note di sicurezza o handover di turno.
@@ -51,7 +51,7 @@ TOOLING: Torque Wrench 100-500 Nm (check calibration date)
 ` + "```" + `
 
 ---
-**Tip:** Nell'editor puoi usare la barra rapida (` + "`B I H • ☑ </> > ▦`" + `), il tasto **` + "`?`" + `** per la legenda e **ANTEPRIMA** per controllare il risultato prima di salvare.`,
+**Tip:** Nell'editor puoi usare la barra rapida (` + "`B I H • ☑ </> > ▦ 🔗`" + `), il tasto **` + "`?`" + `** per la legenda e **ANTEPRIMA** per controllare il risultato prima di salvare.`,
 		}
 
 	case "es":
@@ -63,7 +63,7 @@ Puedes pulsar **EDITAR** para ver la sintaxis original o **eliminarla** cuando y
 ## Formato de texto
 - **Negrita**: ` + "`**texto**`" + ` · *Cursiva*: ` + "`*texto*`" + ` · ~~Tachado~~: ` + "`~~texto~~`" + `
 - Referencias y P/N en código en línea: ` + "`AMM 32-41-11`" + ` · ` + "`P/N MS28775-012`" + `
-- Enlace clicable: ` + "`[EASA](https://www.easa.europa.eu)`" + `
+- Enlace clicable: ` + "`[EASA](https://www.easa.europa.eu)`" + ` · Enlace a otra nota: ` + "`[[Título nota]]`" + ` o botón ` + "`🔗`" + `
 
 ## Avisos y notas destacadas
 > CAUTION: Usa ` + "`>`" + ` al inicio de una línea para resaltar avisos de seguridad o relevos de turno.
@@ -88,7 +88,7 @@ TOOLING: Torque Wrench 100-500 Nm (check calibration date)
 ` + "```" + `
 
 ---
-**Tip:** En el editor puedes usar la barra rápida (` + "`B I H • ☑ </> > ▦`" + `), el botón **` + "`?`" + `** para ver la chuleta y **VISTA PREVIA** antes de guardar.`,
+**Tip:** En el editor puedes usar la barra rápida (` + "`B I H • ☑ </> > ▦ 🔗`" + `), el botón **` + "`?`" + `** para ver la chuleta y **VISTA PREVIA** antes de guardar.`,
 		}
 
 	default:
@@ -100,7 +100,7 @@ Click **EDIT** to inspect the raw syntax, or **delete** this note anytime once y
 ## Text Formatting
 - **Bold**: ` + "`**text**`" + ` · *Italic*: ` + "`*text*`" + ` · ~~Strikethrough~~: ` + "`~~text~~`" + `
 - Inline code for references & P/Ns: ` + "`AMM 32-41-11`" + ` · ` + "`P/N MS28775-012`" + `
-- Clickable link: ` + "`[EASA](https://www.easa.europa.eu)`" + `
+- Clickable link: ` + "`[EASA](https://www.easa.europa.eu)`" + ` · Link to another note: ` + "`[[Note Title]]`" + ` or ` + "`🔗`" + ` button
 
 ## Callouts & Cautions
 > CAUTION: Start a line with ` + "`>`" + ` to highlight safety cautions, reminders, or shift handover notes.
@@ -125,7 +125,7 @@ TOOLING: Torque Wrench 100-500 Nm (check calibration date)
 ` + "```" + `
 
 ---
-**Tip:** In the editor, use the quick toolbar (` + "`B I H • ☑ </> > ▦`" + `), click **` + "`?`" + `** for the inline cheatsheet, and switch to **PREVIEW** before saving.`,
+**Tip:** In the editor, use the quick toolbar (` + "`B I H • ☑ </> > ▦ 🔗`" + `), click **` + "`?`" + `** for the inline cheatsheet, and switch to **PREVIEW** before saving.`,
 		}
 	}
 }

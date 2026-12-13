@@ -1,7 +1,7 @@
 import { apiFetch, esc, toast, openModal, closeModal } from '../api.js';
 import { ATA_CHAPTERS, COMMON_AIRCRAFT, lookupATA } from '../ata.js';
 import { L, getLang } from '../i18n.js';
-import { renderMarkdown, toggleMarkdownTask, stripMarkdown } from '../markdown.js?v=__APP_VERSION__';
+import { renderMarkdown, toggleMarkdownTask, stripMarkdown, extractNoteLinks } from '../markdown.js?v=__APP_VERSION__';
 
 const STARTER_MD_NOTES = {
     it: {
@@ -12,7 +12,7 @@ Puoi cliccare **MODIFICA** per vedere il testo originale oppure **eliminarla** q
 ## Formattazione testo
 - **Grassetto**: \`**testo**\` · *Corsivo*: \`*testo*\` · ~~Barrato~~: \`~~testo~~\`
 - Riferimenti e P/N in codice inline: \`AMM 32-41-11\` · \`P/N MS28775-012\`
-- Link cliccabile: \`[EASA](https://www.easa.europa.eu)\`
+- Link cliccabile: \`[EASA](https://www.easa.europa.eu)\` · Link ad altra nota: \`[[Titolo nota]]\` o tasto \`🔗\`
 
 ## Callout & Avvisi
 > CAUTION: Usa \`>\` a inizio riga per evidenziare avvisi, note di sicurezza o handover di turno.
@@ -37,7 +37,7 @@ TOOLING: Torque Wrench 100-500 Nm (check calibration date)
 \`\`\`
 
 ---
-**Tip:** Nell'editor puoi usare la barra rapida (\`B I H • ☑ </> > ▦\`), il tasto **\`?\`** per la legenda e **ANTEPRIMA** per controllare il risultato prima di salvare.`,
+**Tip:** Nell'editor puoi usare la barra rapida (\`B I H • ☑ </> > ▦ 🔗\`), il tasto **\`?\`** per la legenda e **ANTEPRIMA** per controllare il risultato prima di salvare.`,
     },
     en: {
         title: 'Markdown & Notes Quick Guide',
@@ -47,7 +47,7 @@ Click **EDIT** to inspect the raw syntax, or **delete** this note anytime once y
 ## Text Formatting
 - **Bold**: \`**text**\` · *Italic*: \`*text*\` · ~~Strikethrough~~: \`~~text~~\`
 - Inline code for references & P/Ns: \`AMM 32-41-11\` · \`P/N MS28775-012\`
-- Clickable link: \`[EASA](https://www.easa.europa.eu)\`
+- Clickable link: \`[EASA](https://www.easa.europa.eu)\` · Link to another note: \`[[Note Title]]\` or \`🔗\` button
 
 ## Callouts & Cautions
 > CAUTION: Start a line with \`>\` to highlight safety cautions, reminders, or shift handover notes.
@@ -72,7 +72,7 @@ TOOLING: Torque Wrench 100-500 Nm (check calibration date)
 \`\`\`
 
 ---
-**Tip:** In the editor, use the quick toolbar (\`B I H • ☑ </> > ▦\`), click **\`?\`** for the inline cheatsheet, and switch to **PREVIEW** before saving.`,
+**Tip:** In the editor, use the quick toolbar (\`B I H • ☑ </> > ▦ 🔗\`), click **\`?\`** for the inline cheatsheet, and switch to **PREVIEW** before saving.`,
     },
     es: {
         title: 'Guía rápida de Markdown y Notas',
@@ -82,7 +82,7 @@ Puedes pulsar **EDITAR** para ver la sintaxis original o **eliminarla** cuando y
 ## Formato de texto
 - **Negrita**: \`**texto**\` · *Cursiva*: \`*texto*\` · ~~Tachado~~: \`~~texto~~\`
 - Referencias y P/N en código en línea: \`AMM 32-41-11\` · \`P/N MS28775-012\`
-- Enlace clicable: \`[EASA](https://www.easa.europa.eu)\`
+- Enlace clicable: \`[EASA](https://www.easa.europa.eu)\` · Enlace a otra nota: \`[[Título nota]]\` o botón \`🔗\`
 
 ## Avisos y notas destacadas
 > CAUTION: Usa \`>\` al inicio de una línea para resaltar avisos de seguridad o relevos de turno.
@@ -107,13 +107,15 @@ TOOLING: Torque Wrench 100-500 Nm (check calibration date)
 \`\`\`
 
 ---
-**Tip:** En el editor puedes usar la barra rápida (\`B I H • ☑ </> > ▦\`), el botón **\`?\`** para ver la chuleta y **VISTA PREVIA** antes de guardar.`,
+**Tip:** En el editor puedes usar la barra rápida (\`B I H • ☑ </> > ▦ 🔗\`), el botón **\`?\`** para ver la chuleta y **VISTA PREVIA** antes de guardar.`,
     },
 };
 
 const normalizeStarterBody = (s) => String(s || '')
     .replace(/\r\n?/g, '\n')
     .replace(/^(\s*[-*+]\s+\[)[ xX](\])/gm, '$1 $2')
+    .replace(/ · (?:Link ad altra nota|Link to another note|Enlace a otra nota): [^\n]+/g, '')
+    .replace(/ 🔗`/g, '`')
     .trim();
 
 const STARTER_TITLES = new Set(Object.values(STARTER_MD_NOTES).map(v => v.title));
@@ -150,6 +152,7 @@ function getKindMeta(kind) {
 
 const state = {
     notes: [],
+    allNotes: [],
     orgs: [],
     stats: { total: 0, pinned: 0, drafts: 0, personal: 0, shared: 0 },
     savedAircraft: [],
@@ -161,6 +164,55 @@ const state = {
     },
     searchTimer: null,
 };
+
+function getNotePool() {
+    return state.allNotes.length > 0 ? state.allNotes : state.notes;
+}
+
+function getNoteIndex() {
+    return getNotePool().map(raw => {
+        const loc = localizeStarterNote(raw);
+        return {
+            id: raw.id,
+            title: loc.title,
+            rawTitle: raw.title,
+            reference_code: raw.reference_code || '',
+            kind: raw.kind || 'NOTE',
+            org_id: raw.org_id || null,
+            org_code: raw.org_code || '',
+            org_name: raw.org_name || '',
+            ata: raw.ata || '',
+            reg_marks: raw.reg_marks || '',
+        };
+    });
+}
+
+function findAccessibleNote(noteId, rawTitle = '') {
+    const pool = getNotePool();
+    if (Number.isFinite(noteId) && noteId > 0) {
+        const byId = pool.find(n => Number(n.id) === noteId);
+        if (byId) return byId;
+    }
+    const q = String(rawTitle || '').trim().toLowerCase();
+    if (!q) return null;
+    return pool.find(n => {
+        const loc = localizeStarterNote(n);
+        return (
+            String(loc.title || '').trim().toLowerCase() === q ||
+            String(n.title || '').trim().toLowerCase() === q ||
+            (n.reference_code && String(n.reference_code).trim().toLowerCase() === q)
+        );
+    }) || null;
+}
+
+function hasActiveFilters() {
+    return Boolean(
+        state.filters.q ||
+        state.filters.kind !== 'ALL' ||
+        (state.filters.scope && state.filters.scope !== 'ALL') ||
+        state.filters.pinnedOnly
+    );
+}
 
 let currentCtx = null;
 
@@ -176,7 +228,7 @@ export async function renderNotes(root, ctx, params = {}) {
     if (params.action === 'new') {
         openNoteModal(null);
     } else if (params.viewId) {
-        const hit = state.notes.find(n => n.id === Number(params.viewId));
+        const hit = findAccessibleNote(Number(params.viewId));
         if (hit) openNoteViewModal(hit, params.q || '');
     }
 }
@@ -298,16 +350,27 @@ function renderPills() {
     });
 }
 
-async function fetchNotes() {
+async function fetchNotes(refreshAll = false) {
     const p = new URLSearchParams();
     if (state.filters.q) p.set('q', state.filters.q);
     if (state.filters.kind !== 'ALL') p.set('kind', state.filters.kind);
     if (state.filters.scope && state.filters.scope !== 'ALL') p.set('scope', state.filters.scope);
     if (state.filters.pinnedOnly) p.set('pinned', '1');
+    const filtered = hasActiveFilters();
 
     try {
-        const res = await apiFetch(`/api/notes?${p.toString()}`);
+        const [res, allRes] = await Promise.all([
+            apiFetch(`/api/notes?${p.toString()}`),
+            filtered && (refreshAll || state.allNotes.length === 0)
+                ? apiFetch('/api/notes').catch(() => null)
+                : Promise.resolve(null),
+        ]);
         state.notes = res.notes || [];
+        if (!filtered) {
+            state.allNotes = state.notes;
+        } else if (allRes && Array.isArray(allRes.notes)) {
+            state.allNotes = allRes.notes;
+        }
         state.orgs = res.orgs || [];
         state.stats = res.stats || { total: 0, pinned: 0, drafts: 0, personal: 0, shared: 0 };
         currentCtx?.updateNotesBadge(state.stats.total || 0);
@@ -317,7 +380,7 @@ async function fetchNotes() {
     } catch (err) {
         if (state.filters.scope.startsWith('ORG:')) {
             state.filters.scope = 'ALL';
-            return fetchNotes();
+            return fetchNotes(refreshAll);
         }
         toast(err.message, 'error');
     }
@@ -359,6 +422,7 @@ function renderGrid() {
     }
 
     const hasOrgs = state.orgs.length > 0;
+    const noteIndex = getNoteIndex();
 
     grid.innerHTML = state.notes.map(rawNote => {
         const n = localizeStarterNote(rawNote);
@@ -391,7 +455,7 @@ function renderGrid() {
                     </div>
                 ` : ''}
 
-                ${n.body ? `<div class="note-card-body md-content">${renderMarkdown(n.body, { interactiveChecklists: n.can_edit, noteId: n.id })}</div>` : ''}
+                ${n.body ? `<div class="note-card-body md-content">${renderMarkdown(n.body, { interactiveChecklists: n.can_edit, noteId: n.id, noteIndex })}</div>` : ''}
 
                 <div class="note-card-foot">
                     <span class="mono dim" style="font-size:9.5px;">
@@ -421,7 +485,7 @@ function renderGrid() {
         btn.addEventListener('click', async () => {
             try {
                 await apiFetch(`/api/notes/${btn.dataset.ntPin}/pin`, { method: 'POST' });
-                await fetchNotes();
+                await fetchNotes(true);
             } catch (err) {
                 toast(err.message, 'error');
             }
@@ -444,7 +508,7 @@ function renderGrid() {
             try {
                 await apiFetch(`/api/notes/${note.id}`, { method: 'DELETE' });
                 toast(L('Nota eliminata', 'Note deleted', 'Nota eliminada'), 'warn');
-                await fetchNotes();
+                await fetchNotes(true);
             } catch (err) {
                 toast(err.message, 'error');
             }
@@ -463,6 +527,18 @@ function renderGrid() {
             const noteId = Number(cb.dataset.mdNote);
             const taskIdx = Number(cb.dataset.mdTaskIdx);
             await handleToggleNoteTask(noteId, taskIdx, false);
+        });
+    });
+
+    grid.querySelectorAll('.md-note-link').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const target = findAccessibleNote(Number(btn.dataset.noteLink), btn.dataset.noteTitle);
+            if (!target) {
+                toast(L('Nota collegata eliminata o non accessibile', 'Linked note was deleted or is not accessible', 'La nota enlazada fue eliminada o no es accesible'), 'warn');
+                return;
+            }
+            openNoteViewModal(target, '', false, []);
         });
     });
 
@@ -492,8 +568,8 @@ function sendNoteToLogbook(rawNote) {
     });
 }
 
-async function handleToggleNoteTask(noteId, taskIdx, reopenView = false) {
-    const note = state.notes.find(n => n.id === noteId);
+async function handleToggleNoteTask(noteId, taskIdx, reopenView = false, navStack = []) {
+    const note = findAccessibleNote(noteId);
     if (!note || !note.can_edit) return;
     const updatedBody = toggleMarkdownTask(note.body, taskIdx);
     try {
@@ -511,30 +587,36 @@ async function handleToggleNoteTask(noteId, taskIdx, reopenView = false) {
                 pinned: Boolean(note.pinned),
             }),
         });
-        await fetchNotes();
+        await fetchNotes(true);
         if (reopenView) {
-            const fresh = state.notes.find(n => n.id === noteId);
+            const fresh = findAccessibleNote(noteId);
             const curFindQ = document.getElementById('nt-v-find-input')?.value || '';
             const curFilter = document.getElementById('nt-v-find-filter')?.classList.contains('active') || false;
-            if (fresh) openNoteViewModal(fresh, curFindQ, curFilter);
+            if (fresh) openNoteViewModal(fresh, curFindQ, curFilter, navStack);
         }
     } catch (err) {
         toast(err.message, 'error');
-        await fetchNotes();
+        await fetchNotes(true);
     }
 }
 
-function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false) {
+function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, navStack = []) {
     const note = localizeStarterNote(rawNote);
     const meta = getKindMeta(note.kind);
     const isShared = Boolean(note.org_id);
     const orgTag = isShared ? (note.org_code || note.org_name || 'ORG') : '';
     const hasBody = Boolean(note.body && note.body.trim());
+    const noteIndex = getNoteIndex();
+
+    const backlinks = getNotePool()
+        .filter(other => Number(other.id) !== Number(note.id) && extractNoteLinks(other.body, noteIndex).has(Number(note.id)))
+        .map(other => localizeStarterNote(other));
 
     openModal(`
         <div class="modal-card">
             <div class="modal-header">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0;">
+                    ${navStack.length > 0 ? `<button type="button" class="btn-ghost btn-sm" id="nt-v-back" style="padding:3px 8px;">← ${L('INDIETRO', 'BACK', 'VOLVER')}</button>` : ''}
                     <span class="${meta.badgeClass}">${meta.label}</span>
                     ${isShared
                         ? `<span class="badge badge-org">👥 ${esc(orgTag)}</span>`
@@ -582,12 +664,25 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false) {
 
                 <div class="md-content md-view-body" id="nt-v-body">
                     ${note.body
-                        ? renderMarkdown(note.body, { interactiveChecklists: note.can_edit, noteId: note.id })
+                        ? renderMarkdown(note.body, { interactiveChecklists: note.can_edit, noteId: note.id, noteIndex })
                         : `<span class="dim-small">${L('Nessun contenuto aggiuntivo.', 'No additional content.', 'Sin contenido adicional.')}</span>`}
                 </div>
                 <div class="empty-state hidden" id="nt-v-find-empty" style="margin-top:10px; padding:14px;">
                     ${L('Nessuna corrispondenza trovata in questa nota.', 'No matches found in this note.', 'No se encontraron coincidencias en esta nota.')}
                 </div>
+
+                ${backlinks.length > 0 ? `
+                    <div class="note-backlinks">
+                        <div class="note-backlinks-lbl">↩ ${L('COLLEGATA DA', 'LINKED FROM', 'ENLAZADA DESDE')} (${backlinks.length})</div>
+                        <div class="note-backlinks-list">
+                            ${backlinks.map(b => {
+                                const bm = getKindMeta(b.kind);
+                                const scopeIco = b.org_id ? '👥 ' : '';
+                                return `<button type="button" class="md-note-link note-backlink-chip" data-nt-backlink="${b.id}"><span class="md-nl-ico">↗</span><span>${scopeIco}${esc(b.title)}</span><span class="note-bl-kind">${bm.label}</span></button>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                ` : ''}
 
                 <div class="mono dim" style="font-size:10px; margin-top:14px; padding-top:10px; border-top:1px solid var(--line);">
                     ${isShared && note.author_name ? `${L('Autore', 'Author', 'Autor')}: <strong style="color:var(--text);">${esc(note.author_name)}</strong> · ` : ''}${L('Aggiornata', 'Updated', 'Actualizada')}: ${formatShortTS(note.updated_at)}
@@ -805,6 +900,29 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false) {
         applyNoteSearch(true);
     }
 
+    const jumpToNote = (target) => {
+        if (!target) {
+            toast(L('Nota collegata eliminata o non accessibile', 'Linked note was deleted or is not accessible', 'La nota enlazada fue eliminada o no es accesible'), 'warn');
+            return;
+        }
+        if (Number(target.id) === Number(note.id)) return;
+        window.removeEventListener('keydown', onModalKeydown, true);
+        const nextStack = [...navStack.slice(-15), Number(note.id)];
+        openNoteViewModal(target, '', false, nextStack);
+    };
+
+    document.getElementById('nt-v-back')?.addEventListener('click', () => {
+        const prevStack = navStack.slice(0, -1);
+        const prevId = navStack[navStack.length - 1];
+        const prevNote = findAccessibleNote(prevId);
+        if (!prevNote) {
+            handleClose();
+            return;
+        }
+        window.removeEventListener('keydown', onModalKeydown, true);
+        openNoteViewModal(prevNote, '', false, prevStack);
+    });
+
     document.getElementById('nt-v-close')?.addEventListener('click', handleClose);
     document.getElementById('nt-v-done')?.addEventListener('click', handleClose);
     document.getElementById('nt-v-copy')?.addEventListener('click', () => {
@@ -818,11 +936,24 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false) {
     });
     document.getElementById('nt-v-edit')?.addEventListener('click', () => {
         window.removeEventListener('keydown', onModalKeydown, true);
-        openNoteModal(note);
+        openNoteModal(rawNote);
     });
     bodyEl?.querySelectorAll('.md-task-cb').forEach(cb => {
         cb.addEventListener('change', async () => {
-            await handleToggleNoteTask(note.id, Number(cb.dataset.mdTaskIdx), true);
+            await handleToggleNoteTask(note.id, Number(cb.dataset.mdTaskIdx), true, navStack);
+        });
+    });
+    bodyEl?.querySelectorAll('.md-note-link').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const target = findAccessibleNote(Number(btn.dataset.noteLink), btn.dataset.noteTitle);
+            jumpToNote(target);
+        });
+    });
+    document.querySelectorAll('[data-nt-backlink]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = findAccessibleNote(Number(btn.dataset.ntBacklink));
+            jumpToNote(target);
         });
     });
 }
@@ -928,7 +1059,19 @@ function openNoteModal(rawNote) {
                             <button type="button" class="md-tb-btn" data-md-act="code" title="${L('Codice (`ref` o blocco)', 'Code (`ref` or block)', 'Código (`ref` o bloque)')}">&lt;/&gt;</button>
                             <button type="button" class="md-tb-btn" data-md-act="quote" title="${L('Nota / Caution (> )', 'Callout / Quote (> )', 'Nota / Caution (> )')}">&gt;</button>
                             <button type="button" class="md-tb-btn" data-md-act="table" title="${L('Inserisci tabella', 'Insert table', 'Insertar tabla')}">▦</button>
+                            <button type="button" class="md-tb-btn md-tb-link" id="nt-md-link-btn" title="${L('Collega un\'altra nota ([Titolo](note:ID))', 'Link another note ([Title](note:ID))', 'Enlazar otra nota ([Título](note:ID))')}" aria-expanded="false">🔗</button>
                             <button type="button" class="md-tb-btn md-tb-help" id="nt-md-help-btn" title="${L('Guida rapida Markdown', 'Markdown Quick Guide', 'Guía rápida de Markdown')}" aria-expanded="false">?</button>
+                        </div>
+                        <div id="nt-md-link-picker" class="md-link-picker hidden">
+                            <div class="md-cs-head">
+                                <span>🔗 ${L('COLLEGA UN\'ALTRA NOTA', 'LINK ANOTHER NOTE', 'ENLAZAR OTRA NOTA')}</span>
+                                <button type="button" class="btn-icon" id="nt-md-link-close" style="width:20px; height:20px; font-size:10px;" aria-label="Close">✕</button>
+                            </div>
+                            <input type="text" id="nt-md-link-search" class="field-input" autocomplete="off"
+                                   placeholder="${L('Cerca nota per titolo, codice REF/P/N o ATA...', 'Search note by title, REF/P/N code or ATA...', 'Buscar nota por título, código REF/P/N o ATA...')}"
+                                   style="padding:6px 9px; font-size:11.5px;">
+                            <div id="nt-md-link-warn" class="md-lp-warn hidden"></div>
+                            <div id="nt-md-link-list" class="md-lp-list"></div>
                         </div>
                         <div id="nt-md-cheatsheet" class="md-cheatsheet hidden">
                             <div class="md-cs-head">
@@ -946,10 +1089,10 @@ function openNoteModal(rawNote) {
                                 <div class="md-cs-item"><code>&gt; CAUTION: ...</code><span>${L('Box avviso / nota', 'Caution / callout box', 'Cuadro aviso / nota')}</span></div>
                                 <div class="md-cs-item"><code>| A | B |</code><span>${L('Tabella (+ | --- | --- |)', 'Table (+ | --- | --- |)', 'Tabla (+ | --- | --- |)')}</span></div>
                                 <div class="md-cs-item"><code>\`\`\` ... \`\`\`</code><span>${L('Blocco preformattato', 'Code / text block', 'Bloque preformateado')}</span></div>
-                                <div class="md-cs-item"><code>[EASA](https://...)</code><span>${L('Link cliccabile', 'Clickable link', 'Enlace clicable')}</span></div>
-                                <div class="md-cs-item"><code>---</code><span>${L('Linea separatrice', 'Divider line', 'Línea divisoria')}</span></div>
+                                <div class="md-cs-item"><code>[EASA](https://...)</code><span>${L('Link esterno', 'External link', 'Enlace externo')}</span></div>
+                                <div class="md-cs-item"><code>[[${L('Titolo', 'Title', 'Título')}]] · 🔗</code><span>${L('Link ad altra nota', 'Link to another note', 'Enlace a otra nota')}</span></div>
                             </div>
-                            <div class="md-cs-foot">${L('Usa i bottoni sopra per inserire rapidamente la sintassi, poi controlla in ANTEPRIMA.', 'Use the toolbar buttons above to insert syntax quickly, then check PREVIEW.', 'Usa los botones de arriba para insertar la sintaxis rápido y revísalo en VISTA PREVIA.')}</div>
+                            <div class="md-cs-foot">${L('Usa i bottoni sopra (incluso 🔗 per collegare altre note), poi controlla in ANTEPRIMA.', 'Use the toolbar buttons above (including 🔗 to link other notes), then check PREVIEW.', 'Usa los botones de arriba (incluido 🔗 para enlazar otras notas) y revísalo en VISTA PREVIA.')}</div>
                         </div>
                         <textarea id="nt-body" class="field-textarea mono" rows="7" placeholder="${L('Supporta Markdown: **grassetto**, `codice`, ## Titolo, - [ ] checklist, > CAUTION, tabelle | col | col |...', 'Supports Markdown: **bold**, `code`, ## Heading, - [ ] checklist, > CAUTION, tables | col | col |...', 'Admite Markdown: **negrita**, `código`, ## Encabezado, - [ ] checklist, > CAUTION, tablas | col | col |...')}">${esc(d.body)}</textarea>
                         <div id="nt-body-preview" class="md-preview-box md-content hidden"></div>
@@ -991,20 +1134,129 @@ function openNoteModal(rawNote) {
     const helpBtn = document.getElementById('nt-md-help-btn');
     const helpBox = document.getElementById('nt-md-cheatsheet');
     const helpCloseBtn = document.getElementById('nt-md-help-close');
+    const linkBtn = document.getElementById('nt-md-link-btn');
+    const linkBox = document.getElementById('nt-md-link-picker');
+    const linkCloseBtn = document.getElementById('nt-md-link-close');
+    const linkSearchEl = document.getElementById('nt-md-link-search');
+    const linkListEl = document.getElementById('nt-md-link-list');
+    const linkWarnEl = document.getElementById('nt-md-link-warn');
     let helpOpen = false;
+    let linkOpen = false;
+    let savedSelStart = bodyEl ? bodyEl.value.length : 0;
+    let savedSelEnd = savedSelStart;
 
-    const syncHelpBox = (isPreview = false) => {
+    const rememberBodySelection = () => {
+        if (!bodyEl) return;
+        savedSelStart = bodyEl.selectionStart ?? bodyEl.value.length;
+        savedSelEnd = bodyEl.selectionEnd ?? bodyEl.value.length;
+    };
+    ['keyup', 'mouseup', 'select', 'blur'].forEach(evName => {
+        bodyEl?.addEventListener(evName, rememberBodySelection);
+    });
+
+    const renderLinkPickerList = () => {
+        if (!linkListEl) return;
+        const q = (linkSearchEl?.value || '').trim().toLowerCase();
+        const editingOrgId = Number(document.getElementById('nt-org')?.value || 0);
+        const candidates = getNoteIndex().filter(item => {
+            if (isEdit && Number(item.id) === Number(note.id)) return false;
+            if (!q) return true;
+            const hay = `${item.title} ${item.rawTitle} ${item.reference_code} ${item.ata} ${item.reg_marks} ${item.org_code} ${item.org_name}`.toLowerCase();
+            return hay.includes(q);
+        });
+
+        const hasPrivateWarn = editingOrgId > 0 && candidates.some(c => !c.org_id || Number(c.org_id) !== editingOrgId);
+        if (linkWarnEl) {
+            linkWarnEl.classList.toggle('hidden', !hasPrivateWarn);
+            if (hasPrivateWarn) {
+                linkWarnEl.textContent = L(
+                    'Nota condivisa: eventuali link a note 🔒 personali o di altri team saranno visibili solo a chi ha già accesso.',
+                    'Shared note: links to 🔒 personal notes or other teams will only open for teammates who have access.',
+                    'Nota compartida: los enlaces a notas 🔒 personales o de otros equipos solo se abrirán para quien tenga acceso.'
+                );
+            }
+        }
+
+        if (candidates.length === 0) {
+            linkListEl.innerHTML = `<div class="dim-small" style="padding:8px 4px;">${L('Nessun\'altra nota trovata.', 'No other notes found.', 'No se encontraron otras notas.')}</div>`;
+            return;
+        }
+
+        linkListEl.innerHTML = candidates.slice(0, 30).map(item => {
+            const km = getKindMeta(item.kind);
+            const scopeTag = item.org_id ? `👥 ${esc(item.org_code || item.org_name || 'ORG')}` : '🔒';
+            const metaParts = [item.reference_code, item.ata ? `ATA ${item.ata}` : '', item.reg_marks].filter(Boolean).join(' · ');
+            return `
+                <button type="button" class="md-lp-item" data-pick-note-id="${item.id}">
+                    <span class="${km.badgeClass}" style="font-size:8.5px; padding:1px 5px; flex-shrink:0;">${km.label}</span>
+                    <span class="md-lp-main">
+                        <span class="md-lp-title">${esc(item.title)}</span>
+                        ${metaParts ? `<span class="md-lp-meta">${esc(metaParts)}</span>` : ''}
+                    </span>
+                    <span class="md-lp-scope">${scopeTag}</span>
+                </button>
+            `;
+        }).join('');
+
+        linkListEl.querySelectorAll('[data-pick-note-id]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (!bodyEl) return;
+                const picked = candidates.find(c => Number(c.id) === Number(btn.dataset.pickNoteId));
+                if (!picked) return;
+                const start = Math.min(savedSelStart, bodyEl.value.length);
+                const end = Math.min(Math.max(savedSelEnd, start), bodyEl.value.length);
+                const sel = bodyEl.value.slice(start, end).trim();
+                const safeLabel = (sel || picked.title).replace(/[\[\]]/g, '');
+                const ins = `[${safeLabel}](note:${picked.id})`;
+                bodyEl.value = bodyEl.value.slice(0, start) + ins + bodyEl.value.slice(end);
+                linkOpen = false;
+                syncAuxPanels(false);
+                bodyEl.focus();
+                const pos = start + ins.length;
+                bodyEl.setSelectionRange(pos, pos);
+                savedSelStart = pos;
+                savedSelEnd = pos;
+            });
+        });
+    };
+
+    const syncAuxPanels = (isPreview = false) => {
         helpBtn?.classList.toggle('active', helpOpen);
         helpBtn?.setAttribute('aria-expanded', helpOpen ? 'true' : 'false');
         helpBox?.classList.toggle('hidden', isPreview || !helpOpen);
+
+        linkBtn?.classList.toggle('active', linkOpen);
+        linkBtn?.setAttribute('aria-expanded', linkOpen ? 'true' : 'false');
+        linkBox?.classList.toggle('hidden', isPreview || !linkOpen);
     };
     helpBtn?.addEventListener('click', () => {
         helpOpen = !helpOpen;
-        syncHelpBox(false);
+        if (helpOpen) linkOpen = false;
+        syncAuxPanels(false);
     });
     helpCloseBtn?.addEventListener('click', () => {
         helpOpen = false;
-        syncHelpBox(false);
+        syncAuxPanels(false);
+    });
+    linkBtn?.addEventListener('click', () => {
+        rememberBodySelection();
+        linkOpen = !linkOpen;
+        if (linkOpen) {
+            helpOpen = false;
+            renderLinkPickerList();
+            syncAuxPanels(false);
+            setTimeout(() => linkSearchEl?.focus(), 15);
+        } else {
+            syncAuxPanels(false);
+        }
+    });
+    linkCloseBtn?.addEventListener('click', () => {
+        linkOpen = false;
+        syncAuxPanels(false);
+    });
+    linkSearchEl?.addEventListener('input', renderLinkPickerList);
+    document.getElementById('nt-org')?.addEventListener('change', () => {
+        if (linkOpen) renderLinkPickerList();
     });
 
     const setEditorMode = (isPreview) => {
@@ -1012,12 +1264,12 @@ function openNoteModal(rawNote) {
         previewBtn?.classList.toggle('active', isPreview);
         bodyEl?.classList.toggle('hidden', isPreview);
         toolbarEl?.classList.toggle('hidden', isPreview);
-        syncHelpBox(isPreview);
+        syncAuxPanels(isPreview);
         previewEl?.classList.toggle('hidden', !isPreview);
         if (isPreview && previewEl) {
             const val = bodyEl?.value || '';
             previewEl.innerHTML = val.trim()
-                ? renderMarkdown(val)
+                ? renderMarkdown(val, { noteIndex: getNoteIndex() })
                 : `<span class="dim-small">${L('Nessun contenuto da visualizzare.', 'Nothing to preview yet.', 'Aún no hay contenido para previsualizar.')}</span>`;
         }
     };
@@ -1111,7 +1363,7 @@ function openNoteModal(rawNote) {
                 toast(L('Nota salvata', 'Note saved', 'Nota guardada'), 'ok');
             }
             closeModal();
-            await fetchNotes();
+            await fetchNotes(true);
         } catch (err) {
             errEl.textContent = err.message;
         }

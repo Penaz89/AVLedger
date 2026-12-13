@@ -9,12 +9,54 @@ function escHTML(str) {
         .replace(/'/g, '&#39;');
 }
 
+function unescHTML(str) {
+    return String(str ?? '')
+        .replace(/&#39;/g, "'")
+        .replace(/&quot;/g, '"')
+        .replace(/&gt;/g, '>')
+        .replace(/&lt;/g, '<')
+        .replace(/&amp;/g, '&');
+}
+
 function isSafeURL(raw) {
     const u = String(raw || '').trim();
     return /^(https?:\/\/|mailto:)/i.test(u);
 }
 
-function formatInline(rawText) {
+function buildNoteLookup(noteIndex) {
+    if (!Array.isArray(noteIndex) || noteIndex.length === 0) return null;
+    const byId = new Map();
+    const byTitle = new Map();
+    const byRef = new Map();
+    for (const n of noteIndex) {
+        if (!n || n.id == null) continue;
+        const id = Number(n.id);
+        if (!Number.isFinite(id) || id <= 0) continue;
+        byId.set(id, n);
+        const t = String(n.title || '').trim().toLowerCase();
+        if (t && !byTitle.has(t)) byTitle.set(t, n);
+        const rt = String(n.rawTitle || '').trim().toLowerCase();
+        if (rt && !byTitle.has(rt)) byTitle.set(rt, n);
+        const r = String(n.reference_code || '').trim().toLowerCase();
+        if (r && !byRef.has(r)) byRef.set(r, n);
+    }
+    return { byId, byTitle, byRef };
+}
+
+function resolveWikiTarget(rawTarget, lookup) {
+    if (!lookup) return null;
+    const clean = String(rawTarget || '').trim();
+    if (!clean) return null;
+    const idMatch = clean.match(/^#?(\d+)$/);
+    if (idMatch) {
+        const hit = lookup.byId.get(Number(idMatch[1]));
+        if (hit) return hit;
+    }
+    const key = clean.toLowerCase();
+    return lookup.byTitle.get(key) || lookup.byRef.get(key) || null;
+}
+
+function formatInline(rawText, noteLookup = null) {
     // 1. Escape raw HTML first so no arbitrary HTML/JS can ever pass through
     let text = escHTML(rawText);
 
@@ -26,13 +68,49 @@ function formatInline(rawText) {
         return `\u0000CODE${idx}\u0000`;
     });
 
-    // 3. Links: [label](url) — strictly whitelist http(s) and mailto
+    // 3. Protect links (external http/mailto + internal note:ID + wiki [[Title]])
+    const linkTokens = [];
+    const pushLink = (html) => {
+        const idx = linkTokens.length;
+        linkTokens.push(html);
+        return `\u0000LINK${idx}\u0000`;
+    };
+
+    // 3a. Wiki-links: [[Note Title]] or [[Note Title|Custom Label]] or [[#42|Label]]
+    text = text.replace(/\[\[([^\]\n|]+?)(?:\|([^\]\n]+?))?\]\]/g, (_, rawTgt, rawLbl) => {
+        const targetDecoded = unescHTML(rawTgt).trim();
+        const hit = resolveWikiTarget(targetDecoded, noteLookup);
+        const labelHtml = rawLbl ? rawLbl.trim() : (hit ? escHTML(hit.title) : rawTgt.trim());
+        if (hit) {
+            return pushLink(
+                `<button type="button" class="md-note-link" data-note-link="${hit.id}" title="${escHTML(hit.title)}"><span class="md-nl-ico" aria-hidden="true">↗</span>${labelHtml}</button>`
+            );
+        }
+        const missingCls = noteLookup ? ' md-note-link-missing' : '';
+        return pushLink(
+            `<button type="button" class="md-note-link${missingCls}" data-note-title="${escHTML(targetDecoded)}" title="${escHTML(targetDecoded)}"><span class="md-nl-ico" aria-hidden="true">↗</span>${labelHtml}</button>`
+        );
+    });
+
+    // 3b. Markdown links: [label](note:ID) and [label](https://... | mailto:...)
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
-        const decoded = url.replace(/&amp;/g, '&');
+        const decoded = unescHTML(url).trim();
+        const noteMatch = decoded.match(/^note:(\d+)$/i);
+        if (noteMatch) {
+            const id = Number(noteMatch[1]);
+            const hit = noteLookup ? noteLookup.byId.get(id) : null;
+            const missingCls = noteLookup && !hit ? ' md-note-link-missing' : '';
+            const titleAttr = hit ? escHTML(hit.title) : `#${id}`;
+            return pushLink(
+                `<button type="button" class="md-note-link${missingCls}" data-note-link="${id}" title="${titleAttr}"><span class="md-nl-ico" aria-hidden="true">↗</span>${label}</button>`
+            );
+        }
         if (!isSafeURL(decoded)) {
             return label;
         }
-        return `<a class="md-link" href="${escHTML(decoded)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+        return pushLink(
+            `<a class="md-link" href="${escHTML(decoded)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+        );
     });
 
     // 4. Bold + Italic, Bold, Strikethrough, Italic
@@ -41,7 +119,8 @@ function formatInline(rawText) {
     text = text.replace(/~~([^~]+)~~/g, '<del>$1</del>');
     text = text.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
 
-    // 5. Restore protected inline code tokens
+    // 5. Restore protected link and inline code tokens
+    text = text.replace(/\u0000LINK(\d+)\u0000/g, (_, i) => linkTokens[Number(i)] || '');
     text = text.replace(/\u0000CODE(\d+)\u0000/g, (_, i) => codeTokens[Number(i)] || '');
     return text;
 }
@@ -84,6 +163,8 @@ export function renderMarkdown(src, opts = {}) {
 
     const interactive = Boolean(opts.interactiveChecklists);
     const noteAttr = opts.noteId != null ? ` data-md-note="${escHTML(opts.noteId)}"` : '';
+    const noteLookup = buildNoteLookup(opts.noteIndex);
+    const inline = (s) => formatInline(s, noteLookup);
     const lines = raw.split('\n');
     const out = [];
     let i = 0;
@@ -125,7 +206,7 @@ export function renderMarkdown(src, opts = {}) {
         const hm = trimmed.match(HEADING_RE);
         if (hm) {
             const lvl = hm[1].length;
-            out.push(`<h${lvl} class="md-h md-h${lvl}">${formatInline(hm[2])}</h${lvl}>`);
+            out.push(`<h${lvl} class="md-h md-h${lvl}">${inline(hm[2])}</h${lvl}>`);
             i++;
             continue;
         }
@@ -137,7 +218,7 @@ export function renderMarkdown(src, opts = {}) {
                 qLines.push(lines[i].trim().replace(QUOTE_RE, '$1'));
                 i++;
             }
-            out.push(`<blockquote class="md-quote">${qLines.map(formatInline).join('<br>')}</blockquote>`);
+            out.push(`<blockquote class="md-quote">${qLines.map(inline).join('<br>')}</blockquote>`);
             continue;
         }
 
@@ -152,12 +233,12 @@ export function renderMarkdown(src, opts = {}) {
                 i++;
             }
             const thead = `<thead><tr>${headers.map((h, idx) =>
-                `<th style="text-align:${aligns[idx] || 'left'};">${formatInline(h)}</th>`
+                `<th style="text-align:${aligns[idx] || 'left'};">${inline(h)}</th>`
             ).join('')}</tr></thead>`;
             const tbody = bodyRows.length > 0
                 ? `<tbody>${bodyRows.map(row =>
                     `<tr>${headers.map((_, idx) =>
-                        `<td style="text-align:${aligns[idx] || 'left'};">${formatInline(row[idx] || '')}</td>`
+                        `<td style="text-align:${aligns[idx] || 'left'};">${inline(row[idx] || '')}</td>`
                     ).join('')}</tr>`
                 ).join('')}</tbody>`
                 : '';
@@ -179,13 +260,13 @@ export function renderMarkdown(src, opts = {}) {
                     const boxHtml = interactive
                         ? `<input type="checkbox" class="md-task-cb" data-md-task-idx="${idx}"${noteAttr} ${checked ? 'checked' : ''}>`
                         : `<span class="md-task-box ${checked ? 'checked' : ''}">${checked ? '✓' : ''}</span>`;
-                    items.push(`<li class="md-task-item ${checked ? 'done' : ''}">${boxHtml}<span>${formatInline(tm[2])}</span></li>`);
+                    items.push(`<li class="md-task-item ${checked ? 'done' : ''}">${boxHtml}<span>${inline(tm[2])}</span></li>`);
                     i++;
                     continue;
                 }
                 const um = tl.match(UL_RE);
                 if (um) {
-                    items.push(`<li>${formatInline(um[1])}</li>`);
+                    items.push(`<li>${inline(um[1])}</li>`);
                     i++;
                     continue;
                 }
@@ -200,7 +281,7 @@ export function renderMarkdown(src, opts = {}) {
             const items = [];
             while (i < lines.length && OL_RE.test(lines[i].trim())) {
                 const om = lines[i].trim().match(OL_RE);
-                items.push(`<li>${formatInline(om[1])}</li>`);
+                items.push(`<li>${inline(om[1])}</li>`);
                 i++;
             }
             out.push(`<ol class="md-ol">${items.join('')}</ol>`);
@@ -225,7 +306,7 @@ export function renderMarkdown(src, opts = {}) {
             ) {
                 break;
             }
-            pLines.push(formatInline(cur));
+            pLines.push(inline(cur));
             i++;
         }
         if (pLines.length > 0) {
@@ -260,6 +341,40 @@ export function toggleMarkdownTask(src, targetIdx) {
     return lines.join('\n');
 }
 
+// extractNoteLinks returns a Set of note IDs referenced via [label](note:ID) or [[Title]] outside code blocks.
+export function extractNoteLinks(src, noteIndex = []) {
+    const ids = new Set();
+    const raw = String(src ?? '').replace(/\r\n?/g, '\n');
+    if (!raw) return ids;
+
+    const lookup = buildNoteLookup(noteIndex);
+    const lines = raw.split('\n');
+    let inFence = false;
+
+    for (const line of lines) {
+        if (line.trim().startsWith('```')) {
+            inFence = !inFence;
+            continue;
+        }
+        if (inFence) continue;
+
+        // Strip inline `code` spans before matching links
+        const cleaned = line.replace(/`[^`\n]+`/g, '');
+
+        for (const m of cleaned.matchAll(/\[[^\]]+\]\(note:(\d+)\)/gi)) {
+            const id = Number(m[1]);
+            if (Number.isFinite(id) && id > 0) ids.add(id);
+        }
+        if (lookup) {
+            for (const m of cleaned.matchAll(/\[\[([^\]\n|]+?)(?:\|[^\]\n]+?)?\]\]/g)) {
+                const hit = resolveWikiTarget(m[1], lookup);
+                if (hit) ids.add(Number(hit.id));
+            }
+        }
+    }
+    return ids;
+}
+
 // stripMarkdown turns Markdown notes into clean plain text (ideal for Logbook task prefill).
 export function stripMarkdown(src) {
     return String(src ?? '')
@@ -268,6 +383,8 @@ export function stripMarkdown(src) {
         .replace(/^#{1,6}\s+/gm, '')
         .replace(/^>\s?/gm, '')
         .replace(/^[-*+]\s+\[[ xX]\]\s+/gm, '- ')
+        .replace(/\[\[([^\]\n|]+?)\|([^\]\n]+?)\]\]/g, '$2')
+        .replace(/\[\[([^\]\n]+?)\]\]/g, '$1')
         .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
         .replace(/\*\*\*([^*]+)\*\*\*/g, '$1')
         .replace(/\*\*([^*]+)\*\*/g, '$1')
