@@ -4,6 +4,7 @@ import { L, localizeShiftName } from './i18n.js';
 
 const QUICK_COMMANDS = [
     { route: 'logbook', params: { action: 'new' }, icon: '▤', titleIT: 'Nuova Task Logbook', titleEN: 'New Logbook Task', titleES: 'Nueva tarea Logbook', sub: 'LOGBOOK', kw: 'nuova task nueva tarea logbook entry part-66' },
+    { route: 'logbook', params: { tab: 'summary' }, icon: '◫', titleIT: 'Riepilogo Part-66 / Copertina PDF', titleEN: 'Part-66 Summary & PDF Cover Sheet', titleES: 'Resumen Part-66 y Portada PDF', sub: 'LOGBOOK', kw: 'summary riepilogo resumen part-66 cover sheet copertina portada aml ata continuity pdf' },
     { route: 'notes', params: { action: 'new' }, icon: '✎', titleIT: 'Nuova Nota / Ref Markdown', titleEN: 'New Markdown Note / Ref', titleES: 'Nueva nota / Ref Markdown', sub: 'NOTES & REF', kw: 'nuova nota nueva ref amm pn markdown handover relevo' },
     { route: 'mel', params: { tab: 'mel' }, icon: '◷', titleIT: 'Calcolatore MEL (Cat A/B/C/D)', titleEN: 'MEL Calculator (Cat A/B/C/D)', titleES: 'Calculadora MEL (Cat A/B/C/D)', sub: 'MEL & DD', kw: 'mel cat a b c d scadenza vencimiento caducidad utc zulu' },
     { route: 'mel', params: { tab: 'dd' }, icon: '⚠', titleIT: 'Calcolatore Deferred Defects (DD 60g)', titleEN: 'Deferred Defects Calculator (DD 60d)', titleES: 'Calculadora Deferred Defects (DD 60d)', sub: 'MEL & DD', kw: 'dd deferred defect 60 giorni dias custom diferidos' },
@@ -134,7 +135,7 @@ export function openGlobalSearch(ctx) {
         const notes = serverData?.notes || [];
         pushSection(`✎ NOTES & REF (${notes.length})`, notes.map(n => {
             const idx = flatActions.length;
-            flatActions.push({ route: 'notes', params: { viewId: n.id, q } });
+            flatActions.push({ route: 'notes', params: { viewId: n.id } });
             const dispTitle = (!n.org_id && n.reference_code === 'MARKDOWN' && starterTitles.has(n.title))
                 ? L('Guida rapida Markdown & Notes', 'Markdown & Notes Quick Guide', 'Guía rápida de Markdown y Notas')
                 : n.title;

@@ -223,13 +223,13 @@ export async function renderNotes(root, ctx, params = {}) {
     if (params.q !== undefined) state.filters.q = String(params.q);
 
     renderShell(root);
-    await Promise.all([fetchNotes(), fetchAircraftHints()]);
+    await Promise.all([fetchNotes(Boolean(params.viewId)), fetchAircraftHints()]);
 
     if (params.action === 'new') {
         openNoteModal(null);
     } else if (params.viewId) {
         const hit = findAccessibleNote(Number(params.viewId));
-        if (hit) openNoteViewModal(hit, params.q || '');
+        if (hit) openNoteViewModal(hit);
     }
 }
 

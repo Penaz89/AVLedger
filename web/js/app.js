@@ -25,15 +25,18 @@ function getTheme() {
 
 function syncThemeUI(theme) {
     const isDay = theme === 'day';
-    const wordmarkSrc = isDay ? '/icons/wordmark-light-480.png' : '/icons/wordmark-dark-480.png';
+    const authWordmarkSrc = isDay ? '/icons/wordmark-light-480.png' : '/icons/wordmark-dark-480.png';
     document.querySelectorAll('.theme-wordmark').forEach(img => {
-        if (img.getAttribute('src') !== wordmarkSrc) {
-            img.setAttribute('src', wordmarkSrc);
+        // Sidebar & mobile topbar stay dark ECAM cockpit bezels in Split-Cockpit Dayshift
+        const onDarkChrome = Boolean(img.closest('.sidebar, .mobile-topbar'));
+        const wantSrc = onDarkChrome ? '/icons/wordmark-dark-480.png' : authWordmarkSrc;
+        if (img.getAttribute('src') !== wantSrc) {
+            img.setAttribute('src', wantSrc);
         }
     });
     const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
     if (meta) {
-        meta.setAttribute('content', isDay ? '#C2CCD4' : '#080C0F');
+        meta.setAttribute('content', isDay ? '#0E1519' : '#080C0F');
     }
     const toggleTitle = isDay
         ? L('Passa a Nightshift (ECAM Dark)', 'Switch to Nightshift (ECAM Dark)', 'Cambiar a Nightshift (ECAM Oscuro)')
@@ -290,7 +293,141 @@ async function navigateTo(route, params = {}, pushHistory = true) {
 
     const root = document.getElementById('module-root');
     await MODULES[route].render(root, ctx, params);
+    enhanceHorizontalScrollBars(root);
     window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+const HSCROLL_SELECTOR = '.subtabs-bar, .preset-chips';
+const hscrollSyncMap = new WeakMap();
+const hscrollResizeObserver = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver((entries) => {
+        for (const entry of entries) {
+            const el = entry.target;
+            if (!el.isConnected) {
+                hscrollResizeObserver.unobserve(el);
+                continue;
+            }
+            const sync = hscrollSyncMap.get(el);
+            if (sync) sync();
+        }
+    })
+    : null;
+
+function centerActiveTab(el, instant = false) {
+    if (!el.classList.contains('subtabs-bar')) return;
+    const active = el.querySelector('.subtab-btn.active');
+    if (!active || el.scrollWidth <= el.clientWidth + 2) return;
+    const elRect = el.getBoundingClientRect();
+    const actRect = active.getBoundingClientRect();
+    const activeLeftInScroll = (actRect.left - elRect.left) + el.scrollLeft;
+    const target = activeLeftInScroll - (el.clientWidth - actRect.width) / 2;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const clamped = Math.max(0, Math.min(maxScroll, Math.round(target)));
+    if (Math.abs(el.scrollLeft - clamped) > 2) {
+        el.scrollTo({ left: clamped, behavior: instant ? 'auto' : 'smooth' });
+    }
+}
+
+function enhanceHorizontalScrollBars(root) {
+    if (!root) return;
+    root.querySelectorAll(HSCROLL_SELECTOR).forEach((el) => {
+        if (el.parentElement?.classList.contains('hscroll-wrap')) {
+            const existingSync = hscrollSyncMap.get(el);
+            if (existingSync) existingSync();
+            return;
+        }
+        const parent = el.parentElement;
+        if (!parent) return;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'hscroll-wrap' + (el.classList.contains('subtabs-bar') ? ' is-subtabs' : '');
+
+        const prevBtn = document.createElement('button');
+        prevBtn.type = 'button';
+        prevBtn.className = 'hscroll-btn hscroll-prev';
+        prevBtn.tabIndex = -1;
+        prevBtn.setAttribute('aria-label', L('Scorri a sinistra', 'Scroll left', 'Desplazar a la izquierda'));
+        prevBtn.textContent = '‹';
+
+        const nextBtn = document.createElement('button');
+        nextBtn.type = 'button';
+        nextBtn.className = 'hscroll-btn hscroll-next';
+        nextBtn.tabIndex = -1;
+        nextBtn.setAttribute('aria-label', L('Scorri a destra', 'Scroll right', 'Desplazar a la derecha'));
+        nextBtn.textContent = '›';
+
+        parent.insertBefore(wrap, el);
+        wrap.appendChild(prevBtn);
+        wrap.appendChild(el);
+        wrap.appendChild(nextBtn);
+
+        const sync = () => {
+            const maxScroll = el.scrollWidth - el.clientWidth;
+            const overflows = maxScroll > 4;
+            wrap.classList.toggle('can-left', overflows && el.scrollLeft > 4);
+            wrap.classList.toggle('can-right', overflows && el.scrollLeft < maxScroll - 4);
+        };
+        hscrollSyncMap.set(el, sync);
+
+        let scrollRaf = 0;
+        el.addEventListener('scroll', () => {
+            if (scrollRaf) return;
+            scrollRaf = requestAnimationFrame(() => {
+                scrollRaf = 0;
+                sync();
+            });
+        }, { passive: true });
+
+        prevBtn.addEventListener('click', () => {
+            const step = Math.max(140, Math.round(el.clientWidth * 0.65));
+            el.scrollBy({ left: -step, behavior: 'smooth' });
+        });
+        nextBtn.addEventListener('click', () => {
+            const step = Math.max(140, Math.round(el.clientWidth * 0.65));
+            el.scrollBy({ left: step, behavior: 'smooth' });
+        });
+
+        if (el.classList.contains('subtabs-bar')) {
+            let activeRaf = 0;
+            const scheduleCenter = (instant = false) => {
+                if (activeRaf) cancelAnimationFrame(activeRaf);
+                activeRaf = requestAnimationFrame(() => {
+                    activeRaf = 0;
+                    centerActiveTab(el, instant);
+                    sync();
+                });
+            };
+            const tabObs = new MutationObserver(() => scheduleCenter(false));
+            tabObs.observe(el, { attributes: true, attributeFilter: ['class'], subtree: true });
+            scheduleCenter(true);
+        }
+
+        if (hscrollResizeObserver) {
+            hscrollResizeObserver.observe(el);
+        }
+        requestAnimationFrame(sync);
+    });
+}
+
+function setupHorizontalScrollWatcher() {
+    const root = document.getElementById('module-root');
+    if (!root) return;
+    let mutRaf = 0;
+    const obs = new MutationObserver(() => {
+        if (mutRaf) return;
+        mutRaf = requestAnimationFrame(() => {
+            mutRaf = 0;
+            enhanceHorizontalScrollBars(root);
+        });
+    });
+    obs.observe(root, { childList: true, subtree: true });
+
+    window.addEventListener('resize', () => {
+        root.querySelectorAll(HSCROLL_SELECTOR).forEach((el) => {
+            const sync = hscrollSyncMap.get(el);
+            if (sync) sync();
+        });
+    }, { passive: true });
 }
 
 async function handleLogout() {
@@ -667,6 +804,7 @@ async function bootstrap() {
     startPresenceHeartbeat();
     registerServiceWorker();
     setupOfflineStatus();
+    setupHorizontalScrollWatcher();
 
     const flagsPromise = loadServerFlags();
 

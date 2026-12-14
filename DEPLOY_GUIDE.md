@@ -1,6 +1,6 @@
 # AVLedger — Self-Hosting & Portainer Deployment Guide
 
-Practical step-by-step guide to deploy, update, back up, and troubleshoot **AVLedger (V3.x)** using Docker Compose or Portainer.
+Practical step-by-step guide to deploy, update, back up, and troubleshoot **AVLedger** using Docker Compose or Portainer.
 
 ---
 
@@ -38,11 +38,11 @@ and deploy with `docker compose up -d` (or in Portainer with **"Re-pull image"**
 
 ---
 
-## 3. Upgrading from Pre-3.0 Docker Volumes *(One-Time Step)*
+## 3. Non-Root Volume Permissions (`10001:10001`)
 
-Starting with **V3.0.0**, the container runs strictly as non-root **`10001:10001`** with a read-only root filesystem (`read_only: true` + `tmpfs /tmp`).
-- **Fresh installations** work automatically.
-- **Existing `avledger_data` volumes** previously created as `root` need this one-time ownership fix before starting V3.x:
+The container runs strictly as non-root **`10001:10001`** with a read-only root filesystem (`read_only: true` + `tmpfs /tmp`).
+- **Fresh Docker volumes** work automatically.
+- **Existing host bind-mounts or root-owned `avledger_data` volumes** need this one-time ownership fix before starting:
 
 ```bash
 docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app/data
@@ -102,6 +102,6 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
 | :--- | :--- | :--- |
 | `pull access denied for avledger, repository does not exist` | Compose/Portainer tried to pull local image `avledger:latest` from Docker Hub. | Either use `image: ghcr.io/penaz89/avledger:latest` (public GHCR image), **or** for local builds keep `pull_policy: never` and set Portainer's *"Re-pull image"* to **OFF**. |
 | `listing workers for Build ... http2: frame too large` | `build: .` enabled inside Portainer Web Editor (known Portainer BuildKit HTTP/2 vs HTTP/1.1 issue). | Keep `# build: .` commented in Portainer stacks; either pull from `ghcr.io/penaz89/avledger:latest` or run `docker build -t avledger:latest .` via SSH on the host first. |
-| `attempt to write a readonly database` after upgrading to V3.x | Existing `avledger_data` volume still owned by `root` while V3.x runs as `10001:10001`. | Run once: `docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app/data`. |
+| `attempt to write a readonly database` on startup | Data volume or host bind-mount is owned by `root` while the container runs as non-root `10001:10001`. | Run once: `docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app/data`. |
 | Temp file write error during live backup/restore | Container runs with `read_only: true` without writable `/tmp`. | Keep `tmpfs: - /tmp:size=128m,mode=1777` in `docker-compose.yml`. |
 | Mobile PWA still displays old assets after update | Service Worker caches static assets by `main.AppVersion`. | Reload or close and reopen the PWA after deploying a new version tag. |

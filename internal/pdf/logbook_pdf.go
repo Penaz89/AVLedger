@@ -26,6 +26,7 @@ type LogbookOptions struct {
 	LicenceNumber string
 	ExportDate    string // DD/MM/YYYY; defaults to today
 	PadEmptyRows  bool   // Pad page with blank zebra rows (10-row sheet layout)
+	CoverSheet    *Part66SummaryData
 }
 
 type columnSpec struct {
@@ -212,6 +213,11 @@ func GenerateLogbookPDF(rows []LogbookRow, opts LogbookOptions) []byte {
 
 	doc := NewDocument(pageW, pageH)
 	totalPages := len(pages)
+
+	if opts.CoverSheet != nil {
+		coverPage := doc.AddPage()
+		drawPart66CoverPage(coverPage, *opts.CoverSheet, totalPages)
+	}
 
 	for pageIdx, pageRows := range pages {
 		pg := doc.AddPage()

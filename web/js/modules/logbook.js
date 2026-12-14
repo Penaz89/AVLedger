@@ -1,9 +1,9 @@
 import { apiFetch, downloadFile, esc, formatDateIT, formatHours, todayISO, toast, openModal, closeModal } from '../api.js';
 import { ATA_CHAPTERS, COMMON_AIRCRAFT, EASA_CATEGORIES, JOB_TYPES, TASK_TYPES, PRIVILEGES, lookupATA } from '../ata.js';
-import { t, L } from '../i18n.js';
+import { t, L, getLang } from '../i18n.js';
 
 const state = {
-    activeTab: 'entries', // 'entries' | 'ata' | 'aircraft' | 'assessors'
+    activeTab: 'entries', // 'entries' | 'summary' | 'ata' | 'aircraft' | 'assessors'
     ataQuery: '',
     ataOnlyCovered: false,
     aircraft: [],
@@ -12,6 +12,16 @@ const state = {
     editingAssessorId: null,
     entries: [],
     stats: null,
+    summary: null,
+    summaryFilters: {
+        aircraft: 'ALL',
+        category: 'ALL',
+        from: '',
+        to: '',
+        preset: 'all',
+        purpose: 'General Maintenance Experience Summary',
+        lang: 'en',
+    },
     selected: new Set(),
     filters: {
         q: '',
@@ -32,7 +42,7 @@ export async function renderLogbook(root, ctx, params = {}) {
     currentRoot = root;
     currentCtx = ctx;
 
-    if (['ata', 'entries', 'aircraft', 'assessors'].includes(params.tab)) {
+    if (['summary', 'ata', 'entries', 'aircraft', 'assessors'].includes(params.tab)) {
         state.activeTab = params.tab;
     } else if (params.ata || params.action || params.editId) {
         state.activeTab = 'entries';
@@ -106,6 +116,9 @@ function renderShell(root) {
                 <span>▤ ${esc(t('lb_tab_entries'))}</span>
                 <span class="subtab-count" id="lb-tab-entries-count">0</span>
             </button>
+            <button type="button" class="subtab-btn" data-lb-tab="summary" role="tab">
+                <span>◫ ${L('RIEPILOGO PART-66', 'PART-66 SUMMARY', 'RESUMEN PART-66')}</span>
+            </button>
             <button type="button" class="subtab-btn" data-lb-tab="ata" role="tab">
                 <span>⊞ ${esc(t('lb_tab_ata'))}</span>
                 <span class="subtab-count" id="lb-tab-ata-count">0/${ATA_CHAPTERS.length}</span>
@@ -156,6 +169,78 @@ function renderShell(root) {
             <div id="lb-selection-bar"></div>
             <div class="filter-status-bar" id="lb-status-bar"></div>
             <div id="lb-list-container"></div>
+        </div>
+
+        <!-- Tab 1B: Personal Part-66 Experience Summary & PDF Cover Sheet -->
+        <div id="lb-pane-summary" class="hidden">
+            <div class="panel filters-panel">
+                <div class="panel-header" style="margin-bottom:10px;">
+                    <span class="panel-label text-label">${L('RIEPILOGO ESPERIENZA PART-66', 'PART-66 EXPERIENCE SUMMARY', 'RESUMEN DE EXPERIENCIA PART-66')}</span>
+                    <span class="dim-small">${L('FILTRA PER AEROMOBILE & PERIODO · COPERTINA PERSONALE PDF', 'FILTER BY AIRCRAFT & PERIOD · PERSONAL PDF COVER SHEET', 'FILTRA POR AERONAVE Y PERIODO · PORTADA PERSONAL PDF')}</span>
+                </div>
+
+                <div class="sum-filters-grid">
+                    <div class="field-group">
+                        <label class="field-label" for="sum-aircraft">${L('AEROMOBILE / MOTORE', 'AIRCRAFT / ENGINE', 'AERONAVE / MOTOR')}</label>
+                        <select id="sum-aircraft" class="field-select">
+                            <option value="ALL">${L('Tutti gli aeromobili', 'All Aircraft Types', 'Todas las aeronaves')}</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="sum-category">${L('CATEGORIA', 'CATEGORY', 'CATEGORÍA')}</label>
+                        <select id="sum-category" class="field-select">
+                            <option value="ALL">${L('Tutte', 'All', 'Todas')}</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="sum-from">${esc(t('lb_from'))}</label>
+                        <input type="date" id="sum-from" class="field-input" value="${esc(state.summaryFilters.from)}">
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="sum-to">${esc(t('lb_to'))}</label>
+                        <input type="date" id="sum-to" class="field-input" value="${esc(state.summaryFilters.to)}">
+                    </div>
+                </div>
+
+                <div class="filter-pills-row" style="margin-top:9px;" id="sum-presets">
+                    <span class="dim-small" style="align-self:center; margin-right:4px;">${L('PERIODO:', 'PERIOD:', 'PERIODO:')}</span>
+                    <button type="button" class="toggle-btn ${state.summaryFilters.preset === 'all' ? 'active' : ''}" data-sum-preset="all">${L('TUTTO LO STORICO', 'ALL TIME', 'TODO EL HISTORIAL')}</button>
+                    <button type="button" class="toggle-btn ${state.summaryFilters.preset === '24m' ? 'active' : ''}" data-color="ok" data-sum-preset="24m">${L('ULTIMI 24 MESI (6/24M)', 'LAST 24 MONTHS (6/24M)', 'ÚLTIMOS 24 MESES (6/24M)')}</button>
+                    <button type="button" class="toggle-btn ${state.summaryFilters.preset === '12m' ? 'active' : ''}" data-sum-preset="12m">${L('ULTIMI 12 MESI', 'LAST 12 MONTHS', 'ÚLTIMOS 12 MESES')}</button>
+                    <button type="button" class="toggle-btn ${state.summaryFilters.preset === 'ytd' ? 'active' : ''}" data-sum-preset="ytd">${L('ANNO CORRENTE', 'THIS YEAR', 'ESTE AÑO')}</button>
+                </div>
+
+                <div class="sum-export-bar">
+                    <div class="sum-export-opts">
+                        <div class="field-group" style="min-width:190px; flex:1 1 210px;">
+                            <label class="field-label" for="sum-purpose">${L('STILE COPERTINA PERSONALE PDF', 'PERSONAL COVER SHEET LAYOUT', 'DISEÑO PORTADA PERSONAL PDF')}</label>
+                            <select id="sum-purpose" class="field-select">
+                                <option value="General Maintenance Experience Summary" ${state.summaryFilters.purpose === 'General Maintenance Experience Summary' ? 'selected' : ''}>${L('Riepilogo Generale Esperienza', 'General Experience Summary', 'Resumen General de Experiencia')}</option>
+                                <option value="24-Month Experience Continuity (6-in-24M)" ${state.summaryFilters.purpose === '24-Month Experience Continuity (6-in-24M)' ? 'selected' : ''}>${L('Riepilogo Continuità 24 Mesi (6-in-24M)', '24-Month Continuity Summary (6-in-24M)', 'Resumen de Continuidad 24 Meses (6-en-24M)')}</option>
+                                <option value="Aircraft Type & ATA Breakdown" ${state.summaryFilters.purpose === 'Aircraft Type & ATA Breakdown' ? 'selected' : ''}>${L('Riepilogo Tecnico Aeromobile & ATA', 'Aircraft Type & ATA Breakdown', 'Resumen Técnico Aeronave y ATA')}</option>
+                            </select>
+                        </div>
+                        <div class="field-group" style="width:140px; flex-shrink:0;">
+                            <label class="field-label" for="sum-pdf-lang">${L('LINGUA PDF', 'PDF LANGUAGE', 'IDIOMA PDF')}</label>
+                            <select id="sum-pdf-lang" class="field-select">
+                                <option value="en" ${state.summaryFilters.lang === 'en' ? 'selected' : ''}>English</option>
+                                <option value="it" ${state.summaryFilters.lang === 'it' ? 'selected' : ''}>Italiano</option>
+                                <option value="es" ${state.summaryFilters.lang === 'es' ? 'selected' : ''}>Español</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="sum-export-btns">
+                        <button type="button" class="btn-ghost" id="sum-btn-preview">👁 ${L('ANTEPRIMA COPERTINA', 'PREVIEW COVER', 'VISTA PREVIA')}</button>
+                        <button type="button" class="btn-primary" id="sum-btn-pdf">↓ ${L('COPERTINA PDF', 'COVER SHEET PDF', 'PORTADA PDF')}</button>
+                        <button type="button" class="btn-amber" id="sum-btn-package">↓ ${L('COPERTINA + LOGBOOK PDF', 'COVER + LOGBOOK PDF', 'PORTADA + LOGBOOK PDF')}</button>
+                    </div>
+                </div>
+                <div id="sum-template-hint" class="sum-template-hint"></div>
+            </div>
+
+            <div id="sum-kpis" class="sum-kpi-grid"></div>
+            <div id="sum-charts" class="sum-charts-grid"></div>
+            <div id="sum-ata-matrix" class="panel" style="margin-top:12px;"></div>
         </div>
 
         <!-- Tab 2: Integrated ATA 100 Quick Ref -->
@@ -247,11 +332,14 @@ function renderShell(root) {
         btn.addEventListener('click', () => {
             state.activeTab = btn.dataset.lbTab;
             applyActiveTab();
+            if (state.activeTab === 'summary') fetchSummary();
             if (state.activeTab === 'ata') renderATARefGrid();
             if (state.activeTab === 'aircraft') renderFleetGrid();
             if (state.activeTab === 'assessors') renderAssessorsGrid();
         });
     });
+
+    bindSummaryControls();
 
     document.getElementById('lb-btn-new').addEventListener('click', () => openEntryModal(null, 'new'));
     document.getElementById('lb-btn-pdf').addEventListener('click', () => openExportPDFModal());
@@ -454,6 +542,7 @@ function applyActiveTab() {
         btn.classList.toggle('active', btn.dataset.lbTab === state.activeTab);
     });
     document.getElementById('lb-pane-entries')?.classList.toggle('hidden', state.activeTab !== 'entries');
+    document.getElementById('lb-pane-summary')?.classList.toggle('hidden', state.activeTab !== 'summary');
     document.getElementById('lb-pane-ata')?.classList.toggle('hidden', state.activeTab !== 'ata');
     document.getElementById('lb-pane-aircraft')?.classList.toggle('hidden', state.activeTab !== 'aircraft');
     document.getElementById('lb-pane-assessors')?.classList.toggle('hidden', state.activeTab !== 'assessors');
@@ -683,7 +772,9 @@ function renderATARefGrid() {
 }
 
 async function refreshAll() {
-    await Promise.all([fetchStats(), fetchEntries(), fetchAircraft(), fetchAssessors()]);
+    const tasks = [fetchStats(), fetchEntries(), fetchAircraft(), fetchAssessors()];
+    if (state.activeTab === 'summary') tasks.push(fetchSummary());
+    await Promise.all(tasks);
 }
 
 async function fetchAircraft() {
@@ -848,6 +939,580 @@ function renderGauge(code, count, pct, subText, color) {
             <div class="gauge-count">${count} · ${esc(subText)}</div>
         </div>
     `;
+}
+
+let summarySeq = 0;
+
+function shiftMonthsISO(monthsDelta) {
+    const d = new Date();
+    d.setMonth(d.getMonth() + monthsDelta);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function syncSummaryPresetButtons() {
+    document.querySelectorAll('#sum-presets [data-sum-preset]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.sumPreset === state.summaryFilters.preset);
+    });
+}
+
+function applySummaryPreset(preset) {
+    const today = todayISO();
+    state.summaryFilters.preset = preset;
+    if (preset === 'all') {
+        state.summaryFilters.from = '';
+        state.summaryFilters.to = '';
+    } else if (preset === '24m') {
+        state.summaryFilters.from = shiftMonthsISO(-24);
+        state.summaryFilters.to = today;
+    } else if (preset === '12m') {
+        state.summaryFilters.from = shiftMonthsISO(-12);
+        state.summaryFilters.to = today;
+    } else if (preset === 'ytd') {
+        state.summaryFilters.from = `${new Date().getFullYear()}-01-01`;
+        state.summaryFilters.to = today;
+    }
+    const fromEl = document.getElementById('sum-from');
+    const toEl = document.getElementById('sum-to');
+    if (fromEl) fromEl.value = state.summaryFilters.from;
+    if (toEl) toEl.value = state.summaryFilters.to;
+    syncSummaryPresetButtons();
+    fetchSummary();
+}
+
+function buildSummaryPdfUrl({ inline = false, includeLogbook = false } = {}) {
+    const f = state.summaryFilters;
+    const p = new URLSearchParams();
+    if (f.aircraft && f.aircraft !== 'ALL') p.set('aircraft', f.aircraft);
+    if (f.category && f.category !== 'ALL') p.set('category', f.category);
+    if (f.from) p.set('from', f.from);
+    if (f.to) p.set('to', f.to);
+    if (f.purpose) p.set('purpose', f.purpose);
+    if (f.lang) p.set('lang', f.lang);
+    p.set('export_date', todayISO());
+    if (includeLogbook) {
+        p.set('include_logbook', '1');
+        p.set('pad', 'true');
+    }
+    if (inline) p.set('inline', '1');
+    return `/api/logbook/export/summary-pdf?${p.toString()}`;
+}
+
+function bindSummaryControls() {
+    document.getElementById('sum-aircraft')?.addEventListener('change', (e) => {
+        state.summaryFilters.aircraft = e.target.value;
+        fetchSummary();
+    });
+    document.getElementById('sum-category')?.addEventListener('change', (e) => {
+        state.summaryFilters.category = e.target.value;
+        fetchSummary();
+    });
+    document.getElementById('sum-from')?.addEventListener('change', (e) => {
+        state.summaryFilters.from = e.target.value;
+        state.summaryFilters.preset = (!state.summaryFilters.from && !state.summaryFilters.to) ? 'all' : 'custom';
+        syncSummaryPresetButtons();
+        fetchSummary();
+    });
+    document.getElementById('sum-to')?.addEventListener('change', (e) => {
+        state.summaryFilters.to = e.target.value;
+        state.summaryFilters.preset = (!state.summaryFilters.from && !state.summaryFilters.to) ? 'all' : 'custom';
+        syncSummaryPresetButtons();
+        fetchSummary();
+    });
+    document.querySelectorAll('#sum-presets [data-sum-preset]').forEach(btn => {
+        btn.addEventListener('click', () => applySummaryPreset(btn.dataset.sumPreset));
+    });
+    document.getElementById('sum-purpose')?.addEventListener('change', (e) => {
+        state.summaryFilters.purpose = e.target.value;
+        renderSummaryTemplateHint();
+    });
+    document.getElementById('sum-pdf-lang')?.addEventListener('change', (e) => {
+        state.summaryFilters.lang = e.target.value;
+    });
+    renderSummaryTemplateHint();
+
+    document.getElementById('sum-btn-preview')?.addEventListener('click', () => {
+        window.open(buildSummaryPdfUrl({ inline: true, includeLogbook: false }), '_blank', 'noopener');
+    });
+
+    document.getElementById('sum-btn-pdf')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            await downloadFile(buildSummaryPdfUrl({ inline: false, includeLogbook: false }), `AVLedger_Part66_Summary_${todayISO()}.pdf`);
+            toast(L('Copertina Part-66 PDF scaricata', 'Part-66 Cover Sheet PDF downloaded', 'Portada Part-66 PDF descargada'), 'ok');
+        } catch (err) {
+            toast(err.message || L('Errore download PDF', 'PDF download failed', 'Error al descargar el PDF'), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    document.getElementById('sum-btn-package')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            await downloadFile(buildSummaryPdfUrl({ inline: false, includeLogbook: true }), `AVLedger_Part66_Package_${todayISO()}.pdf`);
+            toast(L('Pacchetto Copertina + Logbook PDF scaricato', 'Cover Sheet + Logbook PDF downloaded', 'Paquete Portada + Logbook PDF descargado'), 'ok');
+        } catch (err) {
+            toast(err.message || L('Errore download PDF', 'PDF download failed', 'Error al descargar el PDF'), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+}
+
+function getCoverTemplateMeta(purpose) {
+    const p = String(purpose || '').toLowerCase();
+    if (p.includes('continuity') || p.includes('6-in-24') || p.includes('24-month')) {
+        return {
+            key: 'continuity',
+            badge: L('PERSONALE · 6-IN-24M', 'PERSONAL · 6-IN-24M', 'PERSONAL · 6-EN-24M'),
+            desc: L(
+                'Riepilogo personale autocertificato (verde): grafico mensile di continuità 24M, contatore 6/24M, matrice 48 ATA e firma del tecnico. Allegato al Logbook personale.',
+                'Self-declared personal summary (emerald): 24M monthly continuity bar chart, 6-in-24M counter, 48-chapter ATA matrix, and engineer signature. Personal Logbook attachment.',
+                'Resumen personal autodeclarado (verde): gráfico mensual de continuidad 24M, contador 6-en-24M, matriz de 48 capítulos ATA y firma del técnico. Anexo al Logbook personal.'
+            ),
+        };
+    }
+    if (p.includes('aircraft type') || p.includes('breakdown') || p.includes('type & ata')) {
+        return {
+            key: 'typeata',
+            badge: L('PERSONALE · TIPO & ATA', 'PERSONAL · TYPE & ATA', 'PERSONAL · TIPO Y ATA'),
+            desc: L(
+                'Riepilogo tecnico personale autocertificato (ambra): tutti gli 8 Task Types su 2 colonne, ambiente & privilegi, dettaglio flotta, matrice 48 ATA e firma del tecnico.',
+                'Self-declared technical breakdown (amber): all 8 Task Types across 2 columns, environment & privileges, fleet summary, 48-chapter ATA matrix, and engineer signature.',
+                'Resumen técnico personal autodeclarado (ámbar): los 8 Task Types en 2 columnas, entorno y privilegios, detalle de flota, matriz de 48 capítulos ATA y firma del técnico.'
+            ),
+        };
+    }
+    return {
+        key: 'general',
+        badge: L('PERSONALE · RIEPILOGO', 'PERSONAL · SUMMARY', 'PERSONAL · RESUMEN'),
+        desc: L(
+            'Riepilogo generale autocertificato (teal): vista completa di Line/Base, Categorie, Task Types, Privilegi, Flotta, Verified By, matrice 48 ATA e firma del tecnico. Non sostituisce moduli ufficiali MRO/Autorità.',
+            'Self-declared general summary (teal): balanced overview of Line/Base, Categories, Task Types, Privileges, Fleet, Verified By, 48-chapter ATA matrix, and engineer signature. Does not replace official MRO/Authority forms.',
+            'Resumen general autodeclarado (teal): vista equilibrada de Line/Base, Categorías, Task Types, Privilegios, Flota, Verified By, matriz de 48 capítulos ATA y firma del técnico. No sustituye formularios oficiales MRO/Autoridad.'
+        ),
+    };
+}
+
+function renderSummaryTemplateHint() {
+    const el = document.getElementById('sum-template-hint');
+    if (!el) return;
+    const meta = getCoverTemplateMeta(state.summaryFilters.purpose);
+    el.innerHTML = `
+        <span class="sum-tpl-badge tpl-${meta.key}">${esc(meta.badge)}</span>
+        <span class="sum-tpl-desc">${esc(meta.desc)}</span>
+    `;
+}
+
+async function fetchSummary() {
+    const seq = ++summarySeq;
+    const f = state.summaryFilters;
+    const p = new URLSearchParams();
+    if (f.aircraft && f.aircraft !== 'ALL') p.set('aircraft', f.aircraft);
+    if (f.category && f.category !== 'ALL') p.set('category', f.category);
+    if (f.from) p.set('from', f.from);
+    if (f.to) p.set('to', f.to);
+
+    try {
+        const data = await apiFetch(`/api/logbook/summary?${p.toString()}`);
+        if (seq !== summarySeq) return;
+        state.summary = data;
+        renderSummary();
+    } catch (err) {
+        if (seq !== summarySeq) return;
+        toast(err.message || L('Errore caricamento riepilogo Part-66', 'Failed to load Part-66 summary', 'Error al cargar el resumen Part-66'), 'error');
+    }
+}
+
+function renderSummaryBarList(items, colorVar, emptyText) {
+    if (!items || items.length === 0) {
+        return `<div class="dim-small" style="padding:8px 0;">${esc(emptyText)}</div>`;
+    }
+    const maxCount = Math.max(...items.map(i => i.count || 0), 1);
+    return `
+        <div class="sum-bar-list">
+            ${items.map(item => {
+                const pctBar = Math.max(4, Math.round(((item.count || 0) / maxCount) * 100));
+                const pctShare = item.pct !== undefined ? `${item.pct}%` : '';
+                return `
+                    <div class="sum-bar-row">
+                        <div class="sum-bar-head">
+                            <span class="sum-bar-key" title="${esc(item.key)}">${esc(item.key)}</span>
+                            <span class="sum-bar-meta tabular">
+                                <strong>${item.count}</strong>
+                                <span class="dim">· ${formatHours(item.hours)} h</span>
+                                ${pctShare ? `<span class="sum-bar-pct">(${pctShare})</span>` : ''}
+                            </span>
+                        </div>
+                        <div class="sum-bar-track">
+                            <div class="sum-bar-fill" style="width:${pctBar}%; background:${colorVar};"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+function renderSummaryMonthChart(months) {
+    if (!months || months.length === 0) {
+        return `<div class="dim-small" style="padding:18px 0; text-align:center;">${L('Nessuna attività mensile nel periodo selezionato.', 'No monthly activity in the selected period.', 'Sin actividad mensual en el periodo seleccionado.')}</div>`;
+    }
+    const visible = months.slice(-18);
+    const useHours = visible.some(m => (m.hours || 0) > 0);
+    const maxVal = Math.max(...visible.map(m => useHours ? (m.hours || 0) : (m.count || 0)), 1);
+
+    const cols = visible.map(m => {
+        const val = useHours ? (m.hours || 0) : (m.count || 0);
+        const hPct = Math.max(8, Math.round((val / maxVal) * 100));
+        const parts = String(m.month || '').split('-');
+        const shortLbl = parts.length === 2 ? `${parts[1]}/${parts[0].slice(2)}` : m.month;
+        const topVal = useHours ? `${formatHours(m.hours)}h` : `${m.count}`;
+        const tip = `${m.month} · ${m.count} ${L('task', 'tasks', 'tareas')} · ${formatHours(m.hours)} h`;
+        return `
+            <div class="sum-month-col" title="${esc(tip)}">
+                <div class="sum-month-val tabular">${esc(topVal)}</div>
+                <div class="sum-month-track">
+                    <div class="sum-month-bar" style="height:${hPct}%;"></div>
+                </div>
+                <div class="sum-month-lbl tabular">${esc(shortLbl)}</div>
+            </div>
+        `;
+    }).join('');
+
+    const truncNote = months.length > visible.length
+        ? `<div class="dim-small" style="margin-top:6px;">${L(`Mostrati gli ultimi ${visible.length} mesi attivi su ${months.length}.`, `Showing latest ${visible.length} active months of ${months.length}.`, `Mostrando los últimos ${visible.length} meses activos de ${months.length}.`)}</div>`
+        : '';
+
+    return `<div class="sum-month-chart">${cols}</div>${truncNote}`;
+}
+
+function localizedATAGroup(group) {
+    switch (group) {
+        case 'AIRCRAFT GENERAL':
+            return L('AEROMOBILE GENERALE', 'AIRCRAFT GENERAL', 'AERONAVE GENERAL');
+        case 'AIRFRAME SYSTEMS':
+            return L('SISTEMI CELLULA', 'AIRFRAME SYSTEMS', 'SISTEMAS DE CÉLULA');
+        case 'STRUCTURES':
+            return L('STRUTTURE', 'STRUCTURES', 'ESTRUCTURAS');
+        case 'POWERPLANT':
+            return L('IMPIANTO PROPULSIVO', 'POWERPLANT', 'PLANTA DE POTENCIA');
+        default:
+            return group;
+    }
+}
+
+function renderSummary() {
+    const rep = state.summary;
+    if (!rep) return;
+
+    // Populate Aircraft & Category dropdowns while preserving current selection
+    const acSelect = document.getElementById('sum-aircraft');
+    if (acSelect) {
+        const curAc = state.summaryFilters.aircraft || 'ALL';
+        const availAc = Array.isArray(rep.available_aircraft) ? [...rep.available_aircraft] : [];
+        if (curAc !== 'ALL' && !availAc.includes(curAc)) availAc.unshift(curAc);
+        acSelect.innerHTML = `<option value="ALL">${L('Tutti gli aeromobili', 'All Aircraft Types', 'Todas las aeronaves')}</option>` +
+            availAc.map(ac => `<option value="${esc(ac)}" ${curAc === ac ? 'selected' : ''}>${esc(ac)}</option>`).join('');
+    }
+
+    const catSelect = document.getElementById('sum-category');
+    if (catSelect) {
+        const curCat = state.summaryFilters.category || 'ALL';
+        const availCat = Array.isArray(rep.available_categories) ? [...rep.available_categories] : [];
+        if (curCat !== 'ALL' && !availCat.includes(curCat)) availCat.unshift(curCat);
+        catSelect.innerHTML = `<option value="ALL">${L('Tutte', 'All', 'Todas')}</option>` +
+            availCat.map(c => `<option value="${esc(c)}" ${curCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    }
+
+    syncSummaryPresetButtons();
+
+    const kpisEl = document.getElementById('sum-kpis');
+    const chartsEl = document.getElementById('sum-charts');
+    const matrixEl = document.getElementById('sum-ata-matrix');
+    if (!kpisEl || !chartsEl || !matrixEl) return;
+
+    const totalTasks = rep.total_tasks || 0;
+    const totalHours = rep.total_hours || 0;
+    const avgHours = totalTasks > 0 ? totalHours / totalTasks : 0;
+    const totalATACh = rep.total_ata_chapters || ATA_CHAPTERS.length;
+    const rec = rep.recency_24m || { active_months: 0, target_months: 6, compliant: false };
+    const dateSpan = rep.date_first && rep.date_last
+        ? `${formatDateIT(rep.date_first)} → ${formatDateIT(rep.date_last)}`
+        : L('NESSUNA TASK NEL PERIODO', 'NO TASKS IN PERIOD', 'SIN TAREAS EN EL PERIODO');
+
+    kpisEl.innerHTML = `
+        <div class="kpi-card">
+            <div class="kpi-label">${L('TASK NEL PERIODO', 'TASKS IN SCOPE', 'TAREAS EN PERIODO')}</div>
+            <div class="kpi-value warn tabular">${totalTasks}</div>
+            <div class="kpi-sub">${esc(dateSpan)}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">${L('ORE TOTALI', 'TOTAL HOURS', 'HORAS TOTALES')}</div>
+            <div class="kpi-value tabular">${formatHours(totalHours)}<span class="dim" style="font-size:13px;"> h</span></div>
+            <div class="kpi-sub">${totalTasks > 0 ? `${L('MEDIA', 'AVG', 'MEDIA')}: ${formatHours(avgHours)} h/${L('task', 'task', 'tarea')}` : L('CUMULATIVO FILTRATO', 'FILTERED TOTAL', 'TOTAL FILTRADO')}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">${L('COPERTURA ATA 100', 'ATA 100 COVERAGE', 'COBERTURA ATA 100')}</div>
+            <div class="kpi-value ok tabular">${rep.distinct_atas || 0}<span class="dim" style="font-size:13px;">/${totalATACh}</span></div>
+            <div class="kpi-sub">${rep.ata_coverage_pct || 0}% ${L('CAPITOLI COPERTI', 'CHAPTERS COVERED', 'CAPÍTULOS CUBIERTOS')}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">${L('AEROMOBILI / MARCHE', 'AIRCRAFT / REGS', 'AERONAVES / MATR.')}</div>
+            <div class="kpi-value tabular">${rep.distinct_aircraft || 0}<span class="dim" style="font-size:13px;"> / ${rep.distinct_regs || 0}</span></div>
+            <div class="kpi-sub">${rep.active_months || 0} ${L('MESI ATTIVI NEL PERIODO', 'ACTIVE MONTHS IN SCOPE', 'MESES ACTIVOS EN PERIODO')}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">EASA RECENCY 6/24M</div>
+            <div class="kpi-value tabular ${rec.compliant ? 'ok' : 'warn'}">${rec.active_months}/${rec.target_months || 6}</div>
+            <div class="kpi-sub">
+                <span class="sum-recency-pill ${rec.compliant ? 'ok' : 'warn'}">
+                    ${rec.compliant ? L('CONFORME (≥6 MESI)', 'COMPLIANT (≥6 MO)', 'CONFORME (≥6 MESES)') : L('INCOMPLETA (<6 MESI)', 'BELOW TARGET (<6 MO)', 'INCOMPLETA (<6 MESES)')}
+                </span>
+            </div>
+        </div>
+    `;
+
+    const hasSummaryFilter = (state.summaryFilters.aircraft !== 'ALL') ||
+        (state.summaryFilters.category !== 'ALL') ||
+        Boolean(state.summaryFilters.from) ||
+        Boolean(state.summaryFilters.to);
+
+    if (totalTasks === 0) {
+        chartsEl.innerHTML = `
+            <div class="panel" style="grid-column:1/-1;">
+                <div class="empty-state" style="padding:26px 14px;">
+                    <div style="margin-bottom:8px;">${L('Nessuna task trovata con i filtri selezionati.', 'No maintenance tasks match the selected summary filters.', 'No se encontraron tareas con los filtros seleccionados.')}</div>
+                    ${hasSummaryFilter ? `<button type="button" class="btn-ghost btn-sm" id="sum-reset-filters">${L('RIPRISTINA FILTRI RIEPILOGO', 'RESET SUMMARY FILTERS', 'RESTABLECER FILTROS')}</button>` : ''}
+                </div>
+            </div>
+        `;
+        document.getElementById('sum-reset-filters')?.addEventListener('click', () => {
+            state.summaryFilters.aircraft = 'ALL';
+            state.summaryFilters.category = 'ALL';
+            state.summaryFilters.from = '';
+            state.summaryFilters.to = '';
+            state.summaryFilters.preset = 'all';
+            const fromEl = document.getElementById('sum-from');
+            const toEl = document.getElementById('sum-to');
+            if (fromEl) fromEl.value = '';
+            if (toEl) toEl.value = '';
+            fetchSummary();
+        });
+    } else {
+        const acRowsHtml = (rep.by_aircraft || []).slice(0, 8).map(ac => {
+            const isSelected = state.summaryFilters.aircraft === ac.key;
+            return `
+                <tr class="${isSelected ? 'selected' : ''}" data-sum-ac="${esc(ac.key)}" style="cursor:pointer;" title="${L('Clicca per filtrare per questo aeromobile', 'Click to filter summary by this aircraft', 'Haz clic para filtrar por esta aeronave')}">
+                    <td class="mono">${esc(ac.key)}</td>
+                    <td class="mono tabular" style="text-align:right;">${ac.regs_count || 0}</td>
+                    <td class="mono tabular" style="text-align:right;">${ac.ata_count || 0}</td>
+                    <td class="mono tabular" style="text-align:right;"><strong>${ac.count}</strong></td>
+                    <td class="mono tabular text-warn" style="text-align:right;">${formatHours(ac.hours)} h</td>
+                </tr>
+            `;
+        }).join('');
+
+        const assessorRowsHtml = (rep.by_assessor || []).slice(0, 6).map(a => `
+            <tr>
+                <td class="mono">${esc(a.key)}</td>
+                <td class="mono tabular" style="text-align:right;"><strong>${a.count}</strong></td>
+                <td class="mono tabular text-label" style="text-align:right;">${formatHours(a.hours)} h</td>
+            </tr>
+        `).join('');
+
+        const topRegsHtml = (rep.top_regs || []).slice(0, 10).map(r => `
+            <span class="badge">${esc(r.key)} <small class="dim">×${r.count}</small></span>
+        `).join('');
+
+        chartsEl.innerHTML = `
+            <div class="panel">
+                <div class="panel-header">
+                    <span class="panel-label">${L('AMBIENTE & CATEGORIA', 'ENVIRONMENT & CATEGORY', 'ENTORNO Y CATEGORÍA')}</span>
+                    <span class="dim-small">LINE / BASE · PART-66 CAT</span>
+                </div>
+                <div class="sum-subsplit">
+                    <div>
+                        <div class="sum-sub-title">${L('TIPO LAVORO (LINE / BASE)', 'JOB TYPE (LINE / BASE)', 'TIPO DE TRABAJO (LINE / BASE)')}</div>
+                        ${renderSummaryBarList(rep.by_job_type, 'var(--warn)', L('Nessun dato', 'No data', 'Sin datos'))}
+                    </div>
+                    <div>
+                        <div class="sum-sub-title">${L('CATEGORIA LICENZA', 'LICENCE CATEGORY', 'CATEGORÍA DE LICENCIA')}</div>
+                        ${renderSummaryBarList(rep.by_category, 'var(--label)', L('Nessun dato', 'No data', 'Sin datos'))}
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <span class="panel-label">${L('TASK TYPES & PRIVILEGI', 'TASK TYPES & PRIVILEGES', 'TIPOS DE TAREA Y PRIVILEGIOS')}</span>
+                    <span class="dim-small">INS / FOT / R/I / TS · CRS</span>
+                </div>
+                <div class="sum-subsplit">
+                    <div>
+                        <div class="sum-sub-title">${L('TIPOLOGIA TASK', 'TASK TYPES', 'TIPOS DE TAREA')}</div>
+                        ${renderSummaryBarList(rep.by_task_type, 'var(--ok)', L('Nessun dato', 'No data', 'Sin datos'))}
+                    </div>
+                    <div>
+                        <div class="sum-sub-title">${L('PRIVILEGIO / RUOLO', 'PRIVILEGE / ROLE', 'PRIVILEGIO / ROL')}</div>
+                        ${renderSummaryBarList(rep.by_privilege, 'var(--cx)', L('Nessun dato', 'No data', 'Sin datos'))}
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <span class="panel-label">${L('ANDAMENTO MENSILE ATTIVITÀ', 'MONTHLY ACTIVITY TIMELINE', 'ACTIVIDAD MENSUAL')}</span>
+                    <span class="dim-small">${rep.active_months || 0} ${L('MESI', 'MONTHS', 'MESES')}</span>
+                </div>
+                ${renderSummaryMonthChart(rep.by_month)}
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <span class="panel-label">${L('FLOTTA & CERTIFYING STAFF', 'AIRCRAFT FLEET & ASSESSORS', 'FLOTA Y PERSONAL CERTIFICADOR')}</span>
+                    <span class="dim-small">${L('CLICCA AEROMOBILE PER FILTRARE', 'CLICK AIRCRAFT TO FILTER', 'CLIC EN AERONAVE PARA FILTRAR')}</span>
+                </div>
+                <div class="sum-table-wrap">
+                    <table class="sum-mini-table">
+                        <thead>
+                            <tr>
+                                <th>${L('AEROMOBILE / MOTORE', 'AIRCRAFT / ENGINE', 'AERONAVE / MOTOR')}</th>
+                                <th style="text-align:right;">REG</th>
+                                <th style="text-align:right;">ATA</th>
+                                <th style="text-align:right;">TASK</th>
+                                <th style="text-align:right;">${L('ORE', 'HRS', 'HRS')}</th>
+                            </tr>
+                        </thead>
+                        <tbody>${acRowsHtml}</tbody>
+                    </table>
+                </div>
+                ${topRegsHtml ? `
+                    <div class="sum-regs-row">
+                        <span class="dim-small">${L('MARCHE TOP:', 'TOP REGS:', 'MATRÍCULAS TOP:')}</span>
+                        ${topRegsHtml}
+                    </div>
+                ` : ''}
+                ${assessorRowsHtml ? `
+                    <div class="sum-sub-title" style="margin-top:12px;">${L('VERIFICATO DA / ASSESSORS', 'VERIFIED BY / ASSESSORS', 'VERIFICADO POR / ASSESSORS')}</div>
+                    <div class="sum-table-wrap">
+                        <table class="sum-mini-table">
+                            <thead>
+                                <tr>
+                                    <th>ASSESSOR</th>
+                                    <th style="text-align:right;">TASK</th>
+                                    <th style="text-align:right;">${L('ORE', 'HRS', 'HRS')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>${assessorRowsHtml}</tbody>
+                        </table>
+                    </div>
+                ` : ''}
+            </div>
+        `;
+
+        chartsEl.querySelectorAll('[data-sum-ac]').forEach(tr => {
+            tr.addEventListener('click', () => {
+                const ac = tr.dataset.sumAc;
+                if (!ac || ac === 'Unspecified') return;
+                state.summaryFilters.aircraft = (state.summaryFilters.aircraft === ac) ? 'ALL' : ac;
+                fetchSummary();
+            });
+        });
+    }
+
+    // Visual 48-chapter ATA 100 Coverage Matrix
+    const ataMap = new Map();
+    for (const item of (rep.by_ata || [])) {
+        ataMap.set(item.code, item);
+    }
+
+    const groupsOrder = ['AIRCRAFT GENERAL', 'AIRFRAME SYSTEMS', 'STRUCTURES', 'POWERPLANT'];
+    const groupsHtml = groupsOrder.map(grp => {
+        const chapters = ATA_CHAPTERS.filter(a => a.group === grp);
+        const coveredInGrp = chapters.filter(a => ataMap.has(a.code)).length;
+        const cells = chapters.map(a => {
+            const cov = ataMap.get(a.code);
+            const cnt = cov ? cov.count : 0;
+            const hrs = cov ? cov.hours : 0;
+            const lv = cnt === 0 ? 'lv0' : cnt <= 2 ? 'lv1' : cnt <= 5 ? 'lv2' : 'lv3';
+            const titleTip = cnt > 0
+                ? `ATA ${a.code} — ${a.title}\n${cnt} ${L('task', 'tasks', 'tareas')} · ${formatHours(hrs)} h (${L('clicca per aprire nel Logbook', 'click to open in Logbook', 'haz clic para abrir en el Logbook')})`
+                : `ATA ${a.code} — ${a.title} (${L('nessuna task', 'no tasks logged', 'sin tareas')})`;
+            return `
+                <button type="button" class="sum-ata-cell ${lv}" data-sum-ata="${a.code}" ${cnt === 0 ? 'data-empty="1"' : ''} title="${esc(titleTip)}">
+                    <div class="sum-ata-top">
+                        <span class="sum-ata-code">${a.code}</span>
+                        <span class="sum-ata-cnt tabular">${cnt > 0 ? `×${cnt}` : '—'}</span>
+                    </div>
+                    <div class="sum-ata-name">${esc(a.title)}</div>
+                    <div class="sum-ata-hrs tabular">${cnt > 0 ? `${formatHours(hrs)} h` : ''}</div>
+                </button>
+            `;
+        }).join('');
+
+        return `
+            <div class="sum-ata-group">
+                <div class="sum-ata-group-head">
+                    <span class="mono">${esc(localizedATAGroup(grp))}</span>
+                    <span class="badge ${coveredInGrp > 0 ? 'badge-ok' : 'badge-dim'} tabular">${coveredInGrp}/${chapters.length}</span>
+                </div>
+                <div class="sum-ata-grid">${cells}</div>
+            </div>
+        `;
+    }).join('');
+
+    matrixEl.innerHTML = `
+        <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
+            <div>
+                <span class="panel-label">${L('GRIGLIA VISUALE COPERTURA CAPITOLI ATA 100', 'VISUAL ATA 100 CHAPTER COVERAGE GRID', 'CUADRÍCULA VISUAL DE COBERTURA ATA 100')}</span>
+                <span class="dim-small" style="margin-left:8px;">${rep.distinct_atas || 0}/${totalATACh} (${rep.ata_coverage_pct || 0}%)</span>
+            </div>
+            <div class="sum-ata-legend">
+                <span class="dim-small">${L('INTENSITÀ:', 'INTENSITY:', 'INTENSIDAD:')}</span>
+                <span class="sum-ata-leg-chip lv0">0</span>
+                <span class="sum-ata-leg-chip lv1">1–2</span>
+                <span class="sum-ata-leg-chip lv2">3–5</span>
+                <span class="sum-ata-leg-chip lv3">6+</span>
+            </div>
+        </div>
+        <div class="dim-small" style="margin-bottom:10px;">
+            ${L('Clicca un capitolo ATA coperto per filtrare direttamente le relative task nel registro Logbook.', 'Click any covered ATA chapter to jump straight to those filtered tasks in the Logbook register.', 'Haz clic en cualquier capítulo ATA cubierto para abrir directamente esas tareas filtradas en el registro del Logbook.')}
+        </div>
+        ${groupsHtml}
+    `;
+
+    matrixEl.querySelectorAll('[data-sum-ata]').forEach(btn => {
+        if (btn.dataset.empty === '1') return;
+        btn.addEventListener('click', () => {
+            const code = btn.dataset.sumAta;
+            state.filters.ata = code;
+            state.filters.category = state.summaryFilters.category || 'ALL';
+            state.filters.from = state.summaryFilters.from || '';
+            state.filters.to = state.summaryFilters.to || '';
+            state.filters.q = (state.summaryFilters.aircraft && state.summaryFilters.aircraft !== 'ALL')
+                ? state.summaryFilters.aircraft.replace(/\s*\([^)]*\)\s*$/, '').trim()
+                : '';
+
+            const searchEl = document.getElementById('lb-search');
+            const fromEl = document.getElementById('lb-from');
+            const toEl = document.getElementById('lb-to');
+            if (searchEl) searchEl.value = state.filters.q;
+            if (fromEl) fromEl.value = state.filters.from;
+            if (toEl) toEl.value = state.filters.to;
+
+            state.activeTab = 'entries';
+            applyActiveTab();
+            renderTelemetry();
+            renderFilterPills();
+            fetchEntries();
+        });
+    });
 }
 
 function renderFilterPills() {
@@ -1542,6 +2207,30 @@ function openExportPDFModal(defaultScope = null) {
                 </div>
 
                 <label class="check-row" style="margin-top:12px;">
+                    <input type="checkbox" id="pdf-include-cover">
+                    <span>${L('Includi Copertina Riepilogativa Part-66 (Pagina 1)', 'Include Part-66 Summary Cover Sheet (Page 1)', 'Incluir Portada Resumen Part-66 (Página 1)')}</span>
+                </label>
+
+                <div id="pdf-cover-opts" class="form-grid-2 hidden" style="margin-top:8px; padding:8px 10px; border:1px solid var(--line); border-radius:var(--radius-sm); background:var(--surface-subtle);">
+                    <div class="field-group">
+                        <label class="field-label" for="pdf-cover-purpose">${L('STILE COPERTINA', 'COVER LAYOUT', 'DISEÑO PORTADA')}</label>
+                        <select id="pdf-cover-purpose" class="field-select">
+                            <option value="General Maintenance Experience Summary" ${state.summaryFilters.purpose === 'General Maintenance Experience Summary' ? 'selected' : ''}>${L('Riepilogo Generale', 'General Summary', 'Resumen General')}</option>
+                            <option value="24-Month Experience Continuity (6-in-24M)" ${state.summaryFilters.purpose === '24-Month Experience Continuity (6-in-24M)' ? 'selected' : ''}>${L('Continuità 24 Mesi (6/24M)', '24M Continuity (6/24M)', 'Continuidad 24M (6/24M)')}</option>
+                            <option value="Aircraft Type & ATA Breakdown" ${state.summaryFilters.purpose === 'Aircraft Type & ATA Breakdown' ? 'selected' : ''}>${L('Tecnico Aeromobile & ATA', 'Aircraft Type & ATA', 'Técnico Aeronave y ATA')}</option>
+                        </select>
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="pdf-cover-lang">${L('LINGUA COPERTINA', 'COVER LANGUAGE', 'IDIOMA PORTADA')}</label>
+                        <select id="pdf-cover-lang" class="field-select">
+                            <option value="en" ${(state.summaryFilters.lang || 'en') === 'en' ? 'selected' : ''}>English</option>
+                            <option value="it" ${state.summaryFilters.lang === 'it' ? 'selected' : ''}>Italiano</option>
+                            <option value="es" ${state.summaryFilters.lang === 'es' ? 'selected' : ''}>Español</option>
+                        </select>
+                    </div>
+                </div>
+
+                <label class="check-row" style="margin-top:8px;">
                     <input type="checkbox" id="pdf-pad" checked>
                     <span>${esc(t('pdf_pad'))}</span>
                 </label>
@@ -1553,6 +2242,10 @@ function openExportPDFModal(defaultScope = null) {
             </div>
         </div>
     `);
+
+    document.getElementById('pdf-include-cover')?.addEventListener('change', (e) => {
+        document.getElementById('pdf-cover-opts')?.classList.toggle('hidden', !e.target.checked);
+    });
 
     const buildPdfUrl = (inline) => {
         const scope = document.getElementById('pdf-scope').value;
@@ -1572,6 +2265,11 @@ function openExportPDFModal(defaultScope = null) {
         p.set('licence', document.getElementById('pdf-licence').value.trim());
         p.set('export_date', document.getElementById('pdf-date').value);
         p.set('pad', document.getElementById('pdf-pad').checked ? 'true' : 'false');
+        if (document.getElementById('pdf-include-cover')?.checked) {
+            p.set('include_cover', '1');
+            p.set('purpose', document.getElementById('pdf-cover-purpose')?.value || state.summaryFilters.purpose);
+            p.set('lang', document.getElementById('pdf-cover-lang')?.value || getLang());
+        }
         if (inline) p.set('inline', '1');
         return `/api/logbook/export/pdf?${p.toString()}`;
     };

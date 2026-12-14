@@ -32,7 +32,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/logbook/entries/{id}", s.Auth.RequireAuth(s.handleDelete))
 	mux.HandleFunc("POST /api/logbook/entries/bulk-delete", s.Auth.RequireAuth(s.handleBulkDelete))
 	mux.HandleFunc("GET /api/logbook/stats", s.Auth.RequireAuth(s.handleStats))
+	mux.HandleFunc("GET /api/logbook/summary", s.Auth.RequireAuth(s.handleSummary))
 	mux.HandleFunc("GET /api/logbook/export/pdf", s.Auth.RequireAuth(s.handleExportPDF))
+	mux.HandleFunc("GET /api/logbook/export/summary-pdf", s.Auth.RequireAuth(s.handleExportSummaryPDF))
 	mux.HandleFunc("GET /api/logbook/export/csv", s.Auth.RequireAuth(s.handleExportCSV))
 	mux.HandleFunc("POST /api/logbook/import/preview", s.Auth.RequireAuth(s.handleImportPreview))
 	mux.HandleFunc("POST /api/logbook/import/csv", s.Auth.RequireAuth(s.handleImportCSV))
@@ -619,11 +621,25 @@ func (s *Service) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 		pad = false
 	}
 
+	var coverSheet *pdf.Part66SummaryData
+	if strings.EqualFold(q.Get("include_cover"), "true") || q.Get("include_cover") == "1" {
+		allEntries, _ := s.queryEntries(u.ID, filterParams{Sort: "date_asc"})
+		rep := computeSummaryFromEntries(allEntries, entries, engineMap, SummaryFilters{
+			Aircraft: strings.TrimSpace(q.Get("aircraft")),
+			Category: fp.Category,
+			From:     fp.From,
+			To:       fp.To,
+		})
+		cd := summaryReportToPDFData(rep, u, q)
+		coverSheet = &cd
+	}
+
 	pdfBytes := pdf.GenerateLogbookPDF(rows, pdf.LogbookOptions{
 		EngineerName:  name,
 		LicenceNumber: licence,
 		ExportDate:    exportDate,
 		PadEmptyRows:  pad,
+		CoverSheet:    coverSheet,
 	})
 
 	filename := fmt.Sprintf("AVLedger_Logbook_%s.pdf", time.Now().Format("2006-01-02"))

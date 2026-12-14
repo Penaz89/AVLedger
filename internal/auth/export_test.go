@@ -21,7 +21,7 @@ func TestPersonalExportJSONAndIsolation(t *testing.T) {
 	defer conn.Close()
 
 	authSvc := auth.NewService(conn, false)
-	authSvc.AppVersion = "2.7.3-test"
+	authSvc.AppVersion = "3.x-test"
 	authSvc.SeedAdmin("admin", "admin1234")
 
 	mux := http.NewServeMux()
@@ -135,7 +135,7 @@ func TestPersonalExportJSONAndIsolation(t *testing.T) {
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatalf("invalid JSON export: %v", err)
 	}
-	if parsed.Schema != "avledger.personal-export.v1" || parsed.AppVersion != "2.7.3-test" {
+	if parsed.Schema != "avledger.personal-export.v1" || parsed.AppVersion != "3.x-test" {
 		t.Fatalf("unexpected header metadata: %+v", parsed)
 	}
 	if parsed.Counts["logbook_entries"] != 1 || parsed.Counts["aircraft"] != 1 || parsed.Counts["assessors"] != 1 ||

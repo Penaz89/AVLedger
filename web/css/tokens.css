@@ -38,37 +38,37 @@
     --radius-sm: 2px;
 }
 
-/* High-Contrast Daylight / Ramp Mode (anti-glare matte cool-gray avionics palette) */
+/* Split-Cockpit Dayshift Mode (dark cockpit chrome + high-contrast matte paper workspace) */
 html[data-theme="day"] {
-    --bg: #C2CCD4;
-    --bg-input: #DFE6EC;
-    --bg-input-focus: #E8EEF2;
-    --panel: #D2DBE2;
-    --panel2: #BAC5CE;
-    --panel-hover: #B0BDC7;
-    --surface-bar: #C8D2DA;
-    --surface-subtle: #C6D0D8;
-    --surface-elevated: #CBD5DD;
-    --surface-code: #BDC8D1;
-    --surface-topbar: rgba(200, 210, 218, 0.96);
-    --surface-bottomnav: rgba(196, 206, 215, 0.98);
-    --surface-backdrop: rgba(11, 20, 28, 0.46);
-    --surface-overlay: rgba(11, 20, 28, 0.60);
-    --hover-tint: rgba(12, 24, 33, 0.07);
-    --flag-ring: rgba(12, 24, 33, 0.30);
-    --on-accent: #EEF3F6;
-    --on-label-hover: #EEF3F6;
-    --line: #9EAFB9;
-    --line2: #748898;
-    --text: #09131B;
-    --dim: #314452;
-    --label: #00576B;
-    --ok: #0F6222;
-    --warn: #964800;
-    --crit: #A81C1C;
-    --cx: #62238B;
-    --shadow-card: 0 6px 20px rgba(9, 19, 27, 0.16);
-    --shadow-sheet: 0 -8px 26px rgba(9, 19, 27, 0.22);
+    --bg: #CBD5DF;
+    --bg-input: #FAFBFD;
+    --bg-input-focus: #FFFFFF;
+    --panel: #F3F6F9;
+    --panel2: #E2EAF0;
+    --panel-hover: #DAE4EC;
+    --surface-bar: #E7EEF3;
+    --surface-subtle: #EAF0F5;
+    --surface-elevated: #EBF1F6;
+    --surface-code: #E3EBF2;
+    --surface-topbar: rgba(14, 21, 25, 0.98);
+    --surface-bottomnav: rgba(11, 17, 21, 0.99);
+    --surface-backdrop: rgba(8, 15, 22, 0.52);
+    --surface-overlay: rgba(8, 15, 22, 0.62);
+    --hover-tint: rgba(11, 22, 32, 0.06);
+    --flag-ring: rgba(11, 22, 32, 0.24);
+    --on-accent: #FFFFFF;
+    --on-label-hover: #FFFFFF;
+    --line: #C5D2DD;
+    --line2: #8E9FAD;
+    --text: #0B1620;
+    --dim: #2A3D4D;
+    --label: #006B8F;
+    --ok: #0E7A32;
+    --warn: #C45900;
+    --crit: #C62222;
+    --cx: #7628A3;
+    --shadow-card: 0 6px 22px rgba(11, 22, 32, 0.14);
+    --shadow-sheet: 0 -10px 30px rgba(0, 0, 0, 0.55);
     color-scheme: light;
 }
 

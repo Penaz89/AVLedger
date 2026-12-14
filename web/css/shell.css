@@ -1686,81 +1686,148 @@ html[data-theme="day"] .theme-toggle-btn .theme-ico-moon { display: block; }
     color: var(--on-accent);
 }
 
-/* ── Daylight / Ramp High-Contrast Refinements ── */
-html[data-theme="day"] .panel,
-html[data-theme="day"] .kpi-card,
-html[data-theme="day"] .modal-card {
-    box-shadow: 0 1px 3px rgba(11, 23, 32, 0.06);
+/* ── Split-Cockpit Dayshift Mode (Dark Cockpit Navigation + Crisp Dayshift Workspace) ── */
+html[data-theme="day"] .sidebar,
+html[data-theme="day"] .mobile-topbar,
+html[data-theme="day"] .mobile-bottom-nav,
+html[data-theme="day"] .mob-more-sheet {
+    --bg: #080C0F;
+    --bg-input: #0A1014;
+    --bg-input-focus: #0C1318;
+    --panel: #0E1519;
+    --panel2: #121B21;
+    --panel-hover: #152129;
+    --surface-bar: #0B1115;
+    --hover-tint: rgba(255, 255, 255, 0.06);
+    --flag-ring: rgba(255, 255, 255, 0.18);
+    --on-accent: #080C0F;
+    --line: #1E2C34;
+    --line2: #2A3D47;
+    --text: #DCE7EC;
+    --dim: #79919B;
+    --label: #38C5DC;
+    --ok: #38D94A;
+    --warn: #FFA51F;
+    --crit: #FF4D3D;
+    --cx: #C77DE8;
+    color: var(--text);
+    color-scheme: dark;
 }
+
 html[data-theme="day"] .sidebar {
-    box-shadow: 1px 0 0 var(--line);
+    box-shadow: 2px 0 12px rgba(8, 12, 15, 0.22);
 }
 html[data-theme="day"] .mobile-topbar {
-    box-shadow: 0 1px 4px rgba(11, 23, 32, 0.07);
+    box-shadow: 0 2px 10px rgba(8, 12, 15, 0.24);
 }
 html[data-theme="day"] .mobile-bottom-nav {
-    box-shadow: 0 -1px 6px rgba(11, 23, 32, 0.08);
+    box-shadow: 0 -2px 12px rgba(8, 12, 15, 0.26);
 }
-html[data-theme="day"] .nav-item.active {
-    background: rgba(0, 110, 133, 0.12);
-    border-color: rgba(0, 110, 133, 0.45);
+
+/* Keep cockpit chrome theme button crisp cyan on dark bezel */
+html[data-theme="day"] .sidebar .theme-toggle-btn,
+html[data-theme="day"] .mobile-topbar .theme-toggle-btn,
+html[data-theme="day"] .mob-more-sheet .theme-toggle-btn {
+    color: #38C5DC;
+    background: #121B21;
+    border-color: rgba(56, 197, 220, 0.45);
 }
-html[data-theme="day"] .toggle-btn.active {
-    background: rgba(0, 110, 133, 0.13);
+html[data-theme="day"] .sidebar .theme-toggle-btn:hover,
+html[data-theme="day"] .mobile-topbar .theme-toggle-btn:hover,
+html[data-theme="day"] .mob-more-sheet .theme-toggle-btn:hover {
+    border-color: #38C5DC;
+    background: rgba(56, 197, 220, 0.16);
+}
+
+/* Boost light wordmark crispness on Login / Change-PW light card */
+html[data-theme="day"] .auth-wordmark {
+    filter: contrast(1.22) brightness(0.84);
+}
+
+/* Crisp elevated cards & optical font weight on Dayshift workspace */
+html[data-theme="day"] .panel,
+html[data-theme="day"] .kpi-card {
+    border-color: #AEBECD;
+    box-shadow: 0 2px 6px rgba(11, 22, 32, 0.08);
+}
+html[data-theme="day"] .modal-card {
+    border-color: #93A6B7;
+    box-shadow: 0 12px 36px rgba(8, 15, 22, 0.28);
+}
+html[data-theme="day"] .field-label,
+html[data-theme="day"] .kpi-label,
+html[data-theme="day"] .panel-label,
+html[data-theme="day"] .header-sub {
+    font-weight: 600;
+}
+html[data-theme="day"] .main-content .toggle-btn.active,
+html[data-theme="day"] .modal-overlay .toggle-btn.active {
+    background: rgba(0, 107, 143, 0.13);
     border-color: var(--label);
     color: var(--label);
     font-weight: 700;
 }
-html[data-theme="day"] .toggle-btn.active[data-color="warn"] {
-    background: rgba(184, 93, 0, 0.12);
+html[data-theme="day"] .main-content .toggle-btn.active[data-color="warn"],
+html[data-theme="day"] .modal-overlay .toggle-btn.active[data-color="warn"] {
+    background: rgba(196, 89, 0, 0.13);
     border-color: var(--warn);
     color: var(--warn);
 }
-html[data-theme="day"] .toggle-btn.active[data-color="ok"] {
-    background: rgba(19, 122, 42, 0.12);
+html[data-theme="day"] .main-content .toggle-btn.active[data-color="ok"],
+html[data-theme="day"] .modal-overlay .toggle-btn.active[data-color="ok"] {
+    background: rgba(14, 122, 50, 0.13);
     border-color: var(--ok);
     color: var(--ok);
 }
-html[data-theme="day"] .toggle-btn.active[data-color="cx"] {
-    background: rgba(123, 50, 168, 0.12);
+html[data-theme="day"] .main-content .toggle-btn.active[data-color="cx"],
+html[data-theme="day"] .modal-overlay .toggle-btn.active[data-color="cx"] {
+    background: rgba(118, 40, 163, 0.13);
     border-color: var(--cx);
     color: var(--cx);
 }
-html[data-theme="day"] .badge {
-    background: rgba(0, 110, 133, 0.10);
-    border-color: rgba(0, 110, 133, 0.35);
+html[data-theme="day"] .main-content .badge,
+html[data-theme="day"] .modal-overlay .badge {
+    background: rgba(0, 107, 143, 0.10);
+    border-color: rgba(0, 107, 143, 0.38);
 }
-html[data-theme="day"] .badge-warn {
-    background: rgba(184, 93, 0, 0.11);
-    border-color: rgba(184, 93, 0, 0.42);
+html[data-theme="day"] .main-content .badge-warn,
+html[data-theme="day"] .modal-overlay .badge-warn {
+    background: rgba(196, 89, 0, 0.11);
+    border-color: rgba(196, 89, 0, 0.45);
 }
-html[data-theme="day"] .badge-ok {
-    background: rgba(19, 122, 42, 0.11);
-    border-color: rgba(19, 122, 42, 0.42);
+html[data-theme="day"] .main-content .badge-ok,
+html[data-theme="day"] .modal-overlay .badge-ok {
+    background: rgba(14, 122, 50, 0.11);
+    border-color: rgba(14, 122, 50, 0.44);
 }
-html[data-theme="day"] .badge-crit {
-    background: rgba(198, 40, 40, 0.11);
-    border-color: rgba(198, 40, 40, 0.45);
+html[data-theme="day"] .main-content .badge-crit,
+html[data-theme="day"] .modal-overlay .badge-crit {
+    background: rgba(198, 34, 34, 0.11);
+    border-color: rgba(198, 34, 34, 0.46);
 }
-html[data-theme="day"] .badge-cx {
-    background: rgba(123, 50, 168, 0.11);
-    border-color: rgba(123, 50, 168, 0.42);
+html[data-theme="day"] .main-content .badge-cx,
+html[data-theme="day"] .modal-overlay .badge-cx {
+    background: rgba(118, 40, 163, 0.11);
+    border-color: rgba(118, 40, 163, 0.44);
 }
-html[data-theme="day"] .badge-org {
-    background: rgba(19, 122, 42, 0.10);
-    border-color: rgba(19, 122, 42, 0.40);
+html[data-theme="day"] .main-content .badge-org,
+html[data-theme="day"] .modal-overlay .badge-org {
+    background: rgba(14, 122, 50, 0.10);
+    border-color: rgba(14, 122, 50, 0.42);
 }
-html[data-theme="day"] .badge-dim {
+html[data-theme="day"] .main-content .badge-dim,
+html[data-theme="day"] .modal-overlay .badge-dim {
     background: var(--panel2);
     border-color: var(--line2);
 }
-html[data-theme="day"] .lang-flag-btn.active {
-    background: rgba(0, 110, 133, 0.14);
+html[data-theme="day"] #auth-view .lang-flag-btn.active,
+html[data-theme="day"] .main-content .lang-flag-btn.active {
+    background: rgba(0, 107, 143, 0.14);
     border-color: var(--label);
 }
 html[data-theme="day"] .offline-banner {
-    background: rgba(184, 93, 0, 0.14);
-    border-color: rgba(184, 93, 0, 0.55);
+    background: rgba(196, 89, 0, 0.13);
+    border-color: rgba(196, 89, 0, 0.55);
 }
 
 @media (max-width: 400px) {

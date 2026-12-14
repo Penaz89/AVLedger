@@ -49,6 +49,7 @@ const CACHEABLE_API_PREFIXES = [
     '/api/orgs',
     '/api/logbook/entries',
     '/api/logbook/stats',
+    '/api/logbook/summary',
     '/api/logbook/aircraft',
     '/api/logbook/assessors',
 ];
@@ -186,19 +187,18 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 3. Static assets: Cache-first (safely versioned via ?v=__APP_VERSION__)
+    // 3. Static assets: Network-first with automatic cache refresh & instant offline fallback
     if (isStaticAsset(url.pathname)) {
         event.respondWith(
-            caches.match(req).then(cached => {
-                if (cached) return cached;
-                return fetch(req).then(resp => {
+            fetch(req)
+                .then(resp => {
                     if (resp && resp.ok) {
                         const copy = resp.clone();
                         caches.open(STATIC_CACHE).then(c => c.put(req, copy)).catch(() => {});
                     }
                     return resp;
-                });
-            })
+                })
+                .catch(() => caches.match(req))
         );
         return;
     }

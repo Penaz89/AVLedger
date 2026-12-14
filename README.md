@@ -49,9 +49,9 @@
 | | Feature | What You Get |
 | :--- | :--- | :--- |
 | 🔒 | **Zero SaaS Lock-In** | Self-hosted SQLite (WAL mode), automated `VACUUM INTO` hot backups, 1-click live restore, and **per-user personal JSON export** right from Settings. |
-| 📱 | **Built for the Ramp (Offline PWA & Dayshift Mode)** | Installable iOS/Android PWA with 5-tab thumb bar, live UTC/Zulu clock, and **1-tap Nightshift ↔ Dayshift theme** (ECAM dark vs anti-glare matte gray for direct sunlight). **Utilities** & **MEL/DD** work 100% offline; operational modules stay readable from cache. |
+| 📱 | **Built for the Ramp (Offline PWA & Split-Cockpit Dayshift)** | Installable iOS/Android PWA with 5-tab thumb bar, live UTC/Zulu clock, adaptive horizontal tab scroll hints (`‹ ›` fades & active-tab centering), and **1-tap Nightshift ↔ Split-Cockpit Dayshift** (dark cockpit bezels + high-contrast matte paper workspace for direct sunlight). **Utilities** & **MEL/DD** work 100% offline; operational modules stay readable from cache with Network-First asset updates. |
 | 📥 | **AMOS & Universal CSV Import** | Native 2-step dry-run importer tailored for **Swiss-AS AMOS Experience Reports** (auto-skipping banners/footers, parsing `HH:MM`, sub-ATA, `AC`/`AC Type`) plus custom column mapping. |
-| 📄 | **Pure-Go Vector PDFs** | Built-in PDF 1.4 generator for **Part-66 Maintenance Experience Record** (A4 Landscape) and **trilingual Monthly Roster Timesheets** — zero Chromium or Node bloat. |
+| 📄 | **Pure-Go Vector PDFs** | Built-in PDF 1.4 generator for **Part-66 Maintenance Experience Record** (A4 Landscape), **3 self-declared Personal Experience Cover Sheets** (standalone or prepended as Page 1 in `EN`/`IT`/`ES`), and **trilingual Monthly Roster Timesheets** — zero Chromium or Node bloat. |
 | 👥 | **Multi-Airline Organizations** | Guild-style teams for engineers across multiple airlines/stations to collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private. |
 | 🔎 | **Global Search (`Ctrl+K`)** | Instant command palette across Logbook, Notes & Ref, Tooling, Certs, Roster, ATA 100 chapters, and Utilities with direct deep-linking. |
 | 🌐 | **Trilingual (`EN` / `IT` / `ES`)** | 1-tap 3-flag switcher across every module, command palette, default Roster shift types, built-in Markdown guide, and Roster PDFs. |
@@ -88,7 +88,7 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 | Code | Module | Route | Purpose |
 | :--- | :--- | :--- | :--- |
 | **`HUB`** | **Operations Overview** | `/` | Live KPIs, Today/Tomorrow shift strip, module launcher, **Global Search (`Ctrl+K`)**, ECAM cert/tooling expiry alert banners, and recent logbook feed |
-| **`MOD-01`** | **LOGBOOK** | `/logbook` | Maintenance Experience Record (`Mech`, `A`, `B1`, `B2`, `C`) with pure-Go Logbook PDF export, **AMOS / CSV Import Wizard**, ATA 100 Ref, Fleet & Assessors |
+| **`MOD-01`** | **LOGBOOK** | `/logbook` | Maintenance Experience Record (`Mech`, `A`, `B1`, `B2`, `C`) with **Part-66 Experience Summary & Personal PDF Cover Sheets**, pure-Go Logbook PDF export, **AMOS / CSV Import Wizard**, ATA 100 Ref, Fleet & Assessors |
 | **`MOD-02`** | **UTILITIES** | `/tools` | Torque & Crowfoot (`+ Drag`), converters & **Refuel Uplift Check**, N₂ tire compensation (`Loaded/Unloaded ±4%`), Hardware/Drill/Socket (`AN/NAS`) & Avionics (`AWG`, Ohm, `M39029`) |
 | **`MOD-03`** | **MEL & DD** | `/mel` | MEL rectification expiry calculator (Cat A/B/C/D) & Deferred Defects expiry calculator (60-day standard / custom) with dual UTC/Local clocks |
 | **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** notes (interactive checklists, tables, **inter-note hyperlinks & backlinks**, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook drafts |
@@ -105,10 +105,11 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 - Full CRUD (Create, Edit, Duplicate, Delete) with smart defaults from your profile and live ECAM telemetry gauges.
 - **Integrated Sub-Tabs**:
   - **Task Register**: Search, date range, category (`Mech`, `A`, `B1.1`, `B2`, `C`...), job type, ATA filters, multi-select bulk PDF export & bulk delete (with 1-tap select-all on desktop & mobile), desktop table + mobile cards.
+  - **Part-66 Summary**: Dedicated analytics view filterable by **Aircraft/Engine**, **Category**, and **Period** (with 1-tap *All Time*, *Last 24 Months `6/24M`*, *Last 12 Months*, and *This Year* presets), showing live KPIs & EASA `6-in-24M` recency status, Line/Base/Category/Task Type/Privilege breakdowns, a **monthly activity bar chart**, clickable fleet & assessors tables, and a **visual 48-chapter ATA 100 coverage grid** (click any covered chapter to jump straight to those filtered tasks).
   - **ATA 100 Quick Ref**: Complete ATA 05–80 directory with live logbook coverage highlighting and 1-click filtering.
   - **Aircraft Fleet**: Save your aircraft & engine combinations (e.g., `Airbus A320-200 (CFM56-5B)`) for instant dropdown selection — fleet engine updates automatically propagate to existing entries and enrich PDF/CSV exports.
   - **Assessors**: Save certifying staff & auth numbers for the `VERIFIED BY` dropdown.
-- **Logbook PDF Export** (`internal/pdf`): 100% pure-Go vector PDF generator producing A4 Landscape **Maintenance Experience Record** sheets (11 columns, 2-line Aircraft + Engine formatting, 10-row zebra layout, automatic pagination `AVLedger - Page X of Y`, profile Name/Licence footer, inline preview or download).
+- **Logbook PDF & Personal Cover Sheets** (`internal/pdf`): 100% pure-Go vector PDF generator producing A4 Landscape **Maintenance Experience Record** sheets (11 columns, 2-line Aircraft + Engine formatting, 10-row zebra layout, automatic pagination `AVLedger - Page X of Y`, profile Name/Licence footer) plus **3 self-declared personal Experience Summary Cover Sheets** (*General Summary*, *24-Month Continuity `6-in-24M`* with vector monthly bar chart, and *Aircraft Type & ATA Breakdown* with all 8 Task Types) in `EN`/`IT`/`ES` — exportable standalone or automatically prepended as **Page 1** of your Logbook PDF (explicitly framed as self-declared personal attachments, never replacing official MRO/Authority forms).
 - **AMOS Experience Report & CSV Import Wizard (`AMOS / CSV ↑`)**:
   - **Live Dry-Run Preview (`/api/logbook/import/preview`)**: Auto-detects **Swiss-AS AMOS Experience Reports** (skipping report preambles, summary headers, multi-page repeated headers, and `produced by,AMOS,www.swiss-as.com` footers), AVLedger CSVs, and generic Excel CSVs (`,`, `;`, `TAB`, UTF-8 / Windows-1252).
   - **AMOS-Ready Normalization**: Converts `HH:MM` durations (e.g. `01:30` → `1.5h`), parses `DD.MM.YYYY` / `DD.Mon.YYYY` / `08DEC2026` dates, cleans multi-line descriptions, preserves sub-ATA chapters (`29-16`, `73-11`), and maps `AC` / `AC Type` / `WO / Task-No.` / `Scope` / `Skill`.
@@ -209,8 +210,8 @@ The app will be available at `http://<server-ip>:8090` with persistent SQLite st
 > [!IMPORTANT]
 > **First Login:** Username **`admin`**, Password **`admin`** — a mandatory password change is prompted on first sign-in.
 
-> [!WARNING]
-> **Upgrading from pre-3.0 Docker volumes:** Starting with **V3.0.0**, the container runs strictly as non-root UID/GID `10001:10001` with a read-only root filesystem (`read_only: true` + `tmpfs /tmp`). Fresh installations work automatically; if you are upgrading an existing `avledger_data` volume previously owned by `root`, run this one-time ownership fix before starting:
+> [!NOTE]
+> **Non-Root Container Permissions:** AVLedger runs strictly as non-root UID/GID `10001:10001` with a read-only root filesystem (`read_only: true` + `tmpfs /tmp`). Fresh Docker volumes work automatically; if you mount an existing host directory or a root-owned `avledger_data` volume, set ownership once before starting:
 > ```bash
 > docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app/data
 > ```
@@ -271,10 +272,10 @@ go test -race -count=1 ./...
 │   ├── db/                     # SQLite WAL setup & idempotent auto-migrations
 │   ├── demo/                   # Managed demo sandbox seeder & automatic periodic reset
 │   ├── hub/                    # Hub module registry, cross-module overview telemetry & Global Search API
-│   ├── logbook/                # Logbook CRUD, stats, fleet, assessors, AMOS/CSV preview & import wizard, CSV export
+│   ├── logbook/                # Logbook CRUD, stats, Part-66 summary & cover-sheet endpoints, fleet, assessors, AMOS/CSV preview & import wizard, CSV export
 │   ├── notes/                  # Personal & organization-shared shift notes, refs, P/Ns & drafts
 │   ├── orgs/                   # Multi-airline organizations, invite codes, moderators & member roles
-│   ├── pdf/                    # Pure-Go Logbook & Roster Monthly Timesheet PDF generators
+│   ├── pdf/                    # Pure-Go Logbook, Personal Part-66 Cover Sheet & Roster Monthly Timesheet PDF generators
 │   ├── roster/                 # Multi-shift calendar, rotations, overtime, earnings, PDF & .ics export
 │   └── tooling/                # Personal & organization-shared calibrated tools inventory & recalibration API
 └── web/                        # Embedded front-end assets (PWA manifest, Service Worker, icons, CSS, ES6 modules)
