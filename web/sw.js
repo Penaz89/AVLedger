@@ -55,7 +55,7 @@ const CACHEABLE_API_PREFIXES = [
 ];
 
 function isCacheableAPI(pathname) {
-    if (pathname.startsWith('/api/admin/') || pathname.includes('/export/')) {
+    if (pathname.startsWith('/api/admin/') || pathname.includes('/export/') || pathname.startsWith('/api/notes/attachments/')) {
         return false;
     }
     return CACHEABLE_API_PREFIXES.some(p => pathname === p || pathname.startsWith(p + '/'));

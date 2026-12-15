@@ -62,8 +62,9 @@ type HubSummary struct {
 }
 
 type Service struct {
-	DB   *sql.DB
-	Auth *auth.Service
+	DB           *sql.DB
+	Auth         *auth.Service
+	OnOrgDeleted func()
 }
 
 func NewService(db *sql.DB, authSvc *auth.Service) *Service {
@@ -446,6 +447,9 @@ func (s *Service) handleDeleteOrg(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore commit eliminazione")
 		return
+	}
+	if !keepNotes && s.OnOrgDeleted != nil {
+		go s.OnOrgDeleted()
 	}
 
 	notesAction := "deleted"

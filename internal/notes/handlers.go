@@ -13,12 +13,18 @@ import (
 )
 
 type Service struct {
-	DB   *sql.DB
-	Auth *auth.Service
+	DB                 *sql.DB
+	Auth               *auth.Service
+	AttachmentsDir     string
+	MaxAttachmentBytes int64
 }
 
 func NewService(db *sql.DB, authSvc *auth.Service) *Service {
-	return &Service{DB: db, Auth: authSvc}
+	return &Service{
+		DB:                 db,
+		Auth:               authSvc,
+		MaxAttachmentBytes: DefaultMaxAttachmentBytes,
+	}
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
@@ -27,6 +33,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/notes/{id}", s.Auth.RequireAuth(s.handleUpdate))
 	mux.HandleFunc("POST /api/notes/{id}/pin", s.Auth.RequireAuth(s.handleTogglePin))
 	mux.HandleFunc("DELETE /api/notes/{id}", s.Auth.RequireAuth(s.handleDelete))
+	mux.HandleFunc("POST /api/notes/{id}/attachments", s.Auth.RequireAuth(s.handleUploadAttachment))
+	mux.HandleFunc("GET /api/notes/attachments/{attId}", s.Auth.RequireAuth(s.handleServeAttachment))
+	mux.HandleFunc("DELETE /api/notes/attachments/{attId}", s.Auth.RequireAuth(s.handleDeleteAttachment))
 }
 
 func normalizeNote(n *Note) error {
@@ -192,6 +201,7 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := []Note{}
+	noteIDs := []int64{}
 	for rows.Next() {
 		var n Note
 		var orgID sql.NullInt64
@@ -213,14 +223,26 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 			n.CanManage = n.UserID == u.ID
 			n.CanEdit = n.UserID == u.ID
 		}
+		n.Attachments = []Attachment{}
 		items = append(items, n)
+		noteIDs = append(noteIDs, n.ID)
+	}
+
+	attByNote := s.loadAttachmentsByNoteIDs(noteIDs)
+	for i := range items {
+		if list, ok := attByNote[items[i].ID]; ok {
+			items[i].Attachments = list
+		}
 	}
 
 	st, _ := s.ComputeStats(u.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"notes": items,
-		"stats": st,
-		"orgs":  s.listUserOrgs(u.ID),
+		"notes":                  items,
+		"stats":                  st,
+		"orgs":                   s.listUserOrgs(u.ID),
+		"can_upload_attachments": !isDemoUser(u) && s.AttachmentsDir != "",
+		"max_attachment_mb":      s.maxAttachmentMB(),
+		"max_attachments_note":   MaxAttachmentsPerNote,
 	})
 }
 
@@ -273,6 +295,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	in.CanEdit = true
 	in.CanManage = true
+	in.Attachments = []Attachment{}
 	in.CreatedAt = now
 	in.UpdatedAt = now
 	writeJSON(w, http.StatusCreated, map[string]any{"note": in})
@@ -406,6 +429,8 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	storedFiles := s.collectNoteAttachmentFiles(id)
+
 	res, err := s.DB.Exec(`DELETE FROM user_notes WHERE id = ?`, id)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore eliminazione nota")
@@ -416,6 +441,7 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.removeStoredFiles(storedFiles)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 

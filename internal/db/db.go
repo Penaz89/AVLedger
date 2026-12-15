@@ -159,6 +159,21 @@ func migrate(conn *sql.DB) error {
 
 	CREATE INDEX IF NOT EXISTS idx_user_notes_user ON user_notes(user_id, pinned DESC, updated_at DESC);
 
+	CREATE TABLE IF NOT EXISTS note_attachments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		note_id INTEGER NOT NULL,
+		user_id INTEGER NOT NULL,
+		orig_name TEXT NOT NULL,
+		stored_name TEXT UNIQUE NOT NULL,
+		mime_type TEXT NOT NULL,
+		size_bytes INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (note_id) REFERENCES user_notes(id) ON DELETE CASCADE,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_note_attachments_note ON note_attachments(note_id, id ASC);
+
 	CREATE TABLE IF NOT EXISTS organizations (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL,

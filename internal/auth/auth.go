@@ -50,6 +50,7 @@ type Service struct {
 	RegistrationMode string
 	MaxUsers         int
 	AdminEmail       string
+	OnUserDeleted    func()
 	loginLimiter     *loginRateLimiter
 	registerLimiter  *registerRateLimiter
 

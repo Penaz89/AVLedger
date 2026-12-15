@@ -252,7 +252,8 @@ go test -race -count=1 ./...
 | `BACKUP_INTERVAL_HOURS` | `24` | Automatic snapshot interval in hours (`0` to disable) |
 | `BACKUP_RETENTION_DAYS` | `14` | Days to retain automatic backups (manual snapshots are kept) |
 | `DEMO_ENABLED` | `true` | Auto-seed the `demo`/`demo` sandbox account (`false` completely disables demo login, sessions, reset endpoint, and demo UI) |
-| `DEMO_RESET_HOURS` | `24` | Auto-reset interval in hours for the `demo` account (`0` to disable) |
+| `DEMO_RESET_HOURS` | `24` | Auto-reset interval in
+ hours for the `demo` account (`0` to disable) |
 | `REGISTRATION_MODE` | `closed` | Self-registration mode: `closed` (admin-only), `invite` (invite code/link required), `approval` (admin approves pending accounts), or `open` (instant sign-up) |
 | `MAX_USERS` | `0` | Optional hard cap on total registered non-demo users (`0` = unlimited) |
 

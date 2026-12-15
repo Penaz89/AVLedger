@@ -16,6 +16,8 @@ type Config struct {
 	BackupDir           string
 	BackupIntervalHours int
 	BackupRetentionDays int
+	AttachmentsDir      string
+	MaxAttachmentMB     int
 	DemoEnabled         bool
 	DemoResetHours      int
 	RegistrationMode    string // "closed" | "invite" | "approval" | "open"
@@ -72,6 +74,17 @@ func Load() Config {
 		backupRetention = 14
 	}
 
+	attachmentsDir := strings.TrimSpace(os.Getenv("ATTACHMENTS_DIR"))
+	if attachmentsDir == "" {
+		attachmentsDir = filepath.Join(filepath.Dir(dbPath), "attachments")
+	}
+	maxAttachmentMB := envInt("MAX_ATTACHMENT_MB", 10)
+	if maxAttachmentMB < 1 {
+		maxAttachmentMB = 1
+	} else if maxAttachmentMB > 50 {
+		maxAttachmentMB = 50
+	}
+
 	demoEnabled := !strings.EqualFold(strings.TrimSpace(os.Getenv("DEMO_ENABLED")), "false")
 	demoResetHours := envInt("DEMO_RESET_HOURS", 24)
 	if demoResetHours < 0 {
@@ -99,6 +112,8 @@ func Load() Config {
 		BackupDir:           backupDir,
 		BackupIntervalHours: backupInterval,
 		BackupRetentionDays: backupRetention,
+		AttachmentsDir:      attachmentsDir,
+		MaxAttachmentMB:     maxAttachmentMB,
 		DemoEnabled:         demoEnabled,
 		DemoResetHours:      demoResetHours,
 		RegistrationMode:    regMode,

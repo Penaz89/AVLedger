@@ -58,10 +58,15 @@ func main() {
 
 	logbookSvc := logbook.NewService(conn, authSvc)
 	notesSvc := notes.NewService(conn, authSvc)
+	notesSvc.AttachmentsDir = cfg.AttachmentsDir
+	notesSvc.MaxAttachmentBytes = int64(cfg.MaxAttachmentMB) << 20
+	notesSvc.PruneOrphanFiles()
+	authSvc.OnUserDeleted = notesSvc.PruneOrphanFiles
 	certsSvc := certs.NewService(conn, authSvc)
 	toolingSvc := tooling.NewService(conn, authSvc)
 	rosterSvc := roster.NewService(conn, authSvc)
 	orgsSvc := orgs.NewService(conn, authSvc)
+	orgsSvc.OnOrgDeleted = notesSvc.PruneOrphanFiles
 	hubSvc := hub.NewService(conn, authSvc, logbookSvc, notesSvc, certsSvc, toolingSvc, rosterSvc, orgsSvc)
 	backupSvc := backup.NewService(conn, authSvc, backup.Options{
 		DBPath:        cfg.DBPath,

@@ -506,6 +506,9 @@ func (s *Service) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusNotFound, "Utente non trovato")
 		return
 	}
+	if s.OnUserDeleted != nil {
+		go s.OnUserDeleted()
+	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

@@ -156,6 +156,9 @@ const state = {
     orgs: [],
     stats: { total: 0, pinned: 0, drafts: 0, personal: 0, shared: 0 },
     savedAircraft: [],
+    canUploadAttachments: true,
+    maxAttachmentMB: 10,
+    maxAttachmentsPerNote: 10,
     filters: {
         q: '',
         kind: 'ALL',
@@ -164,6 +167,193 @@ const state = {
     },
     searchTimer: null,
 };
+
+function formatFileSize(bytes) {
+    const n = Number(bytes || 0);
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function attachmentUrl(attId, download = false) {
+    return `/api/notes/attachments/${attId}${download ? '?download=1' : ''}`;
+}
+
+function isPDFFile(file) {
+    if (!file) return false;
+    return file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+}
+
+function isImageFile(file) {
+    if (!file) return false;
+    return (file.type && file.type.startsWith('image/')) || /\.(jpe?g|png|webp|heic|heif)$/i.test(file.name || '');
+}
+
+async function optimizeImageFile(file, maxBytes) {
+    const ALLOWED_DIRECT = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const MAX_DIM = 2048;
+    const QUALITY = 0.88;
+    const SKIP_UNDER_BYTES = 1.2 * 1024 * 1024;
+
+    if (!isImageFile(file)) {
+        return { file, compressed: false, origSize: file.size };
+    }
+    if (file.type === 'image/svg+xml') {
+        throw new Error(L('I file SVG non sono consentiti per sicurezza', 'SVG files are not allowed for security reasons', 'Los archivos SVG no están permitidos por seguridad'));
+    }
+
+    const objUrl = URL.createObjectURL(file);
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = () => reject(new Error(L('Impossibile leggere questa immagine', 'Unable to decode this image', 'No se pudo leer esta imagen')));
+            el.src = objUrl;
+        });
+
+        const w = img.naturalWidth || img.width || 0;
+        const h = img.naturalHeight || img.height || 0;
+        if (w <= 0 || h <= 0) {
+            return { file, compressed: false, origSize: file.size };
+        }
+
+        // Preserve screenshots & already-compact photos 100% lossless
+        if (ALLOWED_DIRECT.has(file.type) && w <= MAX_DIM && h <= MAX_DIM && file.size <= SKIP_UNDER_BYTES) {
+            return { file, compressed: false, origSize: file.size };
+        }
+
+        const scale = Math.min(1, MAX_DIM / Math.max(w, h));
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+            return { file, compressed: false, origSize: file.size };
+        }
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, tw, th);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, tw, th);
+
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', QUALITY));
+        if (!blob) {
+            return { file, compressed: false, origSize: file.size };
+        }
+
+        // Keep original if compression did not shrink and original is valid & within limit
+        if (ALLOWED_DIRECT.has(file.type) && file.size <= maxBytes && blob.size >= file.size) {
+            return { file, compressed: false, origSize: file.size };
+        }
+
+        const baseName = (file.name || 'photo').replace(/\.[^.]+$/, '');
+        const outFile = new File([blob], `${baseName}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+        return { file: outFile, compressed: true, origSize: file.size };
+    } finally {
+        URL.revokeObjectURL(objUrl);
+    }
+}
+
+async function uploadAttachmentFile(noteId, file) {
+    const fd = new FormData();
+    fd.append('file', file, file.name || 'attachment');
+    const res = await fetch(`/api/notes/${noteId}/attachments`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: fd,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    return data.attachment;
+}
+
+function openImageLightbox(images, startIdx = 0) {
+    if (!images || images.length === 0) return;
+    document.getElementById('nt-lightbox')?.remove();
+
+    let idx = Math.max(0, Math.min(images.length - 1, startIdx));
+    const overlay = document.createElement('div');
+    overlay.id = 'nt-lightbox';
+    overlay.className = 'nt-lightbox';
+    overlay.innerHTML = `
+        <div class="nt-lb-top">
+            <div class="nt-lb-meta">
+                <span class="nt-lb-name" id="nt-lb-name"></span>
+                <span class="nt-lb-info" id="nt-lb-info"></span>
+            </div>
+            <div class="nt-lb-actions">
+                <a class="btn-ghost btn-sm" id="nt-lb-dl" download>↓ ${L('SCARICA', 'DOWNLOAD', 'DESCARGAR')}</a>
+                <button type="button" class="btn-icon" id="nt-lb-close" aria-label="${L('Chiudi', 'Close', 'Cerrar')}">✕</button>
+            </div>
+        </div>
+        <div class="nt-lb-stage" id="nt-lb-stage">
+            ${images.length > 1 ? `<button type="button" class="nt-lb-nav nt-lb-prev" id="nt-lb-prev" aria-label="${L('Precedente', 'Previous', 'Anterior')}">‹</button>` : ''}
+            <img id="nt-lb-img" class="nt-lb-img" alt="">
+            ${images.length > 1 ? `<button type="button" class="nt-lb-nav nt-lb-next" id="nt-lb-next" aria-label="${L('Successiva', 'Next', 'Siguiente')}">›</button>` : ''}
+        </div>
+    `;
+    document.body.appendChild(overlay);
+
+    const imgEl = overlay.querySelector('#nt-lb-img');
+    const nameEl = overlay.querySelector('#nt-lb-name');
+    const infoEl = overlay.querySelector('#nt-lb-info');
+    const dlEl = overlay.querySelector('#nt-lb-dl');
+
+    const render = () => {
+        const cur = images[idx];
+        imgEl.src = cur.src;
+        imgEl.alt = cur.name || '';
+        nameEl.textContent = cur.name || '';
+        const posText = images.length > 1 ? `${idx + 1}/${images.length} · ` : '';
+        infoEl.textContent = `${posText}${formatFileSize(cur.size)}`;
+        dlEl.href = cur.downloadSrc || cur.src;
+        dlEl.setAttribute('download', cur.name || 'photo.jpg');
+    };
+
+    const close = () => {
+        window.removeEventListener('keydown', onKey, true);
+        overlay.remove();
+    };
+
+    const onKey = (ev) => {
+        if (ev.key === 'Escape') {
+            ev.preventDefault();
+            ev.stopPropagation();
+            close();
+        } else if (ev.key === 'ArrowLeft' && images.length > 1) {
+            ev.preventDefault();
+            idx = (idx - 1 + images.length) % images.length;
+            render();
+        } else if (ev.key === 'ArrowRight' && images.length > 1) {
+            ev.preventDefault();
+            idx = (idx + 1) % images.length;
+            render();
+        }
+    };
+
+    window.addEventListener('keydown', onKey, true);
+    overlay.querySelector('#nt-lb-close')?.addEventListener('click', close);
+    overlay.querySelector('#nt-lb-stage')?.addEventListener('click', (ev) => {
+        if (ev.target === ev.currentTarget) close();
+    });
+    overlay.querySelector('#nt-lb-prev')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        idx = (idx - 1 + images.length) % images.length;
+        render();
+    });
+    overlay.querySelector('#nt-lb-next')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        idx = (idx + 1) % images.length;
+        render();
+    });
+
+    render();
+}
 
 function getNotePool() {
     return state.allNotes.length > 0 ? state.allNotes : state.notes;
@@ -373,6 +563,11 @@ async function fetchNotes(refreshAll = false) {
         }
         state.orgs = res.orgs || [];
         state.stats = res.stats || { total: 0, pinned: 0, drafts: 0, personal: 0, shared: 0 };
+        if (typeof res.can_upload_attachments === 'boolean') {
+            state.canUploadAttachments = res.can_upload_attachments;
+        }
+        if (res.max_attachment_mb) state.maxAttachmentMB = Number(res.max_attachment_mb);
+        if (res.max_attachments_note) state.maxAttachmentsPerNote = Number(res.max_attachments_note);
         currentCtx?.updateNotesBadge(state.stats.total || 0);
         currentCtx?.updateOrgsBadge?.(state.orgs.length);
         renderScopePills();
@@ -440,6 +635,9 @@ function renderGrid() {
                         ${n.ata ? `<span class="badge badge-warn">ATA ${esc(n.ata)}</span>` : ''}
                         ${n.reg_marks ? `<span class="badge">${esc(n.reg_marks)}</span>` : ''}
                         ${n.aircraft_type ? `<span class="badge badge-dim">${esc(n.aircraft_type)}</span>` : ''}
+                        ${Array.isArray(n.attachments) && n.attachments.length > 0
+                            ? `<span class="badge badge-att" title="${n.attachments.length} ${L(n.attachments.length === 1 ? 'allegato' : 'allegati', n.attachments.length === 1 ? 'attachment' : 'attachments', n.attachments.length === 1 ? 'adjunto' : 'adjuntos')}">📎 ${n.attachments.length}</span>`
+                            : ''}
                     </div>
                     ${n.can_manage
                         ? `<button type="button" class="btn-icon ${n.pinned ? 'pin-active' : ''}" data-nt-pin="${n.id}" title="${n.pinned ? L('Rimuovi fissaggio', 'Unpin', 'Desfijar') : L('Fissa in alto', 'Pin to top', 'Fijar arriba')}">★</button>`
@@ -606,6 +804,9 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
     const isShared = Boolean(note.org_id);
     const orgTag = isShared ? (note.org_code || note.org_name || 'ORG') : '';
     const hasBody = Boolean(note.body && note.body.trim());
+    const attachments = Array.isArray(note.attachments) ? note.attachments : [];
+    const imgAtts = attachments.filter(a => a.is_image);
+    const pdfAtts = attachments.filter(a => !a.is_image);
     const noteIndex = getNoteIndex();
 
     const backlinks = getNotePool()
@@ -662,14 +863,49 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
                     </div>
                 ` : ''}
 
-                <div class="md-content md-view-body" id="nt-v-body">
-                    ${note.body
-                        ? renderMarkdown(note.body, { interactiveChecklists: note.can_edit, noteId: note.id, noteIndex })
-                        : `<span class="dim-small">${L('Nessun contenuto aggiuntivo.', 'No additional content.', 'Sin contenido adicional.')}</span>`}
-                </div>
+                ${hasBody || attachments.length === 0 ? `
+                    <div class="md-content md-view-body" id="nt-v-body">
+                        ${note.body
+                            ? renderMarkdown(note.body, { interactiveChecklists: note.can_edit, noteId: note.id, noteIndex })
+                            : `<span class="dim-small">${L('Nessun contenuto aggiuntivo.', 'No additional content.', 'Sin contenido adicional.')}</span>`}
+                    </div>
+                ` : '<div id="nt-v-body" class="hidden"></div>'}
                 <div class="empty-state hidden" id="nt-v-find-empty" style="margin-top:10px; padding:14px;">
                     ${L('Nessuna corrispondenza trovata in questa nota.', 'No matches found in this note.', 'No se encontraron coincidencias en esta nota.')}
                 </div>
+
+                ${attachments.length > 0 ? `
+                    <div class="nt-att-section">
+                        <div class="nt-att-sec-lbl">📎 ${L('ALLEGATI', 'ATTACHMENTS', 'ADJUNTOS')} (${attachments.length})</div>
+                        ${imgAtts.length > 0 ? `
+                            <div class="nt-att-photo-grid">
+                                ${imgAtts.map((a, idx) => `
+                                    <button type="button" class="nt-att-photo-card" data-nt-lb="${idx}" title="${esc(a.orig_name)} (${formatFileSize(a.size_bytes)})">
+                                        <img src="${attachmentUrl(a.id)}" alt="${esc(a.orig_name)}" loading="lazy">
+                                        <span class="nt-att-photo-cap">${esc(a.orig_name)}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                        ${pdfAtts.length > 0 ? `
+                            <div class="nt-att-pdf-list">
+                                ${pdfAtts.map(a => `
+                                    <div class="nt-att-pdf-row">
+                                        <span class="badge badge-warn">PDF</span>
+                                        <div class="nt-att-pdf-info">
+                                            <div class="nt-att-pdf-name" title="${esc(a.orig_name)}">${esc(a.orig_name)}</div>
+                                            <div class="dim-small tabular">${formatFileSize(a.size_bytes)}</div>
+                                        </div>
+                                        <div class="nt-att-pdf-actions">
+                                            <a class="btn-ghost btn-sm" href="${attachmentUrl(a.id, false)}" target="_blank" rel="noopener">👁 ${L('APRI', 'OPEN', 'ABRIR')}</a>
+                                            <a class="btn-icon" href="${attachmentUrl(a.id, true)}" download="${esc(a.orig_name)}" title="${L('Scarica PDF', 'Download PDF', 'Descargar PDF')}">↓</a>
+                                        </div>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                ` : ''}
 
                 ${backlinks.length > 0 ? `
                     <div class="note-backlinks">
@@ -956,6 +1192,17 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
             jumpToNote(target);
         });
     });
+    if (imgAtts.length > 0) {
+        const lbItems = imgAtts.map(a => ({
+            src: attachmentUrl(a.id, false),
+            downloadSrc: attachmentUrl(a.id, true),
+            name: a.orig_name,
+            size: a.size_bytes,
+        }));
+        document.querySelectorAll('[data-nt-lb]').forEach(btn => {
+            btn.addEventListener('click', () => openImageLightbox(lbItems, Number(btn.dataset.ntLb)));
+        });
+    }
 }
 
 function openNoteModal(rawNote) {
@@ -1098,6 +1345,31 @@ function openNoteModal(rawNote) {
                         <div id="nt-body-preview" class="md-preview-box md-content hidden"></div>
                     </div>
 
+                    <div class="field-group" style="margin-top:12px;">
+                        <div class="md-editor-head">
+                            <label class="field-label" style="margin:0;">📎 ${L('ALLEGATI (FOTO & PDF)', 'ATTACHMENTS (PHOTOS & PDF)', 'ADJUNTOS (FOTOS Y PDF)')}</label>
+                            <span class="dim-small tabular" id="nt-att-counter">0/${state.maxAttachmentsPerNote} · max ${state.maxAttachmentMB} MB</span>
+                        </div>
+                        ${state.canUploadAttachments ? `
+                            <div class="nt-att-dropzone" id="nt-att-drop">
+                                <input type="file" id="nt-att-file" class="hidden" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
+                                <input type="file" id="nt-att-cam" class="hidden" accept="image/*" capture="environment">
+                                <div class="nt-att-drop-btns">
+                                    <button type="button" class="btn-ghost btn-sm" id="nt-att-pick-btn">📎 ${L('ALLEGA FOTO / PDF', 'ATTACH PHOTO / PDF', 'ADJUNTAR FOTO / PDF')}</button>
+                                    <button type="button" class="btn-ghost btn-sm" id="nt-att-cam-btn">📷 ${L('SCATTA FOTO', 'TAKE PHOTO', 'HACER FOTO')}</button>
+                                </div>
+                                <div class="dim-small" id="nt-att-hint">
+                                    ${L(`Trascina file qui · JPG/PNG/WebP/PDF · max ${state.maxAttachmentMB} MB · foto ottimizzate auto`, `Drop files here · JPG/PNG/WebP/PDF · max ${state.maxAttachmentMB} MB · auto photo optimization`, `Arrastra archivos aquí · JPG/PNG/WebP/PDF · máx. ${state.maxAttachmentMB} MB · fotos optimizadas auto`)}
+                                </div>
+                            </div>
+                        ` : `
+                            <div class="nt-att-demo-lock">
+                                🔒 ${L('Upload di foto e PDF disabilitato sull\'account demo pubblico.', 'Photo & PDF uploads are disabled on the public demo account.', 'La subida de fotos y PDF está deshabilitada en la cuenta demo pública.')}
+                            </div>
+                        `}
+                        <div id="nt-att-editor-list" class="nt-att-editor-list"></div>
+                    </div>
+
                     <label class="check-row" style="margin-top:12px;">
                         <input type="checkbox" id="nt-pinned" ${d.pinned ? 'checked' : ''}>
                         <span>${L('Fissa in alto (★)', 'Pin to top (★)', 'Fijar arriba (★)')}</span>
@@ -1111,14 +1383,172 @@ function openNoteModal(rawNote) {
 
                 <div class="modal-footer">
                     <button type="button" class="btn-ghost" id="nt-m-cancel">${L('ANNULLA', 'CANCEL', 'CANCELAR')}</button>
-                    <button type="submit" class="btn-primary">${L('SALVA NOTA', 'SAVE NOTE', 'GUARDAR NOTA')}</button>
+                    <button type="submit" class="btn-primary" id="nt-m-save">${L('SALVA NOTA', 'SAVE NOTE', 'GUARDAR NOTA')}</button>
                 </div>
             </form>
         </div>
     `);
 
-    document.getElementById('nt-m-close').addEventListener('click', closeModal);
-    document.getElementById('nt-m-cancel').addEventListener('click', closeModal);
+    const existingAtts = Array.isArray(d.attachments) ? d.attachments.map(a => ({ ...a })) : [];
+    const removedAttIds = new Set();
+    const pendingFiles = []; // { id, file, previewUrl, isImage, compressed, origSize }
+    let pendingSeq = 0;
+
+    const cleanupPendingPreviews = () => {
+        for (const item of pendingFiles) {
+            if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+        }
+    };
+    const closeEditorModal = () => {
+        cleanupPendingPreviews();
+        closeModal();
+    };
+
+    document.getElementById('nt-m-close').addEventListener('click', closeEditorModal);
+    document.getElementById('nt-m-cancel').addEventListener('click', closeEditorModal);
+
+    const attListEl = document.getElementById('nt-att-editor-list');
+    const attCounterEl = document.getElementById('nt-att-counter');
+    const attDropEl = document.getElementById('nt-att-drop');
+    const attFileInput = document.getElementById('nt-att-file');
+    const attCamInput = document.getElementById('nt-att-cam');
+
+    const activeAttCount = () => existingAtts.filter(a => !removedAttIds.has(a.id)).length + pendingFiles.length;
+
+    const renderEditorAttachments = () => {
+        if (attCounterEl) {
+            attCounterEl.textContent = `${activeAttCount()}/${state.maxAttachmentsPerNote} · max ${state.maxAttachmentMB} MB`;
+        }
+        if (!attListEl) return;
+
+        const visibleExisting = existingAtts.filter(a => !removedAttIds.has(a.id));
+        if (visibleExisting.length === 0 && pendingFiles.length === 0) {
+            attListEl.innerHTML = '';
+            return;
+        }
+
+        const existingHtml = visibleExisting.map(a => `
+            <div class="nt-att-ed-row">
+                ${a.is_image
+                    ? `<img class="nt-att-ed-thumb" src="${attachmentUrl(a.id)}" alt="">`
+                    : `<span class="badge badge-warn nt-att-ed-pdf-ico">PDF</span>`}
+                <div class="nt-att-ed-info">
+                    <div class="nt-att-ed-name" title="${esc(a.orig_name)}">${esc(a.orig_name)}</div>
+                    <div class="dim-small tabular">${formatFileSize(a.size_bytes)}</div>
+                </div>
+                ${state.canUploadAttachments ? `<button type="button" class="btn-icon danger" data-att-rm-existing="${a.id}" title="${L('Rimuovi allegato', 'Remove attachment', 'Eliminar adjunto')}">✕</button>` : ''}
+            </div>
+        `).join('');
+
+        const pendingHtml = pendingFiles.map(item => `
+            <div class="nt-att-ed-row is-new">
+                ${item.isImage && item.previewUrl
+                    ? `<img class="nt-att-ed-thumb" src="${item.previewUrl}" alt="">`
+                    : `<span class="badge badge-warn nt-att-ed-pdf-ico">PDF</span>`}
+                <div class="nt-att-ed-info">
+                    <div class="nt-att-ed-name" title="${esc(item.file.name)}">${esc(item.file.name)}</div>
+                    <div class="dim-small tabular">
+                        ${formatFileSize(item.file.size)}
+                        ${item.compressed ? ` · <span class="text-ok">${L('ottimizzata da', 'optimized from', 'optimizada de')} ${formatFileSize(item.origSize)}</span>` : ''}
+                        · <span class="text-label">${L('NUOVO', 'NEW', 'NUEVO')}</span>
+                    </div>
+                </div>
+                <button type="button" class="btn-icon danger" data-att-rm-pending="${item.id}" title="${L('Rimuovi dalla coda', 'Remove from queue', 'Quitar de la cola')}">✕</button>
+            </div>
+        `).join('');
+
+        attListEl.innerHTML = existingHtml + pendingHtml;
+
+        attListEl.querySelectorAll('[data-att-rm-existing]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                removedAttIds.add(Number(btn.dataset.attRmExisting));
+                renderEditorAttachments();
+            });
+        });
+        attListEl.querySelectorAll('[data-att-rm-pending]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pid = Number(btn.dataset.attRmPending);
+                const idx = pendingFiles.findIndex(x => x.id === pid);
+                if (idx >= 0) {
+                    if (pendingFiles[idx].previewUrl) URL.revokeObjectURL(pendingFiles[idx].previewUrl);
+                    pendingFiles.splice(idx, 1);
+                    renderEditorAttachments();
+                }
+            });
+        });
+    };
+
+    const enqueueFiles = async (rawFiles) => {
+        if (!state.canUploadAttachments || !rawFiles || rawFiles.length === 0) return;
+        const maxBytes = state.maxAttachmentMB * 1024 * 1024;
+        const errEl = document.getElementById('nt-form-error');
+        if (errEl) errEl.textContent = '';
+
+        for (const raw of Array.from(rawFiles)) {
+            if (activeAttCount() >= state.maxAttachmentsPerNote) {
+                toast(L(`Massimo ${state.maxAttachmentsPerNote} allegati per nota`, `Maximum ${state.maxAttachmentsPerNote} attachments per note`, `Máximo ${state.maxAttachmentsPerNote} adjuntos por nota`), 'warn');
+                break;
+            }
+            const isPdf = isPDFFile(raw);
+            const isImg = isImageFile(raw);
+            if (!isPdf && !isImg) {
+                toast(L(`"${raw.name}": consentiti solo JPG, PNG, WebP e PDF`, `"${raw.name}": only JPG, PNG, WebP and PDF allowed`, `"${raw.name}": solo se permiten JPG, PNG, WebP y PDF`), 'error');
+                continue;
+            }
+            try {
+                let finalFile = raw;
+                let compressed = false;
+                let origSize = raw.size;
+                if (isImg) {
+                    const opt = await optimizeImageFile(raw, maxBytes);
+                    finalFile = opt.file;
+                    compressed = opt.compressed;
+                    origSize = opt.origSize;
+                }
+                if (finalFile.size > maxBytes) {
+                    toast(L(`"${raw.name}" supera il limite di ${state.maxAttachmentMB} MB`, `"${raw.name}" exceeds the ${state.maxAttachmentMB} MB limit`, `"${raw.name}" supera el límite de ${state.maxAttachmentMB} MB`), 'error');
+                    continue;
+                }
+                pendingFiles.push({
+                    id: ++pendingSeq,
+                    file: finalFile,
+                    previewUrl: isImg ? URL.createObjectURL(finalFile) : '',
+                    isImage: isImg,
+                    compressed,
+                    origSize,
+                });
+            } catch (err) {
+                toast(err.message || L('Errore elaborazione file', 'File processing failed', 'Error al procesar el archivo'), 'error');
+            }
+        }
+        renderEditorAttachments();
+    };
+
+    document.getElementById('nt-att-pick-btn')?.addEventListener('click', () => attFileInput?.click());
+    document.getElementById('nt-att-cam-btn')?.addEventListener('click', () => attCamInput?.click());
+    attFileInput?.addEventListener('change', async () => {
+        await enqueueFiles(attFileInput.files);
+        attFileInput.value = '';
+    });
+    attCamInput?.addEventListener('change', async () => {
+        await enqueueFiles(attCamInput.files);
+        attCamInput.value = '';
+    });
+    if (attDropEl) {
+        attDropEl.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            attDropEl.classList.add('dragover');
+        });
+        attDropEl.addEventListener('dragleave', () => attDropEl.classList.remove('dragover'));
+        attDropEl.addEventListener('drop', async (e) => {
+            e.preventDefault();
+            attDropEl.classList.remove('dragover');
+            if (e.dataTransfer?.files?.length) {
+                await enqueueFiles(e.dataTransfer.files);
+            }
+        });
+    }
+    renderEditorAttachments();
 
     document.getElementById('nt-ata').addEventListener('input', (ev) => {
         const hit = lookupATA(ev.target.value);
@@ -1354,18 +1784,58 @@ function openNoteModal(rawNote) {
             pinned: document.getElementById('nt-pinned').checked,
         };
 
+        const saveBtn = document.getElementById('nt-m-save');
+        const origSaveText = saveBtn ? saveBtn.textContent : '';
+        if (saveBtn) saveBtn.disabled = true;
+
         try {
+            let savedNoteId = isEdit ? note.id : 0;
             if (isEdit) {
                 await apiFetch(`/api/notes/${note.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-                toast(L('Nota aggiornata', 'Note updated', 'Nota actualizada'), 'ok');
             } else {
-                await apiFetch('/api/notes', { method: 'POST', body: JSON.stringify(payload) });
-                toast(L('Nota salvata', 'Note saved', 'Nota guardada'), 'ok');
+                const created = await apiFetch('/api/notes', { method: 'POST', body: JSON.stringify(payload) });
+                savedNoteId = created?.note?.id || 0;
             }
-            closeModal();
+
+            // Apply queued attachment deletions
+            for (const attId of Array.from(removedAttIds)) {
+                await apiFetch(`/api/notes/attachments/${attId}`, { method: 'DELETE' });
+                removedAttIds.delete(attId);
+            }
+
+            // Upload newly queued attachments
+            if (savedNoteId > 0 && pendingFiles.length > 0) {
+                let uploaded = 0;
+                const total = pendingFiles.length;
+                while (pendingFiles.length > 0) {
+                    const item = pendingFiles[0];
+                    uploaded++;
+                    if (saveBtn) {
+                        saveBtn.textContent = `↑ ${L('ALLEGATI', 'UPLOADING', 'SUBIENDO')} ${uploaded}/${total}...`;
+                    }
+                    await uploadAttachmentFile(savedNoteId, item.file);
+                    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+                    pendingFiles.shift();
+                }
+            }
+
+            toast(
+                isEdit
+                    ? L('Nota aggiornata', 'Note updated', 'Nota actualizada')
+                    : L('Nota salvata', 'Note saved', 'Nota guardada'),
+                'ok'
+            );
+            closeEditorModal();
             await fetchNotes(true);
         } catch (err) {
             errEl.textContent = err.message;
+            renderEditorAttachments();
+            await fetchNotes(true);
+        } finally {
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = origSaveText;
+            }
         }
     });
 }

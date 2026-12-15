@@ -2393,6 +2393,270 @@ mark.org-ac-hit {
     flex-wrap: wrap;
     gap: 6px;
 }
+
+/* ── Note Attachments (Photos, PDFs & Lightbox) ── */
+.badge-att {
+    border-color: rgba(56, 197, 220, 0.45);
+    color: var(--label);
+    background: rgba(56, 197, 220, 0.1);
+}
+.nt-att-section {
+    margin-top: 14px;
+    padding: 10px 11px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+}
+.nt-att-sec-lbl {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: 0.11em;
+    color: var(--label);
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+.nt-att-photo-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 8px;
+}
+.nt-att-photo-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.14s, transform 0.12s;
+}
+.nt-att-photo-card:hover {
+    border-color: var(--label);
+    transform: translateY(-1px);
+}
+.nt-att-photo-card img {
+    width: 100%;
+    height: 86px;
+    object-fit: cover;
+    display: block;
+    background: var(--bg-input);
+}
+.nt-att-photo-cap {
+    padding: 4px 6px;
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nt-att-pdf-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+.nt-att-pdf-list:first-of-type {
+    margin-top: 0;
+}
+.nt-att-pdf-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+}
+.nt-att-pdf-info {
+    flex: 1;
+    min-width: 0;
+}
+.nt-att-pdf-name {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nt-att-pdf-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+.nt-att-dropzone {
+    border: 1px dashed var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color 0.14s, background 0.14s;
+}
+.nt-att-dropzone.dragover {
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.08);
+}
+.nt-att-drop-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.nt-att-demo-lock {
+    padding: 8px 10px;
+    border: 1px solid rgba(255, 165, 31, 0.4);
+    border-radius: var(--radius-sm);
+    background: rgba(255, 165, 31, 0.08);
+    color: var(--warn);
+    font-size: 11.5px;
+}
+.nt-att-editor-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+}
+.nt-att-editor-list:empty {
+    margin-top: 0;
+}
+.nt-att-ed-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+}
+.nt-att-ed-row.is-new {
+    border-color: rgba(56, 197, 220, 0.45);
+}
+.nt-att-ed-thumb {
+    width: 38px;
+    height: 38px;
+    object-fit: cover;
+    border-radius: 2px;
+    border: 1px solid var(--line2);
+    flex-shrink: 0;
+}
+.nt-att-ed-pdf-ico {
+    width: 38px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.nt-att-ed-info {
+    flex: 1;
+    min-width: 0;
+}
+.nt-att-ed-name {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nt-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 2200;
+    background: rgba(5, 9, 13, 0.94);
+    display: flex;
+    flex-direction: column;
+    color: #E6EFF4;
+}
+.nt-lb-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: rgba(14, 21, 25, 0.92);
+    border-bottom: 1px solid #243540;
+    flex-shrink: 0;
+}
+.nt-lb-meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.nt-lb-name {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: #EEF5F9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.nt-lb-info {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: #8BA2B0;
+}
+.nt-lb-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.nt-lb-actions .btn-ghost,
+.nt-lb-actions .btn-icon {
+    color: #DCE7EC;
+    border-color: #344B58;
+    background: #121B21;
+}
+.nt-lb-stage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.nt-lb-img {
+    max-width: 94vw;
+    max-height: 82vh;
+    object-fit: contain;
+    border-radius: 3px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+}
+.nt-lb-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 38px;
+    height: 48px;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(56, 197, 220, 0.55);
+    background: rgba(14, 21, 25, 0.85);
+    color: #38C5DC;
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.nt-lb-nav:hover {
+    background: #38C5DC;
+    color: #080C0F;
+}
+.nt-lb-prev { left: 14px; }
+.nt-lb-next { right: 14px; }
 .note-backlink-chip {
     padding: 3px 8px;
     font-size: 11px;
@@ -3190,6 +3454,19 @@ html[data-theme="day"] .org-ac-item.active {
 html[data-theme="day"] mark.org-ac-hit {
     background: rgba(0, 107, 143, 0.22);
     color: #0B1620;
+}
+html[data-theme="day"] .badge-att {
+    background: rgba(0, 107, 143, 0.1);
+    border-color: rgba(0, 107, 143, 0.45);
+    color: var(--label);
+}
+html[data-theme="day"] .nt-att-demo-lock {
+    background: rgba(196, 89, 0, 0.08);
+    border-color: rgba(196, 89, 0, 0.45);
+    color: #A84A00;
+}
+html[data-theme="day"] .nt-att-dropzone.dragover {
+    background: rgba(0, 107, 143, 0.08);
 }
 html[data-theme="day"] .sum-tpl-badge.tpl-continuity {
     background: rgba(14, 122, 50, 0.12);
