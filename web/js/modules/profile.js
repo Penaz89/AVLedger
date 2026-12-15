@@ -145,30 +145,82 @@ export async function renderProfile(root, ctx) {
 
         <div class="panel" style="margin-top:14px;">
             <div class="panel-header">
-                <span class="panel-label text-ok">${L('PORTABILITÀ DATI & EXPORT PERSONALE', 'DATA PORTABILITY & PERSONAL EXPORT', 'PORTABILIDAD DE DATOS Y EXPORTACIÓN PERSONAL')}</span>
-                <span class="dim-small">JSON · ANTI-LOCK-IN</span>
+                <span class="panel-label text-ok">${L('PORTABILITÀ DATI & MIGRAZIONE ACCOUNT', 'DATA PORTABILITY & ACCOUNT MIGRATION', 'PORTABILIDAD DE DATOS Y MIGRACIÓN DE CUENTA')}</span>
+                <span class="dim-small">ZIP / JSON · ANTI-LOCK-IN</span>
             </div>
-            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
-                <div style="min-width:0; flex:1 1 280px;">
-                    <div style="font-size:12.5px; color:var(--text); line-height:1.5;">
+
+            <div class="mig-grid">
+                <!-- Export half -->
+                <div class="mig-box">
+                    <div class="mig-box-title">↓ ${L('ESPORTA I TUOI DATI (BACKUP / MIGRAZIONE)', 'EXPORT YOUR DATA (BACKUP / MIGRATION)', 'EXPORTAR TUS DATOS (COPIA / MIGRACIÓN)')}</div>
+                    <div class="mig-box-desc">
                         ${L(
-                            'Scarica in un unico file JSON aperto tutti i tuoi dati personali (Profilo, Logbook, Aeromobili, Assessors, Note & Ref, Certificati, Tooling e Roster). Nessun dato di altri utenti o credenziali viene incluso.',
-                            'Download all your personal data in a single open JSON file (Profile, Logbook, Aircraft, Assessors, Notes & Ref, Certificates, Tooling & Roster). No credentials or other users\' data are included.',
-                            'Descarga todos tus datos personales en un único archivo JSON abierto (Perfil, Logbook, Aeronaves, Assessors, Notes & Ref, Certificados, Tooling y Roster). No incluye contraseñas ni datos de otros usuarios.'
+                            'Scarica tutto il tuo archivio (Profilo, Logbook, Flotta, Assessors, Note & Ref, Foto/PDF allegati, Certificati, Tooling e Roster) per conservarne una copia o migrare verso un altro server AVLedger.',
+                            'Download your complete archive (Profile, Logbook, Fleet, Assessors, Notes & Ref, Photo/PDF attachments, Certs, Tooling & Roster) for personal backup or migrating to another AVLedger server.',
+                            'Descarga todo tu archivo (Perfil, Logbook, Flota, Assessors, Notes & Ref, Fotos/PDF adjuntos, Certificados, Tooling y Roster) para respaldo o migración a otro servidor AVLedger.'
                         )}
                     </div>
-                    <label class="check-row" style="margin-top:9px;">
+                    <label class="check-row" style="margin-top:10px;">
                         <input type="checkbox" id="prof-export-shared">
                         <span>${L(
-                            'Includi anche Note e Tooling condivisi delle mie Organizzazioni',
-                            'Also include shared Notes & Tooling from my Organizations',
-                            'Incluir también Notes y Tooling compartidos de mis Organizaciones'
+                            'Includi anche Note, Allegati e Tooling condivisi delle mie Organizzazioni',
+                            'Also include shared Notes, Attachments & Tooling from my Organizations',
+                            'Incluir también Notas, Adjuntos y Tooling compartidos de mis Organizaciones'
                         )}</span>
                     </label>
+                    <div class="mig-btn-row">
+                        <button type="button" class="btn-primary btn-sm" id="prof-export-zip-btn">↓ ${L('PACCHETTO MIGRAZIONE (.ZIP)', 'MIGRATION BUNDLE (.ZIP)', 'PAQUETE MIGRACIÓN (.ZIP)')}</button>
+                        <button type="button" class="btn-ghost btn-sm" id="prof-export-json-btn">↓ ${L('SOLO DATI (.JSON)', 'DATA ONLY (.JSON)', 'SOLO DATOS (.JSON)')}</button>
+                        <button type="button" class="btn-ghost btn-sm" id="prof-export-csv-btn">↓ ${L('LOGBOOK (.CSV)', 'LOGBOOK (.CSV)', 'LOGBOOK (.CSV)')}</button>
+                    </div>
                 </div>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; flex-shrink:0;">
-                    <button type="button" class="btn-primary btn-sm" id="prof-export-json-btn">↓ ${L('ESPORTA TUTTI I DATI (.JSON)', 'EXPORT ALL DATA (.JSON)', 'EXPORTAR TODOS LOS DATOS (.JSON)')}</button>
-                    <button type="button" class="btn-ghost btn-sm" id="prof-export-csv-btn">↓ ${L('LOGBOOK (.CSV)', 'LOGBOOK (.CSV)', 'LOGBOOK (.CSV)')}</button>
+
+                <!-- Import half -->
+                <div class="mig-box">
+                    <div class="mig-box-title">↑ ${L('IMPORTA / MIGRA DA UN ALTRO SERVER', 'IMPORT / MIGRATE FROM ANOTHER SERVER', 'IMPORTAR / MIGRAR DESDE OTRO SERVIDOR')}</div>
+                    <div class="mig-box-desc">
+                        ${L(
+                            'Ripristina un pacchetto <strong>.ZIP</strong> (dati + foto/PDF + link tra note rimappati automaticamente) oppure un file <strong>.JSON</strong> esportato da un\'altra istanza AVLedger.',
+                            'Restore an AVLedger <strong>.ZIP</strong> migration bundle (data + photos/PDFs + auto-remapped inter-note links) or a standalone <strong>.JSON</strong> personal export.',
+                            'Restaura un paquete de migración <strong>.ZIP</strong> (datos + fotos/PDF + enlaces entre notas remapeados) o una exportación personal <strong>.JSON</strong>.'
+                        )}
+                    </div>
+                    ${String(user.username || '').toLowerCase() === 'demo' ? `
+                        <div class="nt-att-demo-lock" style="margin-top:10px;">
+                            🔒 ${L('Importazione migrazione disabilitata sull\'account demo pubblico.', 'Migration import is disabled on the public demo account.', 'La importación de migración está deshabilitada en la cuenta demo pública.')}
+                        </div>
+                    ` : `
+                        <div class="mig-dropzone" id="prof-mig-drop">
+                            <input type="file" id="prof-mig-file" class="hidden" accept=".zip,.json,application/zip,application/json">
+                            <div class="mig-drop-row">
+                                <button type="button" class="btn-ghost btn-sm" id="prof-mig-pick-btn">↑ ${L('SCEGLI FILE .ZIP / .JSON', 'CHOOSE .ZIP / .JSON FILE', 'ELEGIR ARCHIVO .ZIP / .JSON')}</button>
+                                <span class="dim-small" id="prof-mig-fname">${L('oppure trascina qui il pacchetto di migrazione', 'or drop your migration bundle here', 'o arrastra aquí tu paquete de migración')}</span>
+                            </div>
+                        </div>
+                        <div id="prof-mig-preview" class="hidden"></div>
+                        <div id="prof-mig-controls" class="mig-controls hidden">
+                            <div class="field-group" style="margin-top:8px;">
+                                <label class="field-label" for="prof-mig-mode">${L('MODALITÀ IMPORTAZIONE', 'IMPORT MODE', 'MODO DE IMPORTACIÓN')}</label>
+                                <select id="prof-mig-mode" class="field-select">
+                                    <option value="merge" selected>${L('Unisci ai dati attuali (Consigliato — salta duplicati)', 'Merge with current data (Recommended — skips duplicates)', 'Combinar con datos actuales (Recomendado — omite duplicados)')}</option>
+                                    <option value="replace">${L('Sostituisci tutti i miei dati personali (Migrazione pulita)', 'Replace all my personal data (Clean migration)', 'Reemplazar todos mis datos personales (Migración limpia)')}</option>
+                                </select>
+                            </div>
+                            <div id="prof-mig-replace-warn" class="mig-replace-warn hidden">
+                                ⚠ ${L('Attenzione: i tuoi dati personali attuali su questo account verranno sostituiti dal backup (le note/strumenti condivisi di altri colleghi nelle org non vengono toccati).', 'Warning: your current personal data on this account will be replaced by the backup (teammates\' shared org items are untouched).', 'Atención: tus datos personales actuales en esta cuenta serán reemplazados por la copia (los elementos compartidos de otros compañeros no se tocan).')}
+                            </div>
+                            <label class="check-row" style="margin-top:8px;">
+                                <input type="checkbox" id="prof-mig-restore-prof" checked>
+                                <span>${L('Ripristina anche Nome, Licenza AML, Organizzazione e default Logbook', 'Also restore Full Name, AML Licence, Organization & Logbook defaults', 'Restaurar también Nombre, Licencia AML, Organización y defaults del Logbook')}</span>
+                            </label>
+                            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+                                <button type="button" class="btn-ghost btn-sm" id="prof-mig-reset-btn">${L('ANNULLA', 'CANCEL', 'CANCELAR')}</button>
+                                <button type="button" class="btn-amber btn-sm" id="prof-mig-run-btn">↑ ${L('AVVIA MIGRAZIONE / IMPORTA', 'RUN MIGRATION / IMPORT', 'INICIAR MIGRACIÓN / IMPORTAR')}</button>
+                            </div>
+                        </div>
+                        <div id="prof-mig-error" class="error-msg"></div>
+                        <div id="prof-mig-result"></div>
+                    `}
                 </div>
             </div>
         </div>
@@ -177,6 +229,20 @@ export async function renderProfile(root, ctx) {
     `;
 
     document.getElementById('prof-logout-btn')?.addEventListener('click', () => ctx.logout());
+    document.getElementById('prof-export-zip-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        const incShared = document.getElementById('prof-export-shared')?.checked ? '1' : '0';
+        const today = new Date().toISOString().slice(0, 10);
+        if (btn) btn.disabled = true;
+        try {
+            await downloadFile(`/api/auth/export/bundle?include_shared=${incShared}`, `AVLedger_Migration_${today}.zip`);
+            toast(L('Pacchetto migrazione ZIP scaricato', 'Migration ZIP bundle downloaded', 'Paquete de migración ZIP descargado'), 'ok');
+        } catch (err) {
+            toast(err.message || L('Errore export pacchetto ZIP', 'ZIP bundle export failed', 'Error al exportar el paquete ZIP'), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
     document.getElementById('prof-export-json-btn')?.addEventListener('click', async (ev) => {
         const btn = ev.currentTarget;
         const incShared = document.getElementById('prof-export-shared')?.checked ? '1' : '0';
@@ -202,6 +268,206 @@ export async function renderProfile(root, ctx) {
             toast(err.message || L('Errore export CSV', 'CSV export failed', 'Error al exportar CSV'), 'error');
         } finally {
             if (btn) btn.disabled = false;
+        }
+    });
+
+    // Personal Migration Import Wizard (.zip / .json)
+    const migFileEl = document.getElementById('prof-mig-file');
+    const migDropEl = document.getElementById('prof-mig-drop');
+    const migNameEl = document.getElementById('prof-mig-fname');
+    const migPrevEl = document.getElementById('prof-mig-preview');
+    const migCtrlEl = document.getElementById('prof-mig-controls');
+    const migModeEl = document.getElementById('prof-mig-mode');
+    const migWarnEl = document.getElementById('prof-mig-replace-warn');
+    const migErrEl = document.getElementById('prof-mig-error');
+    const migResEl = document.getElementById('prof-mig-result');
+    const migRunBtn = document.getElementById('prof-mig-run-btn');
+    let selectedMigFile = null;
+
+    const resetMigrationUI = () => {
+        selectedMigFile = null;
+        if (migFileEl) migFileEl.value = '';
+        if (migNameEl) migNameEl.textContent = L('oppure trascina qui il pacchetto di migrazione', 'or drop your migration bundle here', 'o arrastra aquí tu paquete de migración');
+        migPrevEl?.classList.add('hidden');
+        if (migPrevEl) migPrevEl.innerHTML = '';
+        migCtrlEl?.classList.add('hidden');
+        if (migErrEl) migErrEl.textContent = '';
+    };
+
+    const previewMigrationFile = async (f) => {
+        if (!f) return;
+        selectedMigFile = f;
+        if (migErrEl) migErrEl.textContent = '';
+        if (migResEl) migResEl.innerHTML = '';
+        const sizeLabel = f.size >= 1024 * 1024 ? `${(f.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`;
+        if (migNameEl) migNameEl.textContent = `${f.name} (${sizeLabel})`;
+        if (migPrevEl) {
+            migPrevEl.classList.remove('hidden');
+            migPrevEl.innerHTML = `<div class="dim-small mono" style="padding:8px 0;">${L('ANALISI PACCHETTO IN CORSO...', 'ANALYZING MIGRATION ARCHIVE...', 'ANALIZANDO ARCHIVO DE MIGRACIÓN...')}</div>`;
+        }
+        migCtrlEl?.classList.add('hidden');
+
+        try {
+            const fd = new FormData();
+            fd.append('file', f);
+            const res = await fetch('/api/auth/import/preview', { method: 'POST', credentials: 'same-origin', body: fd });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+            const c = data.counts || {};
+            const fmtBadge = data.format === 'zip'
+                ? `<span class="badge badge-ok">ZIP BUNDLE</span>`
+                : `<span class="badge">JSON EXPORT</span>`;
+            const expDate = data.exported_at_utc ? String(data.exported_at_utc).slice(0, 10) : '—';
+            const srcVer = data.app_version ? `v${data.app_version}` : '';
+            const profBits = [data.profile?.full_name || data.profile?.username, data.profile?.licence_number].filter(Boolean).join(' · ');
+
+            const chips = [
+                `${c.logbook_entries || 0} ${L('Logbook', 'Logbook', 'Logbook')}`,
+                `${c.aircraft || 0} ${L('Aeromobili', 'Aircraft', 'Aeronaves')}`,
+                `${c.assessors || 0} Assessors`,
+                `${c.notes || 0} ${L('Note', 'Notes', 'Notas')}`,
+                `${data.format === 'zip' ? (data.bundled_attachments || 0) : 0} ${L('Allegati', 'Attachments', 'Adjuntos')}`,
+                `${c.certs || 0} Certs`,
+                `${c.tooling || 0} Tooling`,
+                `${c.roster_shift_types || 0} ${L('Tipi turno', 'Shift types', 'Tipos turno')}`,
+                `${c.roster_days || 0} ${L('Turni', 'Roster days', 'Turnos')}`,
+            ].map(x => `<span class="badge badge-dim">${esc(x)}</span>`).join('');
+
+            if (migPrevEl) {
+                migPrevEl.innerHTML = `
+                    <div class="mig-preview-card">
+                        <div class="mig-prev-head">
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                ${fmtBadge}
+                                ${srcVer ? `<span class="mono dim-small">${esc(srcVer)}</span>` : ''}
+                                <span class="mono dim-small">${esc(expDate)}</span>
+                            </div>
+                            ${profBits ? `<span class="mono text-label" style="font-size:10.5px;">${esc(profBits)}</span>` : ''}
+                        </div>
+                        <div class="mig-prev-chips">${chips}</div>
+                        ${data.format === 'json' && (c.note_attachments || 0) > 0 ? `
+                            <div class="dim-small" style="margin-top:6px; color:var(--warn);">
+                                ⚠ ${L(`Questo file JSON contiene i metadati di ${c.note_attachments} allegati ma non i file binari: per migrare anche foto e PDF usa il pacchetto .ZIP.`, `This JSON references ${c.note_attachments} attachments without binary files: use the .ZIP bundle to migrate photos & PDFs.`, `Este JSON referencia ${c.note_attachments} adjuntos sin los archivos binarios: usa el paquete .ZIP para migrar fotos y PDF.`)}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            }
+            migCtrlEl?.classList.remove('hidden');
+        } catch (err) {
+            selectedMigFile = null;
+            if (migPrevEl) {
+                migPrevEl.classList.add('hidden');
+                migPrevEl.innerHTML = '';
+            }
+            if (migErrEl) migErrEl.textContent = err.message;
+        }
+    };
+
+    document.getElementById('prof-mig-pick-btn')?.addEventListener('click', () => migFileEl?.click());
+    migFileEl?.addEventListener('change', () => {
+        if (migFileEl.files?.[0]) previewMigrationFile(migFileEl.files[0]);
+    });
+    if (migDropEl) {
+        migDropEl.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            migDropEl.classList.add('dragover');
+        });
+        migDropEl.addEventListener('dragleave', () => migDropEl.classList.remove('dragover'));
+        migDropEl.addEventListener('drop', (e) => {
+            e.preventDefault();
+            migDropEl.classList.remove('dragover');
+            if (e.dataTransfer?.files?.[0]) previewMigrationFile(e.dataTransfer.files[0]);
+        });
+    }
+    migModeEl?.addEventListener('change', () => {
+        migWarnEl?.classList.toggle('hidden', migModeEl.value !== 'replace');
+    });
+    document.getElementById('prof-mig-reset-btn')?.addEventListener('click', resetMigrationUI);
+
+    migRunBtn?.addEventListener('click', async () => {
+        if (!selectedMigFile) return;
+        const mode = migModeEl?.value || 'merge';
+        const restoreProf = document.getElementById('prof-mig-restore-prof')?.checked ? '1' : '0';
+
+        if (mode === 'replace') {
+            const ok = confirm(L(
+                'Sostituire TUTTI i tuoi dati personali attuali su questo account con quelli del backup selezionato? L\'operazione non è annullabile.',
+                'Replace ALL your current personal data on this account with the selected backup? This cannot be undone.',
+                '¿Reemplazar TODOS tus datos personales actuales en esta cuenta con los de la copia seleccionada? Esta acción no se puede deshacer.'
+            ));
+            if (!ok) return;
+        }
+
+        if (migErrEl) migErrEl.textContent = '';
+        const origLbl = migRunBtn.textContent;
+        migRunBtn.disabled = true;
+        migRunBtn.textContent = L('IMPORTAZIONE IN CORSO...', 'MIGRATING DATA...', 'IMPORTANDO DATOS...');
+
+        try {
+            const fd = new FormData();
+            fd.append('file', selectedMigFile);
+            fd.append('mode', mode);
+            fd.append('restore_profile', restoreProf);
+            const res = await fetch('/api/auth/import', { method: 'POST', credentials: 'same-origin', body: fd });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+            if (data.user) {
+                ctx.setUser(data.user);
+                const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ''; };
+                setVal('p-fullname', data.user.full_name);
+                setVal('p-licence', data.user.licence_number);
+                setVal('p-org', data.user.organization);
+                setVal('p-aircraft', data.user.default_aircraft);
+                setVal('p-cat', data.user.default_category || 'B1.1');
+                setVal('p-job', data.user.default_job_type || 'Line');
+            }
+
+            const imp = data.imported || {};
+            const sk = data.skipped || {};
+            const totalImp = Object.values(imp).reduce((a, b) => a + Number(b || 0), 0);
+            const totalSk = Object.values(sk).reduce((a, b) => a + Number(b || 0), 0);
+
+            if (migResEl) {
+                migResEl.innerHTML = `
+                    <div class="import-summary" style="margin-top:10px;">
+                        <div>
+                            <strong class="text-ok">✓ ${L('Migrazione completata!', 'Migration completed!', '¡Migración completada!')}</strong>
+                            · <strong class="text-label">${totalImp}</strong> ${L('elementi importati', 'items imported', 'elementos importados')}
+                            ${totalSk > 0 ? ` · <span class="dim">${totalSk} ${L('duplicati saltati', 'duplicates skipped', 'duplicados omitidos')}</span>` : ''}
+                        </div>
+                        <div class="dim-small" style="margin-top:4px;">
+                            Logbook: +${imp.logbook_entries || 0} · ${L('Flotta', 'Fleet', 'Flota')}: +${imp.aircraft || 0} · Assessors: +${imp.assessors || 0} · ${L('Note', 'Notes', 'Notas')}: +${imp.notes || 0} · ${L('Allegati', 'Attachments', 'Adjuntos')}: +${imp.note_attachments || 0} · Certs: +${imp.certs || 0} · Tooling: +${imp.tooling || 0} · Roster: +${imp.roster_days || 0}
+                        </div>
+                    </div>
+                `;
+            }
+
+            toast(L(`Migrazione completata (${totalImp} elementi importati)`, `Migration complete (${totalImp} items imported)`, `Migración completada (${totalImp} elementos importados)`), 'ok');
+            resetMigrationUI();
+
+            // Clear stale offline API cache and refresh sidebar module badges immediately
+            try {
+                if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+                    navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_API_CACHE' });
+                }
+                const ov = await apiFetch('/api/hub/overview');
+                ctx.updateLogbookBadge?.(ov.logbook?.total_entries || 0);
+                ctx.updateNotesBadge?.(ov.notes?.total || 0);
+                if (ov.certs) ctx.updateCertsBadge?.(ov.certs);
+                if (ov.tooling) ctx.updateToolingBadge?.(ov.tooling);
+                const todaySh = (ov.roster?.today_shifts?.length ? ov.roster.today_shifts : (ov.roster?.today ? [ov.roster.today] : []));
+                ctx.updateRosterBadge?.(todaySh.length ? todaySh.map(s => s.shift_code).join('+') : '—');
+            } catch {
+                // non-fatal UI refresh
+            }
+        } catch (err) {
+            if (migErrEl) migErrEl.textContent = err.message;
+        } finally {
+            migRunBtn.disabled = false;
+            migRunBtn.textContent = origLbl;
         }
     });
     document.getElementById('prof-copy-email-btn')?.addEventListener('click', async () => {

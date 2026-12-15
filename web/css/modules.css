@@ -2657,6 +2657,93 @@ mark.org-ac-hit {
 }
 .nt-lb-prev { left: 14px; }
 .nt-lb-next { right: 14px; }
+
+/* ── Personal Migration & Data Portability (Settings) ── */
+.mig-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+.mig-box {
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+}
+.mig-box-title {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--label);
+    margin-bottom: 6px;
+}
+.mig-box-desc {
+    font-size: 12px;
+    color: var(--text);
+    line-height: 1.5;
+}
+.mig-btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+.mig-dropzone {
+    margin-top: 10px;
+    padding: 10px;
+    border: 1px dashed var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    transition: border-color 0.14s, background 0.14s;
+}
+.mig-dropzone.dragover {
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.08);
+}
+.mig-drop-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.mig-preview-card {
+    margin-top: 10px;
+    padding: 9px 10px;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+}
+.mig-prev-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+.mig-prev-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.mig-replace-warn {
+    margin-top: 7px;
+    padding: 7px 9px;
+    border: 1px solid rgba(255, 77, 61, 0.45);
+    border-radius: var(--radius-sm);
+    background: rgba(255, 77, 61, 0.09);
+    color: var(--crit);
+    font-size: 11px;
+    line-height: 1.4;
+}
+@media (max-width: 860px) {
+    .mig-grid {
+        grid-template-columns: 1fr;
+    }
+}
 .note-backlink-chip {
     padding: 3px 8px;
     font-size: 11px;
@@ -3467,6 +3554,13 @@ html[data-theme="day"] .nt-att-demo-lock {
 }
 html[data-theme="day"] .nt-att-dropzone.dragover {
     background: rgba(0, 107, 143, 0.08);
+}
+html[data-theme="day"] .mig-dropzone.dragover {
+    background: rgba(0, 107, 143, 0.08);
+}
+html[data-theme="day"] .mig-replace-warn {
+    background: rgba(198, 34, 34, 0.08);
+    border-color: rgba(198, 34, 34, 0.45);
 }
 html[data-theme="day"] .sum-tpl-badge.tpl-continuity {
     background: rgba(14, 122, 50, 0.12);

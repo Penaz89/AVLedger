@@ -48,10 +48,12 @@ type Service struct {
 	AppVersion       string
 	DemoEnabled      bool
 	RegistrationMode string
-	MaxUsers         int
-	AdminEmail       string
-	OnUserDeleted    func()
-	loginLimiter     *loginRateLimiter
+	MaxUsers           int
+	AdminEmail         string
+	AttachmentsDir     string
+	MaxAttachmentBytes int64
+	OnUserDeleted      func()
+	loginLimiter       *loginRateLimiter
 	registerLimiter  *registerRateLimiter
 
 	presenceMu sync.RWMutex

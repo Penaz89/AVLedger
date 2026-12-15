@@ -1,13 +1,19 @@
 package auth
 
 import (
+	"archive/zip"
+	"bytes"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type personalExportPayload struct {
@@ -31,6 +37,7 @@ type personalExportCounts struct {
 	Aircraft         int `json:"aircraft"`
 	Assessors        int `json:"assessors"`
 	Notes            int `json:"notes"`
+	NoteAttachments  int `json:"note_attachments"`
 	Certs            int `json:"certs"`
 	Tooling          int `json:"tooling"`
 	RosterShiftTypes int `json:"roster_shift_types"`
@@ -100,22 +107,32 @@ type exportAssessor struct {
 	CreatedAt  string `json:"created_at"`
 }
 
+type exportNoteAttachment struct {
+	ID         int64  `json:"id"`
+	OrigName   string `json:"orig_name"`
+	MimeType   string `json:"mime_type"`
+	SizeBytes  int64  `json:"size_bytes"`
+	BundlePath string `json:"bundle_path,omitempty"`
+	CreatedAt  string `json:"created_at"`
+}
+
 type exportNote struct {
-	ID            int64  `json:"id"`
-	Scope         string `json:"scope"` // "personal" | "shared"
-	OrgCode       string `json:"org_code,omitempty"`
-	OrgName       string `json:"org_name,omitempty"`
-	Author        string `json:"author,omitempty"`
-	Kind          string `json:"kind"`
-	Title         string `json:"title"`
-	Body          string `json:"body"`
-	AircraftType  string `json:"aircraft_type"`
-	RegMarks      string `json:"reg_marks"`
-	ATA           string `json:"ata"`
-	ReferenceCode string `json:"reference_code"`
-	Pinned        bool   `json:"pinned"`
-	CreatedAt     string `json:"created_at"`
-	UpdatedAt     string `json:"updated_at"`
+	ID            int64                  `json:"id"`
+	Scope         string                 `json:"scope"` // "personal" | "shared"
+	OrgCode       string                 `json:"org_code,omitempty"`
+	OrgName       string                 `json:"org_name,omitempty"`
+	Author        string                 `json:"author,omitempty"`
+	Kind          string                 `json:"kind"`
+	Title         string                 `json:"title"`
+	Body          string                 `json:"body"`
+	AircraftType  string                 `json:"aircraft_type"`
+	RegMarks      string                 `json:"reg_marks"`
+	ATA           string                 `json:"ata"`
+	ReferenceCode string                 `json:"reference_code"`
+	Pinned        bool                   `json:"pinned"`
+	Attachments   []exportNoteAttachment `json:"attachments,omitempty"`
+	CreatedAt     string                 `json:"created_at"`
+	UpdatedAt     string                 `json:"updated_at"`
 }
 
 type exportCert struct {
@@ -188,16 +205,38 @@ type exportRosterDay struct {
 	UpdatedAt     string  `json:"updated_at"`
 }
 
+type bundledAttachmentFile struct {
+	BundlePath string
+	DiskPath   string
+}
+
 var safeFileTokenRe = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
 
-// handlePersonalExportJSON streams a complete, portable, human-readable JSON archive
-// of all data belonging to the authenticated user (anti-lock-in).
-// Pass ?include_shared=1 to also include Notes & Tooling shared within the user's organizations.
-func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Request) {
-	u := CurrentUser(r)
-	q := r.URL.Query()
-	includeShared := q.Get("include_shared") == "1" || strings.EqualFold(q.Get("include_shared"), "true")
+func sanitizeBundleFilePart(raw string) string {
+	s := filepath.Base(strings.ReplaceAll(raw, "\\", "/"))
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || r == '.' || r == '-' || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), "._")
+	if out == "" {
+		return "file"
+	}
+	if len(out) > 64 {
+		ext := filepath.Ext(out)
+		if len(ext) > 10 {
+			ext = ""
+		}
+		out = out[:64-len(ext)] + ext
+	}
+	return out
+}
 
+func (s *Service) buildPersonalExport(u *User, includeShared bool, withBundlePaths bool) (personalExportPayload, []bundledAttachmentFile, error) {
 	payload := personalExportPayload{
 		Schema:        "avledger.personal-export.v1",
 		App:           "AVLedger",
@@ -236,8 +275,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		JOIN organizations o ON o.id = m.org_id
 		WHERE m.user_id = ?
 		ORDER BY o.name ASC`, u.ID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export organizzazioni")
-		return
+		return payload, nil, fmt.Errorf("errore export organizzazioni: %w", err)
 	} else {
 		for rows.Next() {
 			var it exportOrg
@@ -256,8 +294,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		FROM logbook_entries
 		WHERE user_id = ?
 		ORDER BY entry_date ASC, id ASC`, u.ID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export logbook")
-		return
+		return payload, nil, fmt.Errorf("errore export logbook: %w", err)
 	} else {
 		for rows.Next() {
 			var e exportLogbookEntry
@@ -278,8 +315,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		FROM user_aircraft
 		WHERE user_id = ?
 		ORDER BY label ASC`, u.ID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export aeromobili")
-		return
+		return payload, nil, fmt.Errorf("errore export aeromobili: %w", err)
 	} else {
 		for rows.Next() {
 			var a exportAircraft
@@ -296,8 +332,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		FROM user_assessors
 		WHERE user_id = ?
 		ORDER BY label ASC`, u.ID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export assessors")
-		return
+		return payload, nil, fmt.Errorf("errore export assessors: %w", err)
 	} else {
 		for rows.Next() {
 			var as exportAssessor
@@ -315,6 +350,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		notesWhere = "(n.user_id = ? OR n.org_id IN (SELECT org_id FROM organization_members WHERE user_id = ?))"
 		notesArgs = append(notesArgs, u.ID)
 	}
+	noteIDs := []int64{}
 	if rows, err := s.DB.Query(`
 		SELECT n.id, n.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''),
 		       COALESCE(NULLIF(au.full_name, ''), au.username, ''),
@@ -325,8 +361,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		LEFT JOIN users au ON au.id = n.user_id
 		WHERE `+notesWhere+`
 		ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC`, notesArgs...); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export note")
-		return
+		return payload, nil, fmt.Errorf("errore export note: %w", err)
 	} else {
 		for rows.Next() {
 			var nt exportNote
@@ -345,9 +380,55 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 					nt.Author = ""
 				}
 				payload.Notes = append(payload.Notes, nt)
+				noteIDs = append(noteIDs, nt.ID)
 			}
 		}
 		rows.Close()
+	}
+
+	// 5b. Note Attachments metadata (+ binary file map for ZIP bundle)
+	var bundledFiles []bundledAttachmentFile
+	totalAtts := 0
+	if len(noteIDs) > 0 {
+		placeholders := make([]string, len(noteIDs))
+		attArgs := make([]any, len(noteIDs))
+		for i, id := range noteIDs {
+			placeholders[i] = "?"
+			attArgs[i] = id
+		}
+		attQuery := fmt.Sprintf(`
+			SELECT id, note_id, orig_name, stored_name, mime_type, size_bytes, created_at
+			FROM note_attachments
+			WHERE note_id IN (%s)
+			ORDER BY id ASC`, strings.Join(placeholders, ","))
+		if rows, err := s.DB.Query(attQuery, attArgs...); err == nil {
+			byNote := map[int64][]exportNoteAttachment{}
+			for rows.Next() {
+				var a exportNoteAttachment
+				var noteID int64
+				var storedName string
+				if rows.Scan(&a.ID, &noteID, &a.OrigName, &storedName, &a.MimeType, &a.SizeBytes, &a.CreatedAt) == nil {
+					if withBundlePaths && s.AttachmentsDir != "" && storedName != "" && filepath.Base(storedName) == storedName {
+						diskPath := filepath.Join(s.AttachmentsDir, storedName)
+						if st, err := os.Stat(diskPath); err == nil && !st.IsDir() {
+							a.BundlePath = fmt.Sprintf("attachments/%d_%s", a.ID, sanitizeBundleFilePart(a.OrigName))
+							bundledFiles = append(bundledFiles, bundledAttachmentFile{
+								BundlePath: a.BundlePath,
+								DiskPath:   diskPath,
+							})
+						}
+					}
+					byNote[noteID] = append(byNote[noteID], a)
+					totalAtts++
+				}
+			}
+			rows.Close()
+			for i := range payload.Notes {
+				if list, ok := byNote[payload.Notes[i].ID]; ok {
+					payload.Notes[i].Attachments = list
+				}
+			}
+		}
 	}
 
 	// 6. Certs & Currency
@@ -357,8 +438,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		FROM user_certs
 		WHERE user_id = ?
 		ORDER BY expiry_date ASC, id ASC`, u.ID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export certificati")
-		return
+		return payload, nil, fmt.Errorf("errore export certificati: %w", err)
 	} else {
 		for rows.Next() {
 			var c exportCert
@@ -390,8 +470,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		LEFT JOIN users au ON au.id = t.user_id
 		WHERE `+toolsWhere+`
 		ORDER BY t.cal_due ASC, t.id ASC`, toolsArgs...); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export tooling")
-		return
+		return payload, nil, fmt.Errorf("errore export tooling: %w", err)
 	} else {
 		for rows.Next() {
 			var tl exportTool
@@ -419,8 +498,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		FROM user_shift_types
 		WHERE user_id = ?
 		ORDER BY sort_order ASC, id ASC`, u.ID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export tipi turno")
-		return
+		return payload, nil, fmt.Errorf("errore export tipi turno: %w", err)
 	} else {
 		for rows.Next() {
 			var st exportShiftType
@@ -440,8 +518,7 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		FROM user_roster_days
 		WHERE user_id = ?
 		ORDER BY shift_date ASC, slot ASC, id ASC`, u.ID); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore export calendario roster")
-		return
+		return payload, nil, fmt.Errorf("errore export calendario roster: %w", err)
 	} else {
 		for rows.Next() {
 			var d exportRosterDay
@@ -460,11 +537,29 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 		Aircraft:         len(payload.Logbook.Aircraft),
 		Assessors:        len(payload.Logbook.Assessors),
 		Notes:            len(payload.Notes),
+		NoteAttachments:  totalAtts,
 		Certs:            len(payload.Certs),
 		Tooling:          len(payload.Tooling),
 		RosterShiftTypes: len(payload.Roster.ShiftTypes),
 		RosterDays:       len(payload.Roster.Days),
 		Organizations:    len(payload.Organizations),
+	}
+
+	return payload, bundledFiles, nil
+}
+
+// handlePersonalExportJSON streams a complete, portable, human-readable JSON archive
+// of all data belonging to the authenticated user (anti-lock-in).
+// Pass ?include_shared=1 to also include Notes & Tooling shared within the user's organizations.
+func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Request) {
+	u := CurrentUser(r)
+	q := r.URL.Query()
+	includeShared := q.Get("include_shared") == "1" || strings.EqualFold(q.Get("include_shared"), "true")
+
+	payload, _, err := s.buildPersonalExport(u, includeShared, false)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 
 	out, err := json.MarshalIndent(payload, "", "  ")
@@ -484,4 +579,79 @@ func (s *Service) handlePersonalExportJSON(w http.ResponseWriter, r *http.Reques
 	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(out)
+}
+
+// handlePersonalExportBundle streams a portable ZIP migration bundle containing
+// avledger_export.json plus all binary photo/PDF note attachments.
+func (s *Service) handlePersonalExportBundle(w http.ResponseWriter, r *http.Request) {
+	u := CurrentUser(r)
+	q := r.URL.Query()
+	includeShared := q.Get("include_shared") == "1" || strings.EqualFold(q.Get("include_shared"), "true")
+
+	payload, files, err := s.buildPersonalExport(u, includeShared, true)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	jsonBytes, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore serializzazione JSON")
+		return
+	}
+
+	safeUser := safeFileTokenRe.ReplaceAllString(u.Username, "_")
+	if safeUser == "" {
+		safeUser = "user"
+	}
+	filename := fmt.Sprintf("AVLedger_Migration_%s_%s.zip", safeUser, time.Now().Format("2006-01-02"))
+
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	w.WriteHeader(http.StatusOK)
+
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+
+	// 1. Write avledger_export.json (Deflate compressed)
+	jh := &zip.FileHeader{
+		Name:     "avledger_export.json",
+		Method:   zip.Deflate,
+		Modified: time.Now(),
+	}
+	if jw, err := zw.CreateHeader(jh); err == nil {
+		_, _ = io.Copy(jw, bytes.NewReader(jsonBytes))
+	}
+
+	// 2. Stream each binary attachment (Store method — JPG/PNG/WebP/PDF are already compressed)
+	seenPaths := map[string]struct{}{}
+	for _, bf := range files {
+		if bf.BundlePath == "" {
+			continue
+		}
+		if _, dup := seenPaths[bf.BundlePath]; dup {
+			continue
+		}
+		seenPaths[bf.BundlePath] = struct{}{}
+
+		f, err := os.Open(bf.DiskPath)
+		if err != nil {
+			continue
+		}
+		st, statErr := f.Stat()
+		if statErr != nil || st.IsDir() {
+			f.Close()
+			continue
+		}
+		fh := &zip.FileHeader{
+			Name:     bf.BundlePath,
+			Method:   zip.Store,
+			Modified: st.ModTime(),
+		}
+		if fw, err := zw.CreateHeader(fh); err == nil {
+			_, _ = io.Copy(fw, f)
+		}
+		f.Close()
+	}
 }

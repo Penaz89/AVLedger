@@ -58,6 +58,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/change-password", s.RequireAuth(s.handleChangePassword))
 	mux.HandleFunc("PUT /api/auth/profile", s.RequireAuth(s.handleUpdateProfile))
 	mux.HandleFunc("GET /api/auth/export/json", s.RequireAuth(s.handlePersonalExportJSON))
+	mux.HandleFunc("GET /api/auth/export/bundle", s.RequireAuth(s.handlePersonalExportBundle))
+	mux.HandleFunc("POST /api/auth/import/preview", s.RequireAuth(s.handlePersonalImportPreview))
+	mux.HandleFunc("POST /api/auth/import", s.RequireAuth(s.handlePersonalImport))
 
 	mux.HandleFunc("GET /api/admin/users", s.RequireAdmin(s.handleAdminListUsers))
 	mux.HandleFunc("POST /api/admin/users", s.RequireAdmin(s.handleAdminCreateUser))

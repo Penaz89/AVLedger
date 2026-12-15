@@ -53,6 +53,8 @@ func main() {
 	authSvc.RegistrationMode = cfg.RegistrationMode
 	authSvc.MaxUsers = cfg.MaxUsers
 	authSvc.AdminEmail = cfg.AdminEmail
+	authSvc.AttachmentsDir = cfg.AttachmentsDir
+	authSvc.MaxAttachmentBytes = int64(cfg.MaxAttachmentMB) << 20
 	authSvc.SeedAdmin(cfg.DefaultAdminUser, cfg.DefaultAdminPass)
 	authSvc.CleanExpiredSessions()
 
