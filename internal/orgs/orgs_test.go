@@ -414,3 +414,80 @@ func TestOrganizationsGuildAndSharedNotes(t *testing.T) {
 		t.Fatalf("expected 2 personal tools (0 shared) after Alpha delete with keep_notes=1, got len=%d sum=%+v", len(aToolsKept.Tools), aToolsKept.Summary)
 	}
 }
+
+func TestOrgCandidatesDynamicFiltering(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "orgs_cand_test.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	authSvc := auth.NewService(conn, false)
+	authSvc.SeedAdmin("admin", "admin")
+	orgsSvc := orgs.NewService(conn, authSvc)
+
+	mux := http.NewServeMux()
+	authSvc.RegisterRoutes(mux)
+	orgsSvc.RegisterRoutes(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	adminCk := loginCookie(t, srv.URL, "admin", "admin")
+
+	// Create approved users + demo + unapproved pending user
+	for _, body := range []string{
+		`{"username":"luca.rossi","password":"pass123","full_name":"Luca Rossi","organization":"MXP Line"}`,
+		`{"username":"marco.verdi","password":"pass123","full_name":"Marco Verdi","organization":"FCO Base"}`,
+		`{"username":"demo","password":"pass123","full_name":"Demo User"}`,
+	} {
+		r := reqJSON(t, srv.URL, adminCk, "POST", "/api/admin/users", body)
+		if r.StatusCode != http.StatusCreated {
+			t.Fatalf("create user failed: %d", r.StatusCode)
+		}
+		r.Body.Close()
+	}
+	// Set profile organization on marco.verdi and insert a pending unapproved user directly
+	if _, err := conn.Exec(`UPDATE users SET organization = 'FCO Base' WHERE username = 'marco.verdi'`); err != nil {
+		t.Fatalf("update user org: %v", err)
+	}
+	_, err = conn.Exec(`INSERT INTO users (username, password, is_approved, full_name) VALUES ('pending.eng', 'x', 0, 'Pending Engineer')`)
+	if err != nil {
+		t.Fatalf("insert pending user: %v", err)
+	}
+
+	// Admin creates an org (admin is auto-added as LEAD)
+	r := reqJSON(t, srv.URL, adminCk, "POST", "/api/orgs", `{"name":"MXP Team","code":"MXP"}`)
+	if r.StatusCode != http.StatusCreated {
+		t.Fatalf("create org failed: %d", r.StatusCode)
+	}
+	var created struct {
+		Org orgs.Organization `json:"org"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&created)
+	r.Body.Close()
+
+	// 1. All candidates for this org -> should include luca.rossi & marco.verdi, exclude admin (already member), demo, and pending.eng
+	r = reqJSON(t, srv.URL, adminCk, "GET", fmt.Sprintf("/api/orgs/candidates?org_id=%d", created.Org.ID), "")
+	if r.StatusCode != http.StatusOK {
+		t.Fatalf("candidates failed: %d", r.StatusCode)
+	}
+	var res struct {
+		Users []orgs.UserCandidate `json:"users"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&res)
+	r.Body.Close()
+	if len(res.Users) != 2 {
+		t.Fatalf("expected 2 available candidates, got %d: %+v", len(res.Users), res.Users)
+	}
+
+	// 2. Dynamic search by full_name ("Verdi") -> returns only marco.verdi with organization metadata
+	r = reqJSON(t, srv.URL, adminCk, "GET", fmt.Sprintf("/api/orgs/candidates?org_id=%d&q=Verdi", created.Org.ID), "")
+	var resQ struct {
+		Users []orgs.UserCandidate `json:"users"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&resQ)
+	r.Body.Close()
+	if len(resQ.Users) != 1 || resQ.Users[0].Username != "marco.verdi" || resQ.Users[0].Organization != "FCO Base" {
+		t.Fatalf("unexpected filtered candidates for Verdi: %+v", resQ.Users)
+	}
+}

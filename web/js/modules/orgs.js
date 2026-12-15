@@ -451,18 +451,217 @@ async function openMembersModal(org) {
     await refreshMembersModalBody(org);
 }
 
+function highlightAcMatch(text, query) {
+    const raw = String(text || '');
+    const q = String(query || '').trim();
+    if (!q) return esc(raw);
+    const lower = raw.toLowerCase();
+    const ql = q.toLowerCase();
+    let pos = 0;
+    let idx;
+    let out = '';
+    while ((idx = lower.indexOf(ql, pos)) !== -1) {
+        if (idx > pos) out += esc(raw.slice(pos, idx));
+        out += `<mark class="org-ac-hit">${esc(raw.slice(idx, idx + q.length))}</mark>`;
+        pos = idx + q.length;
+    }
+    if (pos < raw.length) out += esc(raw.slice(pos));
+    return out;
+}
+
+function rankCandidates(list, query) {
+    const q = String(query || '').trim().toLowerCase();
+    if (!q) return list.slice(0, 25);
+
+    const scored = [];
+    for (const c of list) {
+        const u = (c.username || '').toLowerCase();
+        const fn = (c.full_name || '').toLowerCase();
+        const org = (c.organization || '').toLowerCase();
+        let score = -1;
+        if (u === q) score = 0;
+        else if (u.startsWith(q)) score = 1;
+        else if (fn.startsWith(q)) score = 2;
+        else if (u.includes(q)) score = 3;
+        else if (fn.includes(q) || org.includes(q)) score = 4;
+        if (score >= 0) scored.push({ c, score });
+    }
+    scored.sort((a, b) => (a.score - b.score) || a.c.username.localeCompare(b.c.username));
+    return scored.slice(0, 25).map(x => x.c);
+}
+
+function setupUserAutocomplete(input, listEl, clearBtn, availCandidates) {
+    if (!input || !listEl) return;
+    let isOpen = false;
+    let activeIdx = -1;
+    let currentMatches = [];
+
+    const syncClearBtn = () => {
+        if (!clearBtn) return;
+        clearBtn.classList.toggle('hidden', !input.value);
+    };
+
+    const closeDropdown = () => {
+        isOpen = false;
+        activeIdx = -1;
+        listEl.classList.add('hidden');
+        input.setAttribute('aria-expanded', 'false');
+    };
+
+    const pickUser = (username) => {
+        input.value = username;
+        syncClearBtn();
+        closeDropdown();
+        input.focus();
+    };
+
+    const syncActiveRow = () => {
+        const items = listEl.querySelectorAll('.org-ac-item');
+        items.forEach((el, i) => el.classList.toggle('active', i === activeIdx));
+        if (activeIdx >= 0 && items[activeIdx]) {
+            items[activeIdx].scrollIntoView({ block: 'nearest' });
+        }
+    };
+
+    const renderDropdown = () => {
+        const q = input.value.trim();
+        currentMatches = rankCandidates(availCandidates, q);
+        activeIdx = currentMatches.length > 0 && q ? 0 : -1;
+
+        if (availCandidates.length === 0) {
+            listEl.innerHTML = `<div class="org-ac-empty">${L(
+                'Tutti gli utenti approvati fanno già parte di questa organizzazione.',
+                'All approved users are already members of this organization.',
+                'Todos los usuarios aprobados ya pertenecen a esta organización.'
+            )}</div>`;
+        } else if (currentMatches.length === 0) {
+            listEl.innerHTML = `<div class="org-ac-empty">${L(
+                `Nessun utente trovato per "${esc(q)}"`,
+                `No matching users for "${esc(q)}"`,
+                `No se encontraron usuarios para "${esc(q)}"`
+            )}</div>`;
+        } else {
+            const countText = q
+                ? `${currentMatches.length} ${L(currentMatches.length === 1 ? 'risultato' : 'risultati', currentMatches.length === 1 ? 'match' : 'matches', currentMatches.length === 1 ? 'resultado' : 'resultados')}`
+                : `${availCandidates.length} ${L(availCandidates.length === 1 ? 'utente disponibile' : 'utenti disponibili', availCandidates.length === 1 ? 'available user' : 'available users', availCandidates.length === 1 ? 'usuario disponible' : 'usuarios disponibles')}`;
+
+            listEl.innerHTML = `
+                <div class="org-ac-head">
+                    <span>${esc(countText)}</span>
+                    <span class="dim-small">↑↓ · ↵</span>
+                </div>
+                ${currentMatches.map((c, idx) => {
+                    const subParts = [];
+                    if (c.full_name) subParts.push(highlightAcMatch(c.full_name, q));
+                    if (c.organization) subParts.push(`<span class="org-ac-org">${highlightAcMatch(c.organization, q)}</span>`);
+                    return `
+                        <button type="button" class="org-ac-item ${idx === activeIdx ? 'active' : ''}" role="option" data-ac-uname="${esc(c.username)}" data-ac-idx="${idx}">
+                            <div class="org-ac-main">
+                                <div class="org-ac-user">${highlightAcMatch(c.username, q)}</div>
+                                ${subParts.length ? `<div class="org-ac-sub">${subParts.join(' · ')}</div>` : ''}
+                            </div>
+                            <span class="org-ac-pick">+</span>
+                        </button>
+                    `;
+                }).join('')}
+            `;
+
+            listEl.querySelectorAll('.org-ac-item').forEach(btn => {
+                btn.addEventListener('mousedown', (ev) => {
+                    ev.preventDefault();
+                    pickUser(btn.dataset.acUname);
+                });
+                btn.addEventListener('click', () => {
+                    pickUser(btn.dataset.acUname);
+                });
+            });
+        }
+
+        isOpen = true;
+        listEl.classList.remove('hidden');
+        input.setAttribute('aria-expanded', 'true');
+    };
+
+    input.addEventListener('focus', renderDropdown);
+    input.addEventListener('click', () => {
+        if (!isOpen) renderDropdown();
+    });
+    input.addEventListener('input', () => {
+        syncClearBtn();
+        renderDropdown();
+    });
+
+    input.addEventListener('keydown', (ev) => {
+        if (ev.key === 'ArrowDown') {
+            ev.preventDefault();
+            if (!isOpen) {
+                renderDropdown();
+                return;
+            }
+            if (currentMatches.length > 0) {
+                activeIdx = (activeIdx + 1) % currentMatches.length;
+                syncActiveRow();
+            }
+        } else if (ev.key === 'ArrowUp') {
+            ev.preventDefault();
+            if (!isOpen) {
+                renderDropdown();
+                return;
+            }
+            if (currentMatches.length > 0) {
+                activeIdx = ((activeIdx <= 0 ? currentMatches.length : activeIdx) - 1) % currentMatches.length;
+                syncActiveRow();
+            }
+        } else if (ev.key === 'Enter' && isOpen) {
+            const target = activeIdx >= 0 ? currentMatches[activeIdx] : (currentMatches.length === 1 ? currentMatches[0] : null);
+            if (target && target.username.toLowerCase() !== input.value.trim().toLowerCase()) {
+                ev.preventDefault();
+                pickUser(target.username);
+            } else {
+                closeDropdown();
+            }
+        } else if (ev.key === 'Escape' && isOpen) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            closeDropdown();
+        }
+    });
+
+    clearBtn?.addEventListener('mousedown', (ev) => ev.preventDefault());
+    clearBtn?.addEventListener('click', () => {
+        input.value = '';
+        syncClearBtn();
+        input.focus();
+        renderDropdown();
+    });
+
+    const onDocDown = (ev) => {
+        if (!input.isConnected) {
+            document.removeEventListener('mousedown', onDocDown);
+            return;
+        }
+        const wrap = input.closest('.org-ac-wrap');
+        if (wrap && !wrap.contains(ev.target)) {
+            closeDropdown();
+        }
+    };
+    document.addEventListener('mousedown', onDocDown);
+    syncClearBtn();
+}
+
 async function refreshMembersModalBody(org) {
     const bodyEl = document.getElementById('org-mb-body');
     const footEl = document.getElementById('org-mb-foot');
     if (!bodyEl) return;
 
     try {
+        const canFetchCandidates = Boolean(org.can_manage || currentCtx?.user?.is_admin);
         const reqs = [apiFetch(`/api/orgs/${org.id}/members`)];
-        if (org.can_manage && state.candidates.length === 0) {
-            reqs.push(apiFetch('/api/orgs/candidates').catch(() => ({ users: [] })));
+        if (canFetchCandidates) {
+            reqs.push(apiFetch(`/api/orgs/candidates?org_id=${org.id}`).catch(() => ({ users: [] })));
         }
         const [memRes, candRes] = await Promise.all(reqs);
-        if (candRes && candRes.users) {
+        if (candRes && Array.isArray(candRes.users)) {
             state.candidates = candRes.users;
         }
         const members = memRes.members || [];
@@ -471,16 +670,21 @@ async function refreshMembersModalBody(org) {
         const memberSet = new Set(members.map(m => m.username.toLowerCase()));
         const availCandidates = state.candidates.filter(c => !memberSet.has(c.username.toLowerCase()));
 
+        bodyEl.classList.toggle('org-mb-manage', canManage);
+
         bodyEl.innerHTML = `
             ${canManage ? `
                 <form id="org-add-mem-form" style="padding-bottom:12px; margin-bottom:12px; border-bottom:1px solid var(--line);">
                     <div class="form-grid-2">
                         <div class="field-group">
-                            <label class="field-label" for="org-add-uname">${L('AGGIUNGI UTENTE (USERNAME)', 'ADD USER (USERNAME)', 'AÑADIR USUARIO (USERNAME)')}</label>
-                            <input type="text" id="org-add-uname" list="org-cand-dl" class="field-input" required placeholder="${L('Digita o scegli username...', 'Type or pick username...', 'Escribe o elige un usuario...')}">
-                            <datalist id="org-cand-dl">
-                                ${availCandidates.map(c => `<option value="${esc(c.username)}">${esc(c.full_name ? `${c.username} — ${c.full_name}` : c.username)}</option>`).join('')}
-                            </datalist>
+                            <label class="field-label" for="org-add-uname">${L('AGGIUNGI UTENTE (USERNAME / NOME)', 'ADD USER (USERNAME / NAME)', 'AÑADIR USUARIO (USERNAME / NOMBRE)')}</label>
+                            <div class="org-ac-wrap">
+                                <input type="text" id="org-add-uname" class="field-input org-ac-input" required autocomplete="off" spellcheck="false"
+                                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="org-ac-list"
+                                       placeholder="${L('Clicca o digita username / nome...', 'Click or type username / name...', 'Haz clic o escribe usuario / nombre...')}">
+                                <button type="button" id="org-ac-clear" class="org-ac-clear hidden" tabindex="-1" aria-label="${L('Pulisci', 'Clear', 'Limpiar')}">✕</button>
+                                <div id="org-ac-list" class="org-ac-list hidden" role="listbox"></div>
+                            </div>
                         </div>
                         <div class="field-group">
                             <label class="field-label" for="org-add-role">${L('RUOLO', 'ROLE', 'ROL')}</label>
@@ -544,6 +748,15 @@ async function refreshMembersModalBody(org) {
                     toast(err.message, 'error');
                 }
             });
+        }
+
+        if (canManage) {
+            setupUserAutocomplete(
+                document.getElementById('org-add-uname'),
+                document.getElementById('org-ac-list'),
+                document.getElementById('org-ac-clear'),
+                availCandidates
+            );
         }
 
         document.getElementById('org-add-mem-form')?.addEventListener('submit', async (ev) => {

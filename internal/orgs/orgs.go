@@ -48,9 +48,10 @@ type Member struct {
 }
 
 type UserCandidate struct {
-	ID       int64  `json:"id"`
-	Username string `json:"username"`
-	FullName string `json:"full_name"`
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	FullName     string `json:"full_name"`
+	Organization string `json:"organization,omitempty"`
 }
 
 type HubSummary struct {
@@ -551,11 +552,38 @@ func (s *Service) handleCandidates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := s.DB.Query(`
-		SELECT id, username, full_name
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	orgID, _ := strconv.ParseInt(strings.TrimSpace(r.URL.Query().Get("org_id")), 10, 64)
+
+	where := []string{"LOWER(username) <> 'demo'", "is_approved = 1"}
+	args := []any{}
+
+	if orgID > 0 {
+		where = append(where, "NOT EXISTS (SELECT 1 FROM organization_members m WHERE m.org_id = ? AND m.user_id = users.id)")
+		args = append(args, orgID)
+	}
+
+	orderBy := "LOWER(username) ASC"
+	limitClause := ""
+	if q != "" {
+		like := "%" + strings.ToLower(q) + "%"
+		prefix := strings.ToLower(q) + "%"
+		where = append(where, "(LOWER(username) LIKE ? OR LOWER(full_name) LIKE ? OR LOWER(organization) LIKE ?)")
+		args = append(args, like, like, like)
+		orderBy = "CASE WHEN LOWER(username) LIKE ? THEN 0 WHEN LOWER(full_name) LIKE ? THEN 1 ELSE 2 END, LOWER(username) ASC"
+		args = append(args, prefix, prefix)
+		limitClause = " LIMIT 25"
+	}
+
+	query := fmt.Sprintf(`
+		SELECT id, username, full_name, organization
 		FROM users
-		WHERE LOWER(username) <> 'demo'
-		ORDER BY LOWER(username) ASC`)
+		WHERE %s
+		ORDER BY %s%s`,
+		strings.Join(where, " AND "), orderBy, limitClause,
+	)
+
+	rows, err := s.DB.Query(query, args...)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore caricamento utenti")
 		return
@@ -565,7 +593,7 @@ func (s *Service) handleCandidates(w http.ResponseWriter, r *http.Request) {
 	items := []UserCandidate{}
 	for rows.Next() {
 		var c UserCandidate
-		if rows.Scan(&c.ID, &c.Username, &c.FullName) == nil {
+		if rows.Scan(&c.ID, &c.Username, &c.FullName, &c.Organization) == nil {
 			items = append(items, c)
 		}
 	}
