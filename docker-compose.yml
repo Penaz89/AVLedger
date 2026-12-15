@@ -12,7 +12,7 @@ services:
     ports:
       - "${AVLEDGER_PORT:-8090}:8080"
     volumes:
-      # Persistent SQLite database (/app/data/avledger.db) and automatic backups (/app/data/backups)
+      # Persistent SQLite database (/app/data/avledger.db), note attachments (/app/data/attachments) and automatic backups (/app/data/backups)
       - avledger_data:/app/data
     environment:
       # ── Core & Network ──
@@ -30,6 +30,11 @@ services:
       - BACKUP_INTERVAL_HOURS=24
       # Days to retain automatic backups (manual snapshots are always kept)
       - BACKUP_RETENTION_DAYS=14
+
+      # ── Note Photo & PDF Attachments ──
+      - ATTACHMENTS_DIR=/app/data/attachments
+      # Maximum upload size per attachment file in MB (1–50)
+      - MAX_ATTACHMENT_MB=10
 
       # ── Managed Demo Sandbox (demo / demo) ──
       # Set to false for private production deployments without the demo account

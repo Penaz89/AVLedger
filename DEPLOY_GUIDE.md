@@ -61,6 +61,7 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
   - `open`: instant sign-up *(recommended with `MAX_USERS`, e.g. `MAX_USERS=50`)*.
 - **Admin Support Email (`ADMIN_EMAIL`)**: optional support email shown to logged-in users in Settings and the mobile `MORE` drawer (hidden automatically when left blank).
 - **Automatic SQLite Backups**: `BACKUP_INTERVAL_HOURS=24`, `BACKUP_RETENTION_DAYS=14`, `BACKUP_DIR=/app/data/backups`.
+- **Note Photo & PDF Attachments**: `ATTACHMENTS_DIR=/app/data/attachments` (stored inside the persistent `avledger_data` volume), `MAX_ATTACHMENT_MB=10` (clamped `1`–`50` MB; uploads are disabled on the public `demo` account).
 
 ---
 
@@ -93,6 +94,11 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
    docker start avledger
    curl http://localhost:8090/api/health
    ```
+
+### Method C — Per-User Account Migration (`.ZIP` Bundle, No Admin Required)
+Any individual user can move their entire archive (Profile, Logbook, Fleet, Assessors, Notes & Ref, **all photo/PDF attachments**, Certs, Tooling, and Roster) from one AVLedger server to another directly from **Settings → Data Portability & Account Migration**:
+1. On the source server, click **Migration Bundle (`.ZIP`)** (optionally checking *Include shared Organization Notes, Attachments & Tooling*).
+2. On the new AVLedger server, upload the `.ZIP` bundle (or a standalone `.JSON` export) in the **Import / Migrate** box, review the live dry-run preview, choose **Merge** (skips duplicates) or **Replace**, and click **Run Migration**. Inter-note hyperlinks `(note:ID)` are remapped automatically.
 
 ---
 

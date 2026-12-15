@@ -48,7 +48,7 @@
 
 | | Feature | What You Get |
 | :--- | :--- | :--- |
-| 🔒 | **Zero SaaS Lock-In** | Self-hosted SQLite (WAL mode), automated `VACUUM INTO` hot backups, 1-click live restore, and **per-user personal JSON export** right from Settings. |
+| 🔒 | **Zero SaaS Lock-In & 1-Click Migration** | Self-hosted SQLite (WAL mode), automated `VACUUM INTO` hot backups, 1-click live restore, and **full per-user `.ZIP` Migration Bundles** (export & import all personal data + photo/PDF attachments between AVLedger servers right from Settings, with dry-run preview, Merge/Replace modes, and automatic inter-note link remapping). |
 | 📱 | **Built for the Ramp (Offline PWA & Split-Cockpit Dayshift)** | Installable iOS/Android PWA with 5-tab thumb bar, live UTC/Zulu clock, adaptive horizontal tab scroll hints (`‹ ›` fades & active-tab centering), and **1-tap Nightshift ↔ Split-Cockpit Dayshift** (dark cockpit bezels + high-contrast matte paper workspace for direct sunlight). **Utilities** & **MEL/DD** work 100% offline; operational modules stay readable from cache with Network-First asset updates. |
 | 📥 | **AMOS & Universal CSV Import** | Native 2-step dry-run importer tailored for **Swiss-AS AMOS Experience Reports** (auto-skipping banners/footers, parsing `HH:MM`, sub-ATA, `AC`/`AC Type`) plus custom column mapping. |
 | 📄 | **Pure-Go Vector PDFs** | Built-in PDF 1.4 generator for **Part-66 Maintenance Experience Record** (A4 Landscape), **3 self-declared Personal Experience Cover Sheets** (standalone or prepended as Page 1 in `EN`/`IT`/`ES`), and **trilingual Monthly Roster Timesheets** — zero Chromium or Node bloat. |
@@ -91,11 +91,11 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 | **`MOD-01`** | **LOGBOOK** | `/logbook` | Maintenance Experience Record (`Mech`, `A`, `B1`, `B2`, `C`) with **Part-66 Experience Summary & Personal PDF Cover Sheets**, pure-Go Logbook PDF export, **AMOS / CSV Import Wizard**, ATA 100 Ref, Fleet & Assessors |
 | **`MOD-02`** | **UTILITIES** | `/tools` | Torque & Crowfoot (`+ Drag`), converters & **Refuel Uplift Check**, N₂ tire compensation (`Loaded/Unloaded ±4%`), Hardware/Drill/Socket (`AN/NAS`) & Avionics (`AWG`, Ohm, `M39029`) |
 | **`MOD-03`** | **MEL & DD** | `/mel` | MEL rectification expiry calculator (Cat A/B/C/D) & Deferred Defects expiry calculator (60-day standard / custom) with dual UTC/Local clocks |
-| **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** notes (interactive checklists, tables, **inter-note hyperlinks & backlinks**, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook drafts |
+| **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** notes (interactive checklists, tables, **photo & PDF attachments**, **inter-note hyperlinks & backlinks**, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook drafts |
 | **`MOD-05`** | **CERTS & CURRENCY** | `/certs` | Part-66 AML & recurrent training tracker (HF, EWIS, FTS, badges) + live EASA **6-in-24 month recency** from Logbook |
 | **`MOD-06`** | **TOOLING** | `/tooling` | Personal & organization-shared calibrated tools inventory (torque wrenches, gauges, multimeters) with `DO NOT USE` expiry alerts & 1-click Work Order copy |
 | **`MOD-07`** | **ROSTER** | `/roster` | Multi-shift Supershift-style calendar (e.g. `Day + Overtime` same day), localized default shift types (`IT`/`EN`/`ES`), auto-calculated hours, `5-5`/`7-7` presets, hourly rates & earnings, **trilingual monthly PDF timesheet** & `.ics` export |
-| **`MOD-08`** | **ORG / TEAM** | `/orgs` | Multi-airline guild organizations with Moderators & Leads, invite codes + username onboarding, and shared **Notes & Ref** + **Tooling** spaces |
+| **`MOD-08`** | **ORG / TEAM** | `/orgs` | Multi-airline guild organizations with Moderators & Leads, invite codes + live searchable username autocomplete onboarding, and shared **Notes & Ref** + **Tooling** spaces |
 | **`SYS`** | **ADMIN CONSOLE** | `/admin` | *Admin-only* control panel for Users, Approvals & Registration Invites, Demo reset, SQLite Backup/Restore, and Organizations management |
 
 <details>
@@ -131,6 +131,7 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 ### `MOD-04` · NOTES & REF
 - **Personal & Team-Shared Spaces**: Choose at creation (or edit) whether a note is **`🔒 Personal`** or **`👥 Shared`** with any of your organizations, with quick space filter pills (`ALL`, `PERSONAL`, per-org tabs) and author attribution on shared cards.
 - **Full XSS-Safe Markdown, Interactive Checklists, Inter-Note Links & Backlinks, Built-In Guide & In-Note Find/Filter**: Pure-JS Markdown rendering (headings, bold/italic, inline/fenced code, caution blockquotes, responsive tables, safe external links, **clickable `- [ ]` / `- [x]` checklists** that auto-save directly from cards or the expanded read modal, and **inter-note hyperlinks** via `[Label](note:ID)`, `[[Note Title]]`, or `[[REF/P/N]]` with a toolbar **`🔗` note picker**, `← Back` navigation stack, and automatic **`Linked From` backlinks**), complete with a quick formatting toolbar, collapsible trilingual **`?` Markdown cheatsheet**, live Write/Preview toggle, an **in-note search & filter bar** (`Ctrl+F` / magnifying glass icon) with match highlighting, `↑`/`↓` jump navigation, and **`FILTER`** mode to isolate matching table rows, list items, or paragraphs — plus a **starter Markdown guide note** automatically created for new users (dynamically localized in `IT`/`EN`/`ES` while untouched, and freely editable or deletable).
+- **Photo & PDF Attachments**: Attach wiring diagrams, maintenance photos, or AMM/SB PDF extracts directly to any personal or shared note (up to `10 MB/file`, configurable via `MAX_ATTACHMENT_MB`). Features drag & drop, mobile camera capture, smart client-side photo optimization (preserves original sharpness on technical labels while shrinking large phone photos), full-screen lightbox viewer, `📎 N` card counters, automatic disk cleanup on note/org/user deletion, and upload protection on the public `demo` account.
 - Categorized cards (`NOTE`, `REF`, `P/N`, `DRAFT`), star pinning (`★`), 1-click copy for AMM/IPC/P/N codes, role-aware edit/pin/delete controls (Author, Org `LEAD`, or Admin), and **`→ LOGBOOK`** button (auto-stripping Markdown into clean plain text) to turn any shift note or draft directly into a pre-filled Logbook entry.
 
 ### `MOD-05` · CERTS & CURRENCY
@@ -149,7 +150,7 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 
 ### `MOD-08` · ORG / TEAM
 - **Multi-Organization Membership**: Engineers working across multiple airlines or line/base stations can belong to multiple organizations simultaneously.
-- **Guild Roles & Onboarding**: Administrators appoint **Moderators** (`MOD`) who can create and lead organizations; **Org Leads** & **Admins** can onboard teammates via **copyable/regeneratable Invite Codes** (e.g. `ALP-7K9P3M`) or **direct username assignment**, promote co-Leads, or remove members.
+- **Guild Roles & Onboarding**: Administrators appoint **Moderators** (`MOD`) who can create and lead organizations; **Org Leads** & **Admins** can onboard teammates via **copyable/regeneratable Invite Codes** (e.g. `ALP-7K9P3M`) or a **live searchable username autocomplete combobox** (filtering approved users by username, full name, or organization), promote co-Leads, or remove members.
 - **Safe Org Deletion**: Deleting an organization prompts whether to **keep shared notes & tools by converting them back to Personal** for each original author (default) or **delete them permanently**.
 - **Demo Isolation**: The public `demo` account is strictly blocked from creating, joining, or being added to real organizations.
 
@@ -171,6 +172,7 @@ flowchart LR
     Client["Mobile PWA / Desktop Browser\n(Service Worker + Offline Cache)"] <-->|HTTPS| Proxy["Reverse Proxy\n(NPM / Traefik / Caddy)"]
     Proxy <-->|HTTP :8090| App["AVLedger Single Go Binary\n(Embedded UI · REST API · Pure-Go PDF)"]
     App <-->|WAL Mode| DB[("SQLite DB\n/app/data/avledger.db")]
+    App <-->|Photos & PDFs| Att["Note Attachments\n/app/data/attachments/"]
     App -->|Scheduled VACUUM INTO| Bak["Hot Snapshots\n/app/data/backups/"]
 ```
 
@@ -251,9 +253,10 @@ go test -race -count=1 ./...
 | `BACKUP_DIR` | `<DB_PATH dir>/backups` | Directory for automatic & manual SQLite `VACUUM INTO` snapshots |
 | `BACKUP_INTERVAL_HOURS` | `24` | Automatic snapshot interval in hours (`0` to disable) |
 | `BACKUP_RETENTION_DAYS` | `14` | Days to retain automatic backups (manual snapshots are kept) |
+| `ATTACHMENTS_DIR` | `<DB_PATH dir>/attachments` | Directory storing note photo & PDF attachments (included in `.ZIP` migration bundles) |
+| `MAX_ATTACHMENT_MB` | `10` | Maximum per-file attachment upload size in MB (`1`–`50`) |
 | `DEMO_ENABLED` | `true` | Auto-seed the `demo`/`demo` sandbox account (`false` completely disables demo login, sessions, reset endpoint, and demo UI) |
-| `DEMO_RESET_HOURS` | `24` | Auto-reset interval in
- hours for the `demo` account (`0` to disable) |
+| `DEMO_RESET_HOURS` | `24` | Auto-reset interval in hours for the `demo` account (`0` to disable) |
 | `REGISTRATION_MODE` | `closed` | Self-registration mode: `closed` (admin-only), `invite` (invite code/link required), `approval` (admin approves pending accounts), or `open` (instant sign-up) |
 | `MAX_USERS` | `0` | Optional hard cap on total registered non-demo users (`0` = unlimited) |
 
@@ -266,7 +269,7 @@ go test -race -count=1 ./...
 ├── Dockerfile                  # Hardened multi-stage Alpine static build (non-root 10001:10001)
 ├── docker-compose.yml          # Hardened Portainer-ready stack (read_only, tmpfs, cap_drop, backups, demo)
 ├── internal/
-│   ├── auth/                   # SQLite sessions, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal JSON export
+│   ├── auth/                   # SQLite sessions, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
 │   ├── backup/                 # Automatic SQLite VACUUM INTO backups, retention & 1-click live restore
 │   ├── certs/                  # Certificates/deadlines CRUD + 6/24M recency engine
 │   ├── config/                 # Environment variable loader
@@ -274,7 +277,7 @@ go test -race -count=1 ./...
 │   ├── demo/                   # Managed demo sandbox seeder & automatic periodic reset
 │   ├── hub/                    # Hub module registry, cross-module overview telemetry & Global Search API
 │   ├── logbook/                # Logbook CRUD, stats, Part-66 summary & cover-sheet endpoints, fleet, assessors, AMOS/CSV preview & import wizard, CSV export
-│   ├── notes/                  # Personal & organization-shared shift notes, refs, P/Ns & drafts
+│   ├── notes/                  # Personal & organization-shared shift notes, refs, P/Ns, drafts & photo/PDF attachments
 │   ├── orgs/                   # Multi-airline organizations, invite codes, moderators & member roles
 │   ├── pdf/                    # Pure-Go Logbook, Personal Part-66 Cover Sheet & Roster Monthly Timesheet PDF generators
 │   ├── roster/                 # Multi-shift calendar, rotations, overtime, earnings, PDF & .ics export
