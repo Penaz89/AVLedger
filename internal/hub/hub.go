@@ -205,16 +205,17 @@ type searchLogbookItem struct {
 }
 
 type searchNoteItem struct {
-	ID            int64  `json:"id"`
-	Kind          string `json:"kind"`
-	Title         string `json:"title"`
-	ReferenceCode string `json:"reference_code"`
-	ATA           string `json:"ata"`
-	RegMarks      string `json:"reg_marks"`
-	OrgID         *int64 `json:"org_id"`
-	OrgCode       string `json:"org_code,omitempty"`
-	OrgName       string `json:"org_name,omitempty"`
-	Pinned        bool   `json:"pinned"`
+	ID                int64  `json:"id"`
+	Kind              string `json:"kind"`
+	Title             string `json:"title"`
+	ReferenceCode     string `json:"reference_code"`
+	ATA               string `json:"ata"`
+	RegMarks          string `json:"reg_marks"`
+	OrgID             *int64 `json:"org_id"`
+	OrgCode           string `json:"org_code,omitempty"`
+	OrgName           string `json:"org_name,omitempty"`
+	Pinned            bool   `json:"pinned"`
+	MatchedAttachment string `json:"matched_attachment,omitempty"`
 }
 
 type searchToolItem struct {
@@ -285,10 +286,11 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 			rows.Close()
 		}
 
-		// 2. Notes & Ref (personal + accessible orgs)
+		// 2. Notes & Ref (personal + accessible orgs, including attachment filenames)
 		if rows, err := s.DB.Query(`
 			SELECT n.id, n.kind, n.title, n.reference_code, n.ata, n.reg_marks,
-			       n.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''), n.pinned
+			       n.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''), n.pinned,
+			       COALESCE((SELECT na.orig_name FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ? ORDER BY na.id ASC LIMIT 1), '')
 			FROM user_notes n
 			LEFT JOIN organizations o ON o.id = n.org_id
 			LEFT JOIN organization_members mym ON mym.org_id = n.org_id AND mym.user_id = ?
@@ -296,16 +298,17 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 			  AND (
 			      n.title LIKE ? OR n.body LIKE ? OR n.reference_code LIKE ? OR
 			      n.ata LIKE ? OR n.reg_marks LIKE ? OR n.aircraft_type LIKE ? OR
-			      COALESCE(o.name, '') LIKE ? OR COALESCE(o.code, '') LIKE ?
+			      COALESCE(o.name, '') LIKE ? OR COALESCE(o.code, '') LIKE ? OR
+			      EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ?)
 			  )
 			ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC
 			LIMIT 6`,
-			u.ID, u.ID, like, like, like, like, like, like, like, like,
+			like, u.ID, u.ID, like, like, like, like, like, like, like, like, like,
 		); err == nil {
 			for rows.Next() {
 				var it searchNoteItem
 				var orgID sql.NullInt64
-				if rows.Scan(&it.ID, &it.Kind, &it.Title, &it.ReferenceCode, &it.ATA, &it.RegMarks, &orgID, &it.OrgCode, &it.OrgName, &it.Pinned) == nil {
+				if rows.Scan(&it.ID, &it.Kind, &it.Title, &it.ReferenceCode, &it.ATA, &it.RegMarks, &orgID, &it.OrgCode, &it.OrgName, &it.Pinned, &it.MatchedAttachment) == nil {
 					if orgID.Valid {
 						v := orgID.Int64
 						it.OrgID = &v

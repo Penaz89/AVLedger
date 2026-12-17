@@ -162,9 +162,10 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		where = append(where, `(
 			n.title LIKE ? OR n.body LIKE ? OR n.reference_code LIKE ? OR
 			n.ata LIKE ? OR n.aircraft_type LIKE ? OR n.reg_marks LIKE ? OR
-			COALESCE(o.name, '') LIKE ? OR COALESCE(a.username, '') LIKE ? OR COALESCE(a.full_name, '') LIKE ?
+			COALESCE(o.name, '') LIKE ? OR COALESCE(a.username, '') LIKE ? OR COALESCE(a.full_name, '') LIKE ? OR
+			EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ?)
 		)`)
-		args = append(args, like, like, like, like, like, like, like, like, like)
+		args = append(args, like, like, like, like, like, like, like, like, like, like)
 	}
 	if kind := strings.ToUpper(strings.TrimSpace(q.Get("kind"))); kind != "" && kind != "ALL" {
 		where = append(where, "n.kind = ?")

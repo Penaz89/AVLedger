@@ -140,7 +140,7 @@ export function openGlobalSearch(ctx) {
                 ? L('Guida rapida Markdown & Notes', 'Markdown & Notes Quick Guide', 'Guía rápida de Markdown y Notas')
                 : n.title;
             const orgPill = n.org_id ? `<span class="badge badge-org">👥 ${esc(n.org_code || n.org_name)}</span>` : '';
-            const meta = [n.reference_code, n.ata ? `ATA ${n.ata}` : '', n.reg_marks].filter(Boolean).join(' · ');
+            const meta = [n.reference_code, n.ata ? `ATA ${n.ata}` : '', n.reg_marks, n.matched_attachment ? `📎 ${n.matched_attachment}` : ''].filter(Boolean).join(' · ');
             return `
                 <button type="button" class="gsearch-item" data-gs-idx="${idx}">
                     <span class="gsearch-item-icon">✎</span>

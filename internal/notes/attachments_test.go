@@ -299,6 +299,34 @@ func TestNoteAttachmentsUploadSecurityAndCleanup(t *testing.T) {
 		t.Fatalf("expected 2 attachments on note, got %+v", foundNote)
 	}
 
+	// 7b. GET /api/notes?q=<attachment_name> finds note by attachment filename (and enforces isolation)
+	reqSearch, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/notes?q=pinout", nil)
+	reqSearch.AddCookie(adminCk)
+	respSearch, err := http.DefaultClient.Do(reqSearch)
+	if err != nil {
+		t.Fatalf("search notes by attachment: %v", err)
+	}
+	var searchOut struct {
+		Notes []notes.Note `json:"notes"`
+	}
+	_ = json.NewDecoder(respSearch.Body).Decode(&searchOut)
+	respSearch.Body.Close()
+	if len(searchOut.Notes) != 1 || searchOut.Notes[0].ID != adminNoteID {
+		t.Fatalf("expected note %d when searching by attachment 'pinout', got %+v", adminNoteID, searchOut.Notes)
+	}
+
+	reqSearchOther, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/notes?q=pinout", nil)
+	reqSearchOther.AddCookie(tech1Ck)
+	respSearchOther, _ := http.DefaultClient.Do(reqSearchOther)
+	var searchOtherOut struct {
+		Notes []notes.Note `json:"notes"`
+	}
+	_ = json.NewDecoder(respSearchOther.Body).Decode(&searchOtherOut)
+	respSearchOther.Body.Close()
+	if len(searchOtherOut.Notes) != 0 {
+		t.Fatalf("expected 0 notes for unauthorized user searching 'pinout', got %+v", searchOtherOut.Notes)
+	}
+
 	// 8. Delete single attachment removes physical file (1 left on disk)
 	reqDelAtt, _ := http.NewRequest(http.MethodDelete, fmt.Sprintf("%s/api/notes/attachments/%d", srv.URL, pngRes.Attachment.ID), nil)
 	reqDelAtt.AddCookie(adminCk)

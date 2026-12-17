@@ -680,6 +680,7 @@ function getNoteIndex() {
             org_name: raw.org_name || '',
             ata: raw.ata || '',
             reg_marks: raw.reg_marks || '',
+            attachment_names: Array.isArray(raw.attachments) ? raw.attachments.map(a => a.orig_name || '').join(' ') : '',
         };
     });
 }
@@ -755,7 +756,7 @@ function renderShell(root) {
             <div class="filters-row">
                 <div class="filter-search-wrap">
                     <label class="field-label" for="nt-search">${L('SEARCH', 'SEARCH', 'BUSCAR')}</label>
-                    <input type="text" id="nt-search" class="field-input" value="${esc(state.filters.q)}" placeholder="${L('Cerca titolo, codice AMM/FIM/IPC, P/N, ATA, aeromobile, organizzazione, autore...', 'Search title, AMM/FIM/IPC ref, P/N, ATA, aircraft, organization, author...', 'Buscar título, ref. AMM/FIM/IPC, P/N, ATA, aeronave, organización, autor...')}">
+                    <input type="text" id="nt-search" class="field-input" value="${esc(state.filters.q)}" placeholder="${L('Cerca titolo, AMM/FIM/IPC, P/N, ATA, aeromobile, allegati, organizzazione, autore...', 'Search title, AMM/FIM/IPC ref, P/N, ATA, aircraft, attachments, organization, author...', 'Buscar título, ref. AMM/FIM/IPC, P/N, ATA, aeronave, adjuntos, organización, autor...')}">
                 </div>
             </div>
             <div class="filter-pills-row hidden" id="nt-scope-pills" style="margin-bottom:6px;"></div>
@@ -1691,7 +1692,7 @@ function openNoteModal(rawNote) {
                                     <button type="button" class="btn-ghost btn-sm" id="nt-att-cam-btn">📷 ${L('SCATTA FOTO', 'TAKE PHOTO', 'HACER FOTO')}</button>
                                 </div>
                                 <div class="dim-small" id="nt-att-hint">
-                                    ${L(`Trascina file qui · JPG/PNG/WebP/PDF · max ${state.maxAttachmentMB} MB · foto ottimizzate auto`, `Drop files here · JPG/PNG/WebP/PDF · max ${state.maxAttachmentMB} MB · auto photo optimization`, `Arrastra archivos aquí · JPG/PNG/WebP/PDF · máx. ${state.maxAttachmentMB} MB · fotos optimizadas auto`)}
+                                    ${L(`Trascina o incolla (Ctrl+V) · JPG/PNG/WebP/PDF · max ${state.maxAttachmentMB} MB · foto ottimizzate auto`, `Drop or paste (Ctrl+V) · JPG/PNG/WebP/PDF · max ${state.maxAttachmentMB} MB · auto photo optimization`, `Arrastra o pega (Ctrl+V) · JPG/PNG/WebP/PDF · máx. ${state.maxAttachmentMB} MB · fotos optimizadas auto`)}
                                 </div>
                             </div>
                         ` : `
@@ -1731,7 +1732,71 @@ function openNoteModal(rawNote) {
             if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
         }
     };
+    const normalizePastedFile = (file, index = 0) => {
+        const orig = (file?.name || '').trim();
+        const isGeneric = !orig || /^(image|blob|screenshot|clipboard)(\.[a-z0-9]+)?$/i.test(orig);
+        if (!isGeneric) return file;
+        const mime = (file?.type || '').toLowerCase();
+        const ext = mime === 'image/jpeg' ? '.jpg'
+            : mime === 'image/webp' ? '.webp'
+            : mime === 'application/pdf' ? '.pdf'
+            : '.png';
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+        const suffix = index > 0 ? `_${index + 1}` : '';
+        const nextName = `screenshot_${stamp}${suffix}${ext}`;
+        try {
+            return new File([file], nextName, { type: file.type || 'image/png', lastModified: Date.now() });
+        } catch {
+            return file;
+        }
+    };
+    const onEditorPaste = async (ev) => {
+        if (!document.getElementById('nt-form')) {
+            document.removeEventListener('paste', onEditorPaste);
+            return;
+        }
+        const cd = ev.clipboardData;
+        if (!cd) return;
+        const pasted = [];
+        if (cd.items && cd.items.length > 0) {
+            for (const item of Array.from(cd.items)) {
+                if (item.kind === 'file') {
+                    const f = item.getAsFile();
+                    if (f) pasted.push(f);
+                }
+            }
+        }
+        if (pasted.length === 0 && cd.files && cd.files.length > 0) {
+            for (const f of Array.from(cd.files)) pasted.push(f);
+        }
+        if (pasted.length === 0) return;
+
+        if (!state.canUploadAttachments) {
+            if (!cd.getData('text/plain')) ev.preventDefault();
+            toast(L('Upload di foto e PDF disabilitato sull\'account demo pubblico.', 'Photo & PDF uploads are disabled on the public demo account.', 'La subida de fotos y PDF está deshabilitada en la cuenta demo pública.'), 'warn');
+            return;
+        }
+
+        ev.preventDefault();
+        const beforeCount = pendingFiles.length;
+        const named = pasted.map((f, i) => normalizePastedFile(f, i));
+        await enqueueFiles(named);
+        const added = pendingFiles.length - beforeCount;
+        if (added > 0) {
+            toast(
+                added === 1
+                    ? L('Screenshot / allegato incollato', 'Screenshot / attachment pasted', 'Captura / adjunto pegado')
+                    : L(`${added} allegati incollati`, `${added} attachments pasted`, `${added} adjuntos pegados`),
+                'ok'
+            );
+        }
+    };
+    document.addEventListener('paste', onEditorPaste);
+
     const closeEditorModal = () => {
+        document.removeEventListener('paste', onEditorPaste);
         cleanupPendingPreviews();
         closeModal();
     };
@@ -1944,7 +2009,7 @@ function openNoteModal(rawNote) {
         const candidates = getNoteIndex().filter(item => {
             if (isEdit && Number(item.id) === Number(note.id)) return false;
             if (!q) return true;
-            const hay = `${item.title} ${item.rawTitle} ${item.reference_code} ${item.ata} ${item.reg_marks} ${item.org_code} ${item.org_name}`.toLowerCase();
+            const hay = `${item.title} ${item.rawTitle} ${item.reference_code} ${item.ata} ${item.reg_marks} ${item.org_code} ${item.org_name} ${item.attachment_names || ''}`.toLowerCase();
             return hay.includes(q);
         });
 

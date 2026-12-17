@@ -137,4 +137,38 @@ func TestGlobalSearchAcrossModulesAndIsolation(t *testing.T) {
 	if len(res2.Logbook) != 0 || len(res2.Notes) != 1 || len(res2.Tooling) != 1 || len(res2.Certs) != 0 || len(res2.Roster) != 0 || res2.Total != 2 {
 		t.Fatalf("expected strict isolation (only 1 shared note + 1 shared tool) for tech2, got %+v", res2)
 	}
+
+	// Global search also matches notes by attachment filename & returns matched_attachment (with strict isolation)
+	var privNoteID, sharedNoteID, adminID int64
+	_ = conn.QueryRow(`SELECT id FROM users WHERE username = 'admin'`).Scan(&adminID)
+	_ = conn.QueryRow(`SELECT id FROM user_notes WHERE title = 'Private EC-MTD note'`).Scan(&privNoteID)
+	_ = conn.QueryRow(`SELECT id FROM user_notes WHERE title = 'Shared EC-MTD AMM'`).Scan(&sharedNoteID)
+	_, _ = conn.Exec(`INSERT INTO note_attachments (note_id, user_id, orig_name, stored_name, mime_type, size_bytes) VALUES (?, ?, 'WDM_29_11_Private.pdf', 'p1.pdf', 'application/pdf', 120)`, privNoteID, adminID)
+	_, _ = conn.Exec(`INSERT INTO note_attachments (note_id, user_id, orig_name, stored_name, mime_type, size_bytes) VALUES (?, ?, 'WDM_29_11_Shared.pdf', 's1.pdf', 'application/pdf', 120)`, sharedNoteID, adminID)
+
+	r = do(adminCk, "GET", "/api/hub/search?q=WDM_29_11", "")
+	var attRes struct {
+		Notes []struct {
+			ID                int64  `json:"id"`
+			MatchedAttachment string `json:"matched_attachment"`
+		} `json:"notes"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&attRes)
+	r.Body.Close()
+	if len(attRes.Notes) != 2 || !strings.Contains(attRes.Notes[0].MatchedAttachment, "WDM_29_11") {
+		t.Fatalf("expected 2 attachment-matched notes for admin, got %+v", attRes.Notes)
+	}
+
+	r = do(tech2Ck, "GET", "/api/hub/search?q=WDM_29_11", "")
+	var attRes2 struct {
+		Notes []struct {
+			ID                int64  `json:"id"`
+			MatchedAttachment string `json:"matched_attachment"`
+		} `json:"notes"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&attRes2)
+	r.Body.Close()
+	if len(attRes2.Notes) != 1 || attRes2.Notes[0].ID != sharedNoteID || attRes2.Notes[0].MatchedAttachment != "WDM_29_11_Shared.pdf" {
+		t.Fatalf("expected only shared attachment match for tech2, got %+v", attRes2.Notes)
+	}
 }
