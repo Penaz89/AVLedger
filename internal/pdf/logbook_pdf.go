@@ -22,11 +22,12 @@ type LogbookRow struct {
 }
 
 type LogbookOptions struct {
-	EngineerName  string
-	LicenceNumber string
-	ExportDate    string // DD/MM/YYYY; defaults to today
-	PadEmptyRows  bool   // Pad page with blank zebra rows (10-row sheet layout)
-	CoverSheet    *Part66SummaryData
+	EngineerName    string
+	LicenceNumber   string
+	ExportDate      string // DD/MM/YYYY; defaults to today
+	PadEmptyRows    bool   // Pad page with blank zebra rows (10-row sheet layout)
+	HideStampColumn bool   // Omit STAMP / SIGNATURE column (personal log layout, wider TASK DETAIL)
+	CoverSheet      *Part66SummaryData
 }
 
 type columnSpec struct {
@@ -77,6 +78,27 @@ var logbookColumns = []columnSpec{
 	{HeaderLines: []string{"STAMP /", "SIGNATURE"}, Width: 76.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
 }
 
+// 10-column personal log layout (exact same 785.89 pt total width; redistributes STAMP / SIGNATURE width to TASK DETAIL, A/C, VERIFIED BY).
+var logbookColumnsNoStamp = []columnSpec{
+	{HeaderLines: []string{"DATE"}, Width: 50.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"AIRCRAFT /", "ENGINE TYPE"}, Width: 95.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"REG", "MARKS"}, Width: 46.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"TASK DETAIL"}, Width: 232.89, Align: "left", Font: FontOblique, FontSize: 6.3, LineHeight: 7.5},
+	{HeaderLines: []string{"CATEGORY", "(A,B1,B2,C)"}, Width: 48.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"JOB TYPE"}, Width: 42.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"ATA"}, Width: 32.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"WORK ORDER", "NUMBER"}, Width: 64.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"DURATION", "(HOURS)"}, Width: 48.0, Align: "center", Font: FontRegular, FontSize: 7.5, LineHeight: 9.0},
+	{HeaderLines: []string{"VERIFIED BY", "(AUTH / AML)"}, Width: 128.0, Align: "left", Font: FontOblique, FontSize: 7.5, LineHeight: 9.0},
+}
+
+func activeLogbookColumns(hideStamp bool) []columnSpec {
+	if hideStamp {
+		return logbookColumnsNoStamp
+	}
+	return logbookColumns
+}
+
 type preparedRow struct {
 	cells  [][]string
 	height float64
@@ -118,7 +140,7 @@ func formatAircraftCell(raw string) string {
 	return s
 }
 
-func prepareRow(r LogbookRow) preparedRow {
+func prepareRow(r LogbookRow, cols []columnSpec) preparedRow {
 	values := []string{
 		formatDisplayDate(r.Date),
 		formatAircraftCell(r.AircraftType),
@@ -133,12 +155,15 @@ func prepareRow(r LogbookRow) preparedRow {
 		"", // STAMP / SIGNATURE
 	}
 
-	cells := make([][]string, len(logbookColumns))
+	cells := make([][]string, len(cols))
 	maxH := defaultRowH
 	const padX = 3.5
 	const padY = 3.2
 
-	for i, col := range logbookColumns {
+	for i, col := range cols {
+		if i >= len(values) {
+			break
+		}
 		val := values[i]
 		if val == "" {
 			continue
@@ -160,15 +185,16 @@ func prepareRow(r LogbookRow) preparedRow {
 	return preparedRow{cells: cells, height: maxH}
 }
 
-func emptyPreparedRow() preparedRow {
+func emptyPreparedRow(numCols int) preparedRow {
 	return preparedRow{
-		cells:  make([][]string, len(logbookColumns)),
+		cells:  make([][]string, numCols),
 		height: defaultRowH,
 	}
 }
 
 // GenerateLogbookPDF creates an EASA Part-66 "MAINTENANCE EXPERIENCE RECORD" landscape A4 PDF.
 func GenerateLogbookPDF(rows []LogbookRow, opts LogbookOptions) []byte {
+	cols := activeLogbookColumns(opts.HideStampColumn)
 	exportDate := strings.TrimSpace(opts.ExportDate)
 	if exportDate == "" {
 		exportDate = time.Now().Format("02/01/2006")
@@ -183,7 +209,7 @@ func GenerateLogbookPDF(rows []LogbookRow, opts LogbookOptions) []byte {
 	usedH := 0.0
 
 	for _, r := range rows {
-		pr := prepareRow(r)
+		pr := prepareRow(r, cols)
 		if len(currentPage) > 0 && (usedH+pr.height > availableH+0.1 || len(currentPage) >= rowsPerStdPage) {
 			pages = append(pages, currentPage)
 			currentPage = nil
@@ -205,7 +231,7 @@ func GenerateLogbookPDF(rows []LogbookRow, opts LogbookOptions) []byte {
 				sum += pr.height
 			}
 			for len(pages[pi]) < rowsPerStdPage && sum+defaultRowH <= availableH+0.5 {
-				pages[pi] = append(pages[pi], emptyPreparedRow())
+				pages[pi] = append(pages[pi], emptyPreparedRow(len(cols)))
 				sum += defaultRowH
 			}
 		}
@@ -222,8 +248,8 @@ func GenerateLogbookPDF(rows []LogbookRow, opts LogbookOptions) []byte {
 	for pageIdx, pageRows := range pages {
 		pg := doc.AddPage()
 		drawPageHeader(pg)
-		drawTableHeader(pg)
-		drawTableRows(pg, pageRows)
+		drawTableHeader(pg, cols)
+		drawTableRows(pg, pageRows, cols)
 		drawPageFooter(pg, opts, exportDate, pageIdx+1, totalPages)
 	}
 
@@ -243,7 +269,7 @@ func drawPageHeader(pg *Page) {
 	pg.FillRect(xRight-logoW-1.0, 529.5, logoW+2.0, 2.3, colorLogoBar)
 }
 
-func drawTableHeader(pg *Page) {
+func drawTableHeader(pg *Page, cols []columnSpec) {
 	tableW := pageW - marginX*2
 	headerBotY := tableTopY - headerH
 
@@ -252,7 +278,7 @@ func drawTableHeader(pg *Page) {
 
 	// Column titles & vertical separators
 	x := marginX
-	for i, col := range logbookColumns {
+	for i, col := range cols {
 		cx := x + col.Width/2.0
 		nLines := len(col.HeaderLines)
 		lineStep := 10.5
@@ -277,7 +303,7 @@ func drawTableHeader(pg *Page) {
 	pg.StrokeRect(marginX, headerBotY, tableW, headerH, colorBorder, 0.65)
 }
 
-func drawTableRows(pg *Page, pageRows []preparedRow) {
+func drawTableRows(pg *Page, pageRows []preparedRow, cols []columnSpec) {
 	tableW := pageW - marginX*2
 
 	// Pass 1: Row background fills and cell text
@@ -295,7 +321,7 @@ func drawTableRows(pg *Page, pageRows []preparedRow) {
 
 		x := marginX
 		const padX = 4.0
-		for ci, col := range logbookColumns {
+		for ci, col := range cols {
 			lines := pr.cells[ci]
 			if len(lines) > 0 {
 				blockH := float64(len(lines)-1) * col.LineHeight
@@ -328,7 +354,7 @@ func drawTableRows(pg *Page, pageRows []preparedRow) {
 
 	// Vertical column dividers spanning full body height
 	x := marginX
-	for ci, col := range logbookColumns {
+	for ci, col := range cols {
 		if ci > 0 {
 			pg.DrawLine(x, finalBotY, x, tableBodyTopY, colorBorder, 0.6)
 		}

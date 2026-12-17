@@ -620,6 +620,7 @@ func (s *Service) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 	if strings.EqualFold(q.Get("pad"), "false") || q.Get("pad") == "0" {
 		pad = false
 	}
+	hideStamp := strings.EqualFold(q.Get("hide_stamp"), "true") || q.Get("hide_stamp") == "1"
 
 	var coverSheet *pdf.Part66SummaryData
 	if strings.EqualFold(q.Get("include_cover"), "true") || q.Get("include_cover") == "1" {
@@ -635,11 +636,12 @@ func (s *Service) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pdfBytes := pdf.GenerateLogbookPDF(rows, pdf.LogbookOptions{
-		EngineerName:  name,
-		LicenceNumber: licence,
-		ExportDate:    exportDate,
-		PadEmptyRows:  pad,
-		CoverSheet:    coverSheet,
+		EngineerName:    name,
+		LicenceNumber:   licence,
+		ExportDate:      exportDate,
+		PadEmptyRows:    pad,
+		HideStampColumn: hideStamp,
+		CoverSheet:      coverSheet,
 	})
 
 	filename := fmt.Sprintf("AVLedger_Logbook_%s.pdf", time.Now().Format("2006-01-02"))
@@ -648,11 +650,26 @@ func (s *Service) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 		disposition = "inline"
 	}
 
-	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Type", pdfResponseContentType(r, disposition))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Vary", "Cookie, User-Agent")
+	if disposition == "attachment" {
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, disposition, filename))
 	w.Header().Set("Content-Length", strconv.Itoa(len(pdfBytes)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(pdfBytes)
+}
+
+func pdfResponseContentType(r *http.Request, disposition string) string {
+	if disposition == "attachment" {
+		ua := r.UserAgent()
+		if strings.Contains(ua, "Android") && (strings.Contains(ua, "Firefox/") || strings.Contains(ua, "Gecko/")) {
+			return "application/octet-stream"
+		}
+	}
+	return "application/pdf"
 }
 
 func (s *Service) handleExportCSV(w http.ResponseWriter, r *http.Request) {

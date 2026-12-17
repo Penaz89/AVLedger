@@ -1400,8 +1400,19 @@ func (s *Service) handleExportPDF(w http.ResponseWriter, r *http.Request) {
 	})
 
 	filename := fmt.Sprintf("AVLedger_Roster_%04d-%02d.pdf", year, month)
-	w.Header().Set("Content-Type", "application/pdf")
+	ct := "application/pdf"
+	if disposition == "attachment" {
+		ua := r.UserAgent()
+		if strings.Contains(ua, "Android") && (strings.Contains(ua, "Firefox/") || strings.Contains(ua, "Gecko/")) {
+			ct = "application/octet-stream"
+		}
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Vary", "Cookie, User-Agent")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, disposition, filename))
+	w.Header().Set("Content-Length", strconv.Itoa(len(out)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(out)
 }

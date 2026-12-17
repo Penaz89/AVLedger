@@ -236,6 +236,10 @@ function renderShell(root) {
                         <button type="button" class="btn-amber" id="sum-btn-package">↓ ${L('COPERTINA + LOGBOOK PDF', 'COVER + LOGBOOK PDF', 'PORTADA + LOGBOOK PDF')}</button>
                     </div>
                 </div>
+                <label class="check-row" style="margin-top:8px;">
+                    <input type="checkbox" id="sum-hide-stamp" ${loadHideStampPref() ? 'checked' : ''}>
+                    <span>${L('Escludi colonna STAMP / SIGNATURE dal Logbook PDF (uso personale)', 'Exclude STAMP / SIGNATURE column from Logbook PDF (personal log)', 'Excluir columna STAMP / SIGNATURE del Logbook PDF (uso personal)')}</span>
+                </label>
                 <div id="sum-template-hint" class="sum-template-hint"></div>
             </div>
 
@@ -996,6 +1000,7 @@ function buildSummaryPdfUrl({ inline = false, includeLogbook = false } = {}) {
     if (includeLogbook) {
         p.set('include_logbook', '1');
         p.set('pad', 'true');
+        if (loadHideStampPref()) p.set('hide_stamp', '1');
     }
     if (inline) p.set('inline', '1');
     return `/api/logbook/export/summary-pdf?${p.toString()}`;
@@ -1031,6 +1036,9 @@ function bindSummaryControls() {
     });
     document.getElementById('sum-pdf-lang')?.addEventListener('change', (e) => {
         state.summaryFilters.lang = e.target.value;
+    });
+    document.getElementById('sum-hide-stamp')?.addEventListener('change', (e) => {
+        saveHideStampPref(e.target.checked);
     });
     renderSummaryTemplateHint();
 
@@ -2239,6 +2247,11 @@ function openExportPDFModal(defaultScope = null) {
                     <input type="checkbox" id="pdf-pad" checked>
                     <span>${esc(t('pdf_pad'))}</span>
                 </label>
+
+                <label class="check-row" style="margin-top:8px;">
+                    <input type="checkbox" id="pdf-hide-stamp" ${loadHideStampPref() ? 'checked' : ''}>
+                    <span>${L('Escludi colonna STAMP / SIGNATURE (uso personale)', 'Exclude STAMP / SIGNATURE column (personal log)', 'Excluir columna STAMP / SIGNATURE (uso personal)')}</span>
+                </label>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-ghost" id="pdf-cancel">${esc(t('btn_cancel'))}</button>
@@ -2250,6 +2263,11 @@ function openExportPDFModal(defaultScope = null) {
 
     document.getElementById('pdf-include-cover')?.addEventListener('change', (e) => {
         document.getElementById('pdf-cover-opts')?.classList.toggle('hidden', !e.target.checked);
+    });
+    document.getElementById('pdf-hide-stamp')?.addEventListener('change', (e) => {
+        saveHideStampPref(e.target.checked);
+        const sumCb = document.getElementById('sum-hide-stamp');
+        if (sumCb) sumCb.checked = e.target.checked;
     });
 
     const buildPdfUrl = (inline) => {
@@ -2270,6 +2288,9 @@ function openExportPDFModal(defaultScope = null) {
         p.set('licence', document.getElementById('pdf-licence').value.trim());
         p.set('export_date', document.getElementById('pdf-date').value);
         p.set('pad', document.getElementById('pdf-pad').checked ? 'true' : 'false');
+        if (document.getElementById('pdf-hide-stamp')?.checked) {
+            p.set('hide_stamp', '1');
+        }
         if (document.getElementById('pdf-include-cover')?.checked) {
             p.set('include_cover', '1');
             p.set('purpose', document.getElementById('pdf-cover-purpose')?.value || state.summaryFilters.purpose);
@@ -2301,6 +2322,22 @@ function openExportPDFModal(defaultScope = null) {
             if (btn) btn.disabled = false;
         }
     });
+}
+
+function loadHideStampPref() {
+    try {
+        return localStorage.getItem('avledger_pdf_hide_stamp') === '1';
+    } catch {
+        return false;
+    }
+}
+
+function saveHideStampPref(val) {
+    try {
+        localStorage.setItem('avledger_pdf_hide_stamp', val ? '1' : '0');
+    } catch {
+        // ignore storage quota errors
+    }
 }
 
 function loadImportPrefs() {

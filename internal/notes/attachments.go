@@ -102,6 +102,11 @@ func sanitizeOrigFilename(raw, fallbackExt string) string {
 	return clean
 }
 
+func isGeckoAndroid(r *http.Request) bool {
+	ua := r.UserAgent()
+	return strings.Contains(ua, "Android") && (strings.Contains(ua, "Firefox/") || strings.Contains(ua, "Gecko/"))
+}
+
 func asciiFallbackFilename(name, fallbackExt string) string {
 	var b strings.Builder
 	for _, r := range name {
@@ -425,12 +430,23 @@ func (s *Service) handleServeAttachment(w http.ResponseWriter, r *http.Request) 
 	}
 	extFallback := filepath.Ext(storedName)
 	safeName := sanitizeOrigFilename(origName, extFallback)
+	if extFallback != "" && filepath.Ext(safeName) == "" {
+		safeName += extFallback
+	}
 
-	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Vary", "Cookie")
+	w.Header().Set("Vary", "Cookie, User-Agent")
 
 	if isDownload {
+		ct := mimeType
+		// Firefox for Android (GeckoView) installed PWAs intercept Content-Type: application/pdf
+		// even with Content-Disposition: attachment, stalling on about:blank instead of downloading.
+		// Serving PDFs as application/octet-stream + nosniff forces Firefox Android's DownloadManager
+		// while preserving the exact .pdf filename from Content-Disposition.
+		if mimeType == "application/pdf" && isGeckoAndroid(r) {
+			ct = "application/octet-stream"
+		}
+		w.Header().Set("Content-Type", ct)
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 		w.Header().Set("Content-Disposition", formatContentDisposition("attachment", safeName, extFallback))
@@ -441,6 +457,7 @@ func (s *Service) handleServeAttachment(w http.ResponseWriter, r *http.Request) 
 	}
 
 	// Inline preview: block scripts while allowing built-in browser PDF & image viewers
+	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Header().Set("Content-Disposition", formatContentDisposition("inline", safeName, extFallback))

@@ -2,6 +2,7 @@ package pdf
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -82,5 +83,64 @@ func TestGenerateLogbookPDF_SingleAndMultiPage(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(outDir, "sample_2page.pdf"), rawMulti, 0o644); err != nil {
 			t.Fatalf("write sample_2page.pdf: %v", err)
 		}
+	}
+}
+
+func TestGenerateLogbookPDF_HideStampColumn(t *testing.T) {
+	expectedTableW := pageW - marginX*2
+	for name, cols := range map[string][]columnSpec{
+		"default_11col": logbookColumns,
+		"nostamp_10col": logbookColumnsNoStamp,
+	} {
+		sum := 0.0
+		for _, c := range cols {
+			sum += c.Width
+		}
+		if math.Abs(sum-expectedTableW) > 0.01 {
+			t.Fatalf("%s column width sum = %.2f, want %.2f", name, sum, expectedTableW)
+		}
+	}
+
+	rows := []LogbookRow{
+		{
+			Date:         "2026-12-17",
+			AircraftType: "Airbus A320-200 (CFM56-5B)",
+			RegMarks:     "I-DEMO",
+			TaskDetail:   "MLG WHEEL ASSY REPLACEMENT AND TORQUE CHECK IAW AMM 32-41-11",
+			Category:     "B1.1",
+			JobType:      "Line",
+			ATA:          "32",
+			WorkOrder:    "WO-7788",
+			Duration:     2.0,
+			VerifiedBy:   "Mario Rossi - IT.66.12345",
+		},
+	}
+
+	withStamp := GenerateLogbookPDF(rows, LogbookOptions{
+		EngineerName:    "Mario Rossi",
+		LicenceNumber:   "IT.66.12345",
+		ExportDate:      "17/12/2026",
+		PadEmptyRows:    true,
+		HideStampColumn: false,
+	})
+	if !bytes.Contains(withStamp, []byte("STAMP /")) || !bytes.Contains(withStamp, []byte("SIGNATURE")) {
+		t.Fatalf("expected STAMP / SIGNATURE header when HideStampColumn=false")
+	}
+
+	noStamp := GenerateLogbookPDF(rows, LogbookOptions{
+		EngineerName:    "Mario Rossi",
+		LicenceNumber:   "IT.66.12345",
+		ExportDate:      "17/12/2026",
+		PadEmptyRows:    true,
+		HideStampColumn: true,
+	})
+	if !bytes.HasPrefix(noStamp, []byte("%PDF-1.4\n")) {
+		t.Fatalf("missing PDF header for HideStampColumn=true")
+	}
+	if !bytes.Contains(noStamp, []byte("VERIFIED BY")) || !bytes.Contains(noStamp, []byte("TASK DETAIL")) {
+		t.Fatalf("missing expected columns in HideStampColumn=true PDF")
+	}
+	if bytes.Contains(noStamp, []byte("STAMP /")) || bytes.Contains(noStamp, []byte("SIGNATURE")) {
+		t.Fatalf("did not expect STAMP / SIGNATURE header when HideStampColumn=true")
 	}
 }

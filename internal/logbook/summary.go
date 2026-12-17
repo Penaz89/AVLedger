@@ -583,12 +583,14 @@ func (s *Service) handleExportSummaryPDF(w http.ResponseWriter, r *http.Request)
 		if strings.EqualFold(q.Get("pad"), "false") || q.Get("pad") == "0" {
 			pad = false
 		}
+		hideStamp := strings.EqualFold(q.Get("hide_stamp"), "true") || q.Get("hide_stamp") == "1"
 		pdfBytes = pdf.GenerateLogbookPDF(rows, pdf.LogbookOptions{
-			EngineerName:  coverData.EngineerName,
-			LicenceNumber: coverData.LicenceNumber,
-			ExportDate:    coverData.ExportDate,
-			PadEmptyRows:  pad,
-			CoverSheet:    &coverData,
+			EngineerName:    coverData.EngineerName,
+			LicenceNumber:   coverData.LicenceNumber,
+			ExportDate:      coverData.ExportDate,
+			PadEmptyRows:    pad,
+			HideStampColumn: hideStamp,
+			CoverSheet:      &coverData,
 		})
 		filename = fmt.Sprintf("AVLedger_Part66_Package_%s.pdf", time.Now().Format("2006-01-02"))
 	} else {
@@ -600,7 +602,12 @@ func (s *Service) handleExportSummaryPDF(w http.ResponseWriter, r *http.Request)
 		disposition = "inline"
 	}
 
-	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Type", pdfResponseContentType(r, disposition))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Vary", "Cookie, User-Agent")
+	if disposition == "attachment" {
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, disposition, filename))
 	w.Header().Set("Content-Length", strconv.Itoa(len(pdfBytes)))
 	w.WriteHeader(http.StatusOK)

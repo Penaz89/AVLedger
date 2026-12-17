@@ -231,6 +231,47 @@ func TestNoteAttachmentsUploadSecurityAndCleanup(t *testing.T) {
 	if !strings.Contains(respDl.Header.Get("Cache-Control"), "no-store") {
 		t.Fatalf("expected no-store Cache-Control on download, got %q", respDl.Header.Get("Cache-Control"))
 	}
+	if respDl.Header.Get("Content-Type") != "application/pdf" {
+		t.Fatalf("expected application/pdf for default UA download, got %q", respDl.Header.Get("Content-Type"))
+	}
+
+	// 6c. Firefox Android downloading a PDF receives application/octet-stream (bypasses broken GeckoView PWA PDF interception)
+	const ffAndroidUA = "Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0"
+	reqFFDl, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/notes/attachments/%d?download=1", srv.URL, pdfRes.Attachment.ID), nil)
+	reqFFDl.AddCookie(adminCk)
+	reqFFDl.Header.Set("User-Agent", ffAndroidUA)
+	respFFDl, err := http.DefaultClient.Do(reqFFDl)
+	if err != nil {
+		t.Fatalf("ff android download pdf: %v", err)
+	}
+	respFFDl.Body.Close()
+	if respFFDl.StatusCode != http.StatusOK || respFFDl.Header.Get("Content-Type") != "application/octet-stream" || respFFDl.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("unexpected Firefox Android PDF download headers: status=%d ct=%q nosniff=%q", respFFDl.StatusCode, respFFDl.Header.Get("Content-Type"), respFFDl.Header.Get("X-Content-Type-Options"))
+	}
+
+	// 6d. Firefox Android inline preview & image downloads keep their exact MIME types
+	reqFFInline, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/notes/attachments/%d", srv.URL, pdfRes.Attachment.ID), nil)
+	reqFFInline.AddCookie(adminCk)
+	reqFFInline.Header.Set("User-Agent", ffAndroidUA)
+	respFFInline, err := http.DefaultClient.Do(reqFFInline)
+	if err != nil {
+		t.Fatalf("ff android inline pdf: %v", err)
+	}
+	respFFInline.Body.Close()
+	if respFFInline.Header.Get("Content-Type") != "application/pdf" {
+		t.Fatalf("expected application/pdf for Firefox Android inline preview, got %q", respFFInline.Header.Get("Content-Type"))
+	}
+	reqFFPNG, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/notes/attachments/%d?download=1", srv.URL, pngRes.Attachment.ID), nil)
+	reqFFPNG.AddCookie(adminCk)
+	reqFFPNG.Header.Set("User-Agent", ffAndroidUA)
+	respFFPNG, err := http.DefaultClient.Do(reqFFPNG)
+	if err != nil {
+		t.Fatalf("ff android png download: %v", err)
+	}
+	respFFPNG.Body.Close()
+	if respFFPNG.Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("expected image/png for Firefox Android PNG download, got %q", respFFPNG.Header.Get("Content-Type"))
+	}
 
 	// 7. GET /api/notes returns both attachments + capability flags
 	reqList, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/notes", nil)
