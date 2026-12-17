@@ -23,6 +23,8 @@ func TestVersionedAssetInjectionAndSWHeaders(t *testing.T) {
 		{"js/app.js", ".js", "application/javascript"},
 		{"js/modules/admin.js", ".js", "application/javascript"},
 		{"js/modules/notes.js", ".js", "application/javascript"},
+		{"js/modules/logbook.js", ".js", "application/javascript"},
+		{"js/modules/roster.js", ".js", "application/javascript"},
 		{"sw.js", ".js", "application/javascript"},
 	}
 
@@ -65,6 +67,10 @@ func TestVersionedAssetInjectionAndSWHeaders(t *testing.T) {
 		"js/ata.js",
 		"js/tools_data.js",
 		"js/markdown.js",
+		"js/pdf_viewer.js",
+		"vendor/pdfjs/pdf.min.mjs",
+		"vendor/pdfjs/pdf.worker.min.mjs",
+		"vendor/pdfjs/LICENSE",
 		"js/modules/hub.js",
 		"js/modules/logbook.js",
 		"js/modules/tools.js",

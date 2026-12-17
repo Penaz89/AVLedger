@@ -1,6 +1,7 @@
 import { apiFetch, downloadFile, esc, formatDateIT, formatHours, todayISO, toast, openModal, closeModal } from '../api.js';
 import { ATA_CHAPTERS, COMMON_AIRCRAFT, EASA_CATEGORIES, JOB_TYPES, TASK_TYPES, PRIVILEGES, lookupATA } from '../ata.js';
 import { t, L, getLang } from '../i18n.js';
+import { openPdfViewer } from '../pdf_viewer.js?v=__APP_VERSION__';
 
 const state = {
     activeTab: 'entries', // 'entries' | 'summary' | 'ata' | 'aircraft' | 'assessors'
@@ -1034,7 +1035,11 @@ function bindSummaryControls() {
     renderSummaryTemplateHint();
 
     document.getElementById('sum-btn-preview')?.addEventListener('click', () => {
-        window.open(buildSummaryPdfUrl({ inline: true, includeLogbook: false }), '_blank', 'noopener');
+        openPdfViewer({
+            url: buildSummaryPdfUrl({ inline: true, includeLogbook: false }),
+            downloadUrl: buildSummaryPdfUrl({ inline: false, includeLogbook: false }),
+            name: `AVLedger_Part66_Summary_${todayISO()}.pdf`,
+        });
     });
 
     document.getElementById('sum-btn-pdf')?.addEventListener('click', async (e) => {
@@ -2277,7 +2282,11 @@ function openExportPDFModal(defaultScope = null) {
     document.getElementById('pdf-close').addEventListener('click', closeModal);
     document.getElementById('pdf-cancel').addEventListener('click', closeModal);
     document.getElementById('pdf-preview-btn').addEventListener('click', () => {
-        window.open(buildPdfUrl(true), '_blank', 'noopener');
+        openPdfViewer({
+            url: buildPdfUrl(true),
+            downloadUrl: buildPdfUrl(false),
+            name: `AVLedger_Logbook_${todayISO()}.pdf`,
+        });
     });
     document.getElementById('pdf-download-btn').addEventListener('click', async (e) => {
         const btn = e.currentTarget;

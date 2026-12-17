@@ -1,5 +1,6 @@
 import { apiFetch, downloadFile, esc, formatHours, toast, openModal, closeModal } from '../api.js';
 import { L, getLang, localizeShiftName, localizeShiftCategory } from '../i18n.js';
+import { openPdfViewer } from '../pdf_viewer.js?v=__APP_VERSION__';
 
 const nowInit = new Date();
 
@@ -1524,7 +1525,13 @@ function openExportPDFModal() {
     document.getElementById('rpdf-close-x')?.addEventListener('click', closeModal);
     document.getElementById('rpdf-cancel')?.addEventListener('click', closeModal);
     document.getElementById('rpdf-preview')?.addEventListener('click', () => {
-        window.open(buildURL('inline'), '_blank', 'noopener');
+        const yr = document.getElementById('rpdf-year')?.value || String(state.year);
+        const mo = pad2(Number(document.getElementById('rpdf-month')?.value || state.month));
+        openPdfViewer({
+            url: buildURL('inline'),
+            downloadUrl: buildURL('attachment'),
+            name: `AVLedger_Roster_${yr}-${mo}.pdf`,
+        });
     });
     document.getElementById('rpdf-download')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;

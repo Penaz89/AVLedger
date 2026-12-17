@@ -2400,6 +2400,14 @@ mark.org-ac-hit {
     color: var(--label);
     background: rgba(56, 197, 220, 0.1);
 }
+.badge-att.clickable {
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s;
+}
+.badge-att.clickable:hover {
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.2);
+}
 .nt-att-section {
     margin-top: 14px;
     padding: 10px 11px;
@@ -2423,34 +2431,75 @@ mark.org-ac-hit {
 .nt-att-photo-card {
     display: flex;
     flex-direction: column;
-    padding: 0;
     overflow: hidden;
     border: 1px solid var(--line2);
     border-radius: var(--radius-sm);
     background: var(--panel);
-    cursor: pointer;
-    text-align: left;
     transition: border-color 0.14s, transform 0.12s;
 }
 .nt-att-photo-card:hover {
     border-color: var(--label);
     transform: translateY(-1px);
 }
-.nt-att-photo-card img {
+.nt-att-photo-open {
+    display: block;
+    width: 100%;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+.nt-att-photo-open img {
     width: 100%;
     height: 86px;
     object-fit: cover;
     display: block;
     background: var(--bg-input);
 }
+.nt-att-photo-foot {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 4px 3px 6px;
+    border-top: 1px solid var(--line);
+    min-width: 0;
+}
 .nt-att-photo-cap {
-    padding: 4px 6px;
+    flex: 1;
+    min-width: 0;
     font-family: var(--mono);
     font-size: 9.5px;
     color: var(--dim);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+.nt-att-photo-dl {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    border: 1px solid var(--line2);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--label);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.nt-att-photo-dl:hover {
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.14);
+    color: var(--text);
+}
+.nt-att-photo-dl:disabled {
+    opacity: 0.45;
+    cursor: wait;
 }
 .nt-att-pdf-list {
     display: flex;
@@ -2464,14 +2513,15 @@ mark.org-ac-hit {
 .nt-att-pdf-row {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
-    padding: 6px 8px;
+    padding: 7px 9px;
     border: 1px solid var(--line2);
     border-radius: var(--radius-sm);
     background: var(--panel);
 }
 .nt-att-pdf-info {
-    flex: 1;
+    flex: 1 1 150px;
     min-width: 0;
 }
 .nt-att-pdf-name {
@@ -2484,6 +2534,15 @@ mark.org-ac-hit {
     white-space: nowrap;
 }
 .nt-att-pdf-actions {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+.nt-att-pdf-actions a {
+    text-decoration: none;
+}
+.nt-att-ed-actions {
     display: flex;
     align-items: center;
     gap: 5px;
@@ -2580,7 +2639,7 @@ mark.org-ac-hit {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 10px 14px;
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
     background: rgba(14, 21, 25, 0.92);
     border-bottom: 1px solid #243540;
     flex-shrink: 0;
@@ -2657,6 +2716,143 @@ mark.org-ac-hit {
 }
 .nt-lb-prev { left: 14px; }
 .nt-lb-next { right: 14px; }
+
+/* ── Self-hosted In-App PDF.js Viewer Lightbox ── */
+.nt-att-pdf-info.clickable {
+    cursor: pointer;
+}
+.nt-att-pdf-info.clickable:hover .nt-att-pdf-name {
+    color: var(--label);
+}
+.pdf-lb-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 14px;
+    background: rgba(11, 17, 21, 0.96);
+    border-bottom: 1px solid #243540;
+    flex-shrink: 0;
+}
+.pdf-lb-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.pdf-lb-bar .btn-ghost {
+    color: #DCE7EC;
+    border-color: #344B58;
+    background: #121B21;
+}
+.pdf-lb-bar .btn-ghost:hover:not(:disabled) {
+    border-color: #38C5DC;
+    color: #FFFFFF;
+    background: rgba(56, 197, 220, 0.14);
+}
+.pdf-lb-bar .btn-ghost:disabled {
+    opacity: 0.38;
+    cursor: default;
+}
+.pdf-ctrl-btn {
+    min-width: 30px;
+    padding: 4px 8px;
+    font-size: 13px;
+    font-weight: 700;
+}
+.pdf-zoom-btn {
+    min-width: 48px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+}
+.pdf-zoom-btn.active {
+    border-color: #38C5DC;
+    color: #38C5DC;
+}
+.pdf-page-ind {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #DCE7EC;
+    min-width: 54px;
+    text-align: center;
+}
+.pdf-lb-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    background: #0A1014;
+    padding: 14px 12px 24px;
+}
+.pdf-lb-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    min-height: 60vh;
+    text-align: center;
+}
+.pdf-spinner {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 2.5px solid rgba(56, 197, 220, 0.22);
+    border-top-color: #38C5DC;
+    animation: pdfSpin 0.8s linear infinite;
+}
+@keyframes pdfSpin {
+    to { transform: rotate(360deg); }
+}
+.pdf-lb-pages {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    width: max-content;
+    min-width: 100%;
+    margin: 0 auto;
+}
+.pdf-page-slot {
+    position: relative;
+    background: #FFFFFF;
+    border-radius: 2px;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.pdf-page-canvas {
+    display: block;
+}
+.pdf-page-badge {
+    position: absolute;
+    bottom: 6px;
+    right: 8px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: rgba(11, 17, 21, 0.72);
+    color: #DCE7EC;
+    font-size: 9.5px;
+    pointer-events: none;
+    z-index: 2;
+}
+.pdf-err-box {
+    max-width: 360px;
+    padding: 16px 18px;
+    border: 1px solid rgba(255, 165, 31, 0.45);
+    border-radius: var(--radius-sm);
+    background: rgba(18, 27, 33, 0.94);
+    color: #DCE7EC;
+}
+@media (max-width: 600px) {
+    .pdf-lb-bar {
+        padding: 6px 10px;
+        justify-content: space-between;
+    }
+    .pdf-lb-scroll {
+        padding: 10px 8px 20px;
+    }
+}
 
 /* ── Personal Migration & Data Portability (Settings) ── */
 .mig-grid {

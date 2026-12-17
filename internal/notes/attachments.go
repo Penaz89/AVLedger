@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -99,6 +100,29 @@ func sanitizeOrigFilename(raw, fallbackExt string) string {
 		clean = strings.TrimSpace(base) + ext
 	}
 	return clean
+}
+
+func asciiFallbackFilename(name, fallbackExt string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r >= 0x20 && r <= 0x7E && r != '"' && r != '\\' && r != '/' && r != ';' {
+			b.WriteRune(r)
+		} else if r > 0x7E {
+			b.WriteByte('_')
+		}
+	}
+	clean := strings.TrimSpace(b.String())
+	if clean == "" || clean == "." || clean == ".." {
+		return "attachment" + fallbackExt
+	}
+	return clean
+}
+
+func formatContentDisposition(disposition, origName, fallbackExt string) string {
+	safeName := sanitizeOrigFilename(origName, fallbackExt)
+	asciiName := asciiFallbackFilename(safeName, fallbackExt)
+	encoded := url.PathEscape(safeName)
+	return fmt.Sprintf(`%s; filename="%s"; filename*=UTF-8''%s`, disposition, asciiName, encoded)
 }
 
 func randomHex(nBytes int) (string, error) {
@@ -395,17 +419,31 @@ func (s *Service) handleServeAttachment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	disposition := "inline"
+	isDownload := false
 	if dl := r.URL.Query().Get("download"); dl == "1" || strings.EqualFold(dl, "true") {
-		disposition = "attachment"
+		isDownload = true
 	}
-	safeName := sanitizeOrigFilename(origName, filepath.Ext(storedName))
+	extFallback := filepath.Ext(storedName)
+	safeName := sanitizeOrigFilename(origName, extFallback)
 
 	w.Header().Set("Content-Type", mimeType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'")
+	w.Header().Set("Vary", "Cookie")
+
+	if isDownload {
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		w.Header().Set("Content-Disposition", formatContentDisposition("attachment", safeName, extFallback))
+		w.Header().Set("Content-Length", strconv.FormatInt(stat.Size(), 10))
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.Copy(w, f)
+		return
+	}
+
+	// Inline preview: block scripts while allowing built-in browser PDF & image viewers
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; object-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'self'")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, disposition, safeName))
+	w.Header().Set("Content-Disposition", formatContentDisposition("inline", safeName, extFallback))
 	http.ServeContent(w, r, safeName, stat.ModTime(), f)
 }
 

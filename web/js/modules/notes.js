@@ -1,7 +1,8 @@
-import { apiFetch, esc, toast, openModal, closeModal } from '../api.js';
+import { apiFetch, downloadFile, esc, toast, openModal, closeModal } from '../api.js';
 import { ATA_CHAPTERS, COMMON_AIRCRAFT, lookupATA } from '../ata.js';
 import { L, getLang } from '../i18n.js';
 import { renderMarkdown, toggleMarkdownTask, stripMarkdown, extractNoteLinks } from '../markdown.js?v=__APP_VERSION__';
+import { openPdfViewer } from '../pdf_viewer.js?v=__APP_VERSION__';
 
 const STARTER_MD_NOTES = {
     it: {
@@ -179,6 +180,25 @@ function attachmentUrl(attId, download = false) {
     return `/api/notes/attachments/${attId}${download ? '?download=1' : ''}`;
 }
 
+async function triggerAttachmentDownload(attId, filename, btn = null) {
+    if (!attId) return;
+    if (btn) btn.disabled = true;
+    try {
+        await downloadFile(attachmentUrl(attId, true), filename || 'attachment');
+        toast(
+            L('Allegato scaricato', 'Attachment downloaded', 'Adjunto descargado'),
+            'ok'
+        );
+    } catch (err) {
+        toast(
+            err.message || L('Errore download allegato', 'Attachment download failed', 'Error al descargar el adjunto'),
+            'error'
+        );
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
 function isPDFFile(file) {
     if (!file) return false;
     return file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
@@ -287,7 +307,7 @@ function openImageLightbox(images, startIdx = 0) {
                 <span class="nt-lb-info" id="nt-lb-info"></span>
             </div>
             <div class="nt-lb-actions">
-                <a class="btn-ghost btn-sm" id="nt-lb-dl" download>↓ ${L('SCARICA', 'DOWNLOAD', 'DESCARGAR')}</a>
+                <button type="button" class="btn-ghost btn-sm" id="nt-lb-dl">↓ ${L('SCARICA', 'DOWNLOAD', 'DESCARGAR')}</button>
                 <button type="button" class="btn-icon" id="nt-lb-close" aria-label="${L('Chiudi', 'Close', 'Cerrar')}">✕</button>
             </div>
         </div>
@@ -311,9 +331,13 @@ function openImageLightbox(images, startIdx = 0) {
         nameEl.textContent = cur.name || '';
         const posText = images.length > 1 ? `${idx + 1}/${images.length} · ` : '';
         infoEl.textContent = `${posText}${formatFileSize(cur.size)}`;
-        dlEl.href = cur.downloadSrc || cur.src;
-        dlEl.setAttribute('download', cur.name || 'photo.jpg');
     };
+
+    dlEl?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const cur = images[idx];
+        if (cur) triggerAttachmentDownload(cur.id, cur.name || 'photo.jpg', dlEl);
+    });
 
     const close = () => {
         window.removeEventListener('keydown', onKey, true);
@@ -636,7 +660,7 @@ function renderGrid() {
                         ${n.reg_marks ? `<span class="badge">${esc(n.reg_marks)}</span>` : ''}
                         ${n.aircraft_type ? `<span class="badge badge-dim">${esc(n.aircraft_type)}</span>` : ''}
                         ${Array.isArray(n.attachments) && n.attachments.length > 0
-                            ? `<span class="badge badge-att" title="${n.attachments.length} ${L(n.attachments.length === 1 ? 'allegato' : 'allegati', n.attachments.length === 1 ? 'attachment' : 'attachments', n.attachments.length === 1 ? 'adjunto' : 'adjuntos')}">📎 ${n.attachments.length}</span>`
+                            ? `<span class="badge badge-att clickable" data-nt-view="${n.id}" title="${n.attachments.length} ${L(n.attachments.length === 1 ? 'allegato — clicca per aprire/scaricare' : 'allegati — clicca per aprire/scaricare', n.attachments.length === 1 ? 'attachment — click to view/download' : 'attachments — click to view/download', n.attachments.length === 1 ? 'adjunto — pulsa para ver/descargar' : 'adjuntos — pulsa para ver/descargar')}">📎 ${n.attachments.length}</span>`
                             : ''}
                     </div>
                     ${n.can_manage
@@ -880,10 +904,15 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
                         ${imgAtts.length > 0 ? `
                             <div class="nt-att-photo-grid">
                                 ${imgAtts.map((a, idx) => `
-                                    <button type="button" class="nt-att-photo-card" data-nt-lb="${idx}" title="${esc(a.orig_name)} (${formatFileSize(a.size_bytes)})">
-                                        <img src="${attachmentUrl(a.id)}" alt="${esc(a.orig_name)}" loading="lazy">
-                                        <span class="nt-att-photo-cap">${esc(a.orig_name)}</span>
-                                    </button>
+                                    <div class="nt-att-photo-card">
+                                        <button type="button" class="nt-att-photo-open" data-nt-lb="${idx}" title="${esc(a.orig_name)} (${formatFileSize(a.size_bytes)})">
+                                            <img src="${attachmentUrl(a.id)}" alt="${esc(a.orig_name)}" loading="lazy">
+                                        </button>
+                                        <div class="nt-att-photo-foot">
+                                            <span class="nt-att-photo-cap" title="${esc(a.orig_name)}">${esc(a.orig_name)}</span>
+                                            <button type="button" class="nt-att-photo-dl" data-nt-dl="${a.id}" data-nt-dl-name="${esc(a.orig_name)}" title="${L('Scarica foto', 'Download photo', 'Descargar foto')}" aria-label="${L('Scarica foto', 'Download photo', 'Descargar foto')}">↓</button>
+                                        </div>
+                                    </div>
                                 `).join('')}
                             </div>
                         ` : ''}
@@ -892,13 +921,13 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
                                 ${pdfAtts.map(a => `
                                     <div class="nt-att-pdf-row">
                                         <span class="badge badge-warn">PDF</span>
-                                        <div class="nt-att-pdf-info">
+                                        <div class="nt-att-pdf-info clickable" data-nt-pdf-open="${a.id}" data-nt-pdf-name="${esc(a.orig_name)}" data-nt-pdf-size="${a.size_bytes}" title="${L('Apri PDF in-app', 'Open PDF in-app', 'Abrir PDF en la app')}">
                                             <div class="nt-att-pdf-name" title="${esc(a.orig_name)}">${esc(a.orig_name)}</div>
                                             <div class="dim-small tabular">${formatFileSize(a.size_bytes)}</div>
                                         </div>
                                         <div class="nt-att-pdf-actions">
-                                            <a class="btn-ghost btn-sm" href="${attachmentUrl(a.id, false)}" target="_blank" rel="noopener">👁 ${L('APRI', 'OPEN', 'ABRIR')}</a>
-                                            <a class="btn-icon" href="${attachmentUrl(a.id, true)}" download="${esc(a.orig_name)}" title="${L('Scarica PDF', 'Download PDF', 'Descargar PDF')}">↓</a>
+                                            <button type="button" class="btn-ghost btn-sm" data-nt-pdf-open="${a.id}" data-nt-pdf-name="${esc(a.orig_name)}" data-nt-pdf-size="${a.size_bytes}">👁 ${L('APRI', 'OPEN', 'ABRIR')}</button>
+                                            <button type="button" class="btn-ghost btn-sm" data-nt-dl="${a.id}" data-nt-dl-name="${esc(a.orig_name)}" title="${L('Scarica PDF', 'Download PDF', 'Descargar PDF')}">↓ ${L('SCARICA', 'DOWNLOAD', 'DESCARGAR')}</button>
                                         </div>
                                     </div>
                                 `).join('')}
@@ -1194,6 +1223,7 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
     });
     if (imgAtts.length > 0) {
         const lbItems = imgAtts.map(a => ({
+            id: a.id,
             src: attachmentUrl(a.id, false),
             downloadSrc: attachmentUrl(a.id, true),
             name: a.orig_name,
@@ -1203,6 +1233,25 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
             btn.addEventListener('click', () => openImageLightbox(lbItems, Number(btn.dataset.ntLb)));
         });
     }
+    document.querySelectorAll('[data-nt-pdf-open]').forEach(el => {
+        el.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const attId = Number(el.dataset.ntPdfOpen);
+            if (!attId) return;
+            openPdfViewer({
+                url: attachmentUrl(attId, false),
+                downloadUrl: attachmentUrl(attId, true),
+                name: el.dataset.ntPdfName || 'document.pdf',
+                size: Number(el.dataset.ntPdfSize || 0),
+            });
+        });
+    });
+    document.querySelectorAll('[data-nt-dl]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            triggerAttachmentDownload(Number(btn.dataset.ntDl), btn.dataset.ntDlName || 'attachment', btn);
+        });
+    });
 }
 
 function openNoteModal(rawNote) {
@@ -1436,7 +1485,11 @@ function openNoteModal(rawNote) {
                     <div class="nt-att-ed-name" title="${esc(a.orig_name)}">${esc(a.orig_name)}</div>
                     <div class="dim-small tabular">${formatFileSize(a.size_bytes)}</div>
                 </div>
-                ${state.canUploadAttachments ? `<button type="button" class="btn-icon danger" data-att-rm-existing="${a.id}" title="${L('Rimuovi allegato', 'Remove attachment', 'Eliminar adjunto')}">✕</button>` : ''}
+                <div class="nt-att-ed-actions">
+                    ${!a.is_image ? `<button type="button" class="btn-icon" data-att-open-existing="${a.id}" data-att-dl-name="${esc(a.orig_name)}" data-att-size="${a.size_bytes}" title="${L('Apri PDF in-app', 'Open PDF in-app', 'Abrir PDF en la app')}">👁</button>` : ''}
+                    <button type="button" class="btn-icon" data-att-dl-existing="${a.id}" data-att-dl-name="${esc(a.orig_name)}" title="${L('Scarica allegato', 'Download attachment', 'Descargar adjunto')}">↓</button>
+                    ${state.canUploadAttachments ? `<button type="button" class="btn-icon danger" data-att-rm-existing="${a.id}" title="${L('Rimuovi allegato', 'Remove attachment', 'Eliminar adjunto')}">✕</button>` : ''}
+                </div>
             </div>
         `).join('');
 
@@ -1459,6 +1512,23 @@ function openNoteModal(rawNote) {
 
         attListEl.innerHTML = existingHtml + pendingHtml;
 
+        attListEl.querySelectorAll('[data-att-open-existing]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const attId = Number(btn.dataset.attOpenExisting);
+                if (!attId) return;
+                openPdfViewer({
+                    url: attachmentUrl(attId, false),
+                    downloadUrl: attachmentUrl(attId, true),
+                    name: btn.dataset.attDlName || 'document.pdf',
+                    size: Number(btn.dataset.attSize || 0),
+                });
+            });
+        });
+        attListEl.querySelectorAll('[data-att-dl-existing]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                triggerAttachmentDownload(Number(btn.dataset.attDlExisting), btn.dataset.attDlName || 'attachment', btn);
+            });
+        });
         attListEl.querySelectorAll('[data-att-rm-existing]').forEach(btn => {
             btn.addEventListener('click', () => {
                 removedAttIds.add(Number(btn.dataset.attRmExisting));

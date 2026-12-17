@@ -23,6 +23,7 @@ const PRECACHE_ASSETS = [
     '/js/ata.js',
     '/js/tools_data.js',
     `/js/markdown.js?v=${APP_VERSION}`,
+    `/js/pdf_viewer.js?v=${APP_VERSION}`,
     `/js/modules/hub.js?v=${APP_VERSION}`,
     `/js/modules/logbook.js?v=${APP_VERSION}`,
     `/js/modules/tools.js?v=${APP_VERSION}`,
@@ -65,6 +66,7 @@ function isStaticAsset(pathname) {
     return (
         pathname.startsWith('/css/') ||
         pathname.startsWith('/js/') ||
+        pathname.startsWith('/vendor/') ||
         pathname.startsWith('/icons/') ||
         pathname === '/manifest.json' ||
         pathname === '/icon.svg' ||

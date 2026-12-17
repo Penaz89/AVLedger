@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -171,7 +172,7 @@ func TestNoteAttachmentsUploadSecurityAndCleanup(t *testing.T) {
 		t.Fatalf("unexpected PNG attachment: %+v", pngRes.Attachment)
 	}
 
-	rPDF := uploadMultipart(t, srv.URL, fmt.Sprintf("/api/notes/%d/attachments", adminNoteID), adminCk, "AMM_32_41.pdf", samplePDF)
+	rPDF := uploadMultipart(t, srv.URL, fmt.Sprintf("/api/notes/%d/attachments", adminNoteID), adminCk, "AMM 32-41 è.pdf", samplePDF)
 	if rPDF.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201 for PDF upload, got %d", rPDF.StatusCode)
 	}
@@ -196,7 +197,7 @@ func TestNoteAttachmentsUploadSecurityAndCleanup(t *testing.T) {
 		t.Fatalf("expected 403 for unauthorized user reading personal attachment, got %d", respOther.StatusCode)
 	}
 
-	// 6. Owner CAN read PDF inline with security headers
+	// 6. Owner CAN read PDF inline with viewer-compatible CSP & security headers
 	reqOwner, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/notes/attachments/%d", srv.URL, pdfRes.Attachment.ID), nil)
 	reqOwner.AddCookie(adminCk)
 	respOwner, err := http.DefaultClient.Do(reqOwner)
@@ -206,6 +207,29 @@ func TestNoteAttachmentsUploadSecurityAndCleanup(t *testing.T) {
 	respOwner.Body.Close()
 	if respOwner.StatusCode != http.StatusOK || respOwner.Header.Get("Content-Type") != "application/pdf" || respOwner.Header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("unexpected owner pdf response: status=%d ct=%q nosniff=%q", respOwner.StatusCode, respOwner.Header.Get("Content-Type"), respOwner.Header.Get("X-Content-Type-Options"))
+	}
+	if !strings.HasPrefix(respOwner.Header.Get("Content-Disposition"), "inline;") || !strings.Contains(respOwner.Header.Get("Content-Security-Policy"), "object-src 'self'") {
+		t.Fatalf("unexpected inline headers: cd=%q csp=%q", respOwner.Header.Get("Content-Disposition"), respOwner.Header.Get("Content-Security-Policy"))
+	}
+
+	// 6b. Owner CAN download PDF & photo with ?download=1 (RFC 5987 filename*, no-store, exact bytes)
+	reqDl, _ := http.NewRequest(http.MethodGet, fmt.Sprintf("%s/api/notes/attachments/%d?download=1", srv.URL, pdfRes.Attachment.ID), nil)
+	reqDl.AddCookie(adminCk)
+	respDl, err := http.DefaultClient.Do(reqDl)
+	if err != nil {
+		t.Fatalf("download owner pdf: %v", err)
+	}
+	dlBytes, _ := io.ReadAll(respDl.Body)
+	respDl.Body.Close()
+	cd := respDl.Header.Get("Content-Disposition")
+	if respDl.StatusCode != http.StatusOK || !bytes.Equal(dlBytes, samplePDF) {
+		t.Fatalf("download pdf failed: status=%d len=%d", respDl.StatusCode, len(dlBytes))
+	}
+	if !strings.HasPrefix(cd, "attachment;") || !strings.Contains(cd, "filename*=UTF-8''AMM%2032-41%20%C3%A8.pdf") {
+		t.Fatalf("unexpected download Content-Disposition: %q", cd)
+	}
+	if !strings.Contains(respDl.Header.Get("Cache-Control"), "no-store") {
+		t.Fatalf("expected no-store Cache-Control on download, got %q", respDl.Header.Get("Cache-Control"))
 	}
 
 	// 7. GET /api/notes returns both attachments + capability flags

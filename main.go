@@ -144,12 +144,17 @@ func main() {
 			f.Close()
 			if stat != nil && !stat.IsDir() {
 				ext := path.Ext(cleanPath)
-				if ext == ".html" || ext == ".js" {
+				if !strings.HasPrefix(cleanPath, "vendor/") && (ext == ".html" || ext == ".js") {
 					serveVersionedAsset(w, staticSub, cleanPath, ext)
 					return
 				}
-				switch ext {
-				case ".css", ".json":
+				if ext == ".mjs" || ext == ".js" {
+					w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+				}
+				switch {
+				case strings.HasPrefix(cleanPath, "vendor/"):
+					w.Header().Set("Cache-Control", "public, max-age=86400")
+				case ext == ".css" || ext == ".json":
 					w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
 				default:
 					w.Header().Set("Cache-Control", "no-cache")
