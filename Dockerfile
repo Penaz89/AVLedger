@@ -1,4 +1,7 @@
-FROM golang:1.25-alpine3.21 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine3.21 AS builder
+
+ARG TARGETOS=linux
+ARG TARGETARCH
 
 WORKDIR /app
 
@@ -9,8 +12,8 @@ RUN go mod download
 # Copy source code and embedded web assets
 COPY . .
 
-# Static reproducible pure-Go binary (CGO_ENABLED=0)
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o avledger .
+# Static reproducible pure-Go binary cross-compiled natively on the build host (CGO_ENABLED=0)
+RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o avledger .
 
 # Minimal hardened runtime image
 FROM alpine:3.21
@@ -18,7 +21,7 @@ FROM alpine:3.21
 RUN apk add --no-cache tzdata ca-certificates \
  && addgroup -g 10001 -S avledger \
  && adduser -u 10001 -S -G avledger -H -s /sbin/nologin avledger \
- && mkdir -p /app/data /app/data/backups \
+ && mkdir -p /app/data /app/data/backups /app/data/attachments \
  && chown -R 10001:10001 /app
 
 WORKDIR /app
