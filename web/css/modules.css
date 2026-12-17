@@ -2633,6 +2633,8 @@ mark.org-ac-hit {
     display: flex;
     flex-direction: column;
     color: #E6EFF4;
+    overscroll-behavior: contain;
+    touch-action: manipulation;
 }
 .nt-lb-top {
     display: flex;
@@ -2684,15 +2686,33 @@ mark.org-ac-hit {
     align-items: center;
     justify-content: center;
     padding: 16px;
+    overflow: hidden;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.nt-lb-stage.is-zoomed .nt-lb-img {
+    cursor: grab;
+}
+.nt-lb-stage.is-zoomed .nt-lb-nav {
+    opacity: 0;
+    pointer-events: none;
+}
+.nt-lb-stage.is-dragging .nt-lb-img {
+    cursor: grabbing;
 }
 .nt-lb-img {
     max-width: 94vw;
-    max-height: 82vh;
+    max-height: 78vh;
     object-fit: contain;
     border-radius: 3px;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65);
+    transform-origin: center center;
+    will-change: transform;
+    touch-action: none;
 }
 .nt-lb-nav {
+    z-index: 4;
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
@@ -2781,6 +2801,8 @@ mark.org-ac-hit {
     min-height: 0;
     overflow: auto;
     -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
     background: #0A1014;
     padding: 14px 12px 24px;
 }
@@ -2812,6 +2834,9 @@ mark.org-ac-hit {
     width: max-content;
     min-width: 100%;
     margin: 0 auto;
+}
+.pdf-lb-pages.is-pinching {
+    will-change: transform;
 }
 .pdf-page-slot {
     position: relative;

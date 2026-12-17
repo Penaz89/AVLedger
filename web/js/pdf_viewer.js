@@ -131,10 +131,26 @@ export async function openPdfViewer(opts) {
     let io = null;
     let resizeTimer = null;
     let scrollRaf = 0;
+    let wheelTimer = null;
+    let pinching = false;
+    let pinchStartDist = 0;
+    let pinchStartZoom = 1.0;
+    let pinchLastZoom = 1.0;
+    let pinchMidX = 0;
+    let pinchMidY = 0;
+    let lastTapTime = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+    let tapStartX = 0;
+    let tapStartY = 0;
+    let tapMoved = false;
 
     const MIN_ZOOM = 0.5;
-    const MAX_ZOOM = 3.0;
+    const MAX_ZOOM = 3.5;
     const ZOOM_STEP = 0.25;
+
+    const clampZoom = (z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(z * 100) / 100));
+    const currentZoomValue = () => (zoomMode === 'fit' ? 1.0 : zoomFactor);
 
     const cancelAllRenders = () => {
         for (const task of activeRenderTasks.values()) {
@@ -152,6 +168,7 @@ export async function openPdfViewer(opts) {
             io = null;
         }
         clearTimeout(resizeTimer);
+        clearTimeout(wheelTimer);
         if (scrollRaf) cancelAnimationFrame(scrollRaf);
         window.removeEventListener('keydown', onKey, true);
         window.removeEventListener('resize', onResize);
@@ -321,6 +338,32 @@ export async function openPdfViewer(opts) {
         }
     };
 
+    const applyZoom = (nextZoom, anchorClientX = null, anchorClientY = null, snapFit = false) => {
+        if (closed || !pdfDoc || !scrollEl) return;
+        const prevZoom = currentZoomValue();
+        const clamped = clampZoom(nextZoom);
+        const ratio = clamped / Math.max(0.01, prevZoom);
+
+        const rect = scrollEl.getBoundingClientRect();
+        const vx = anchorClientX !== null ? (anchorClientX - rect.left) : scrollEl.clientWidth / 2;
+        const vy = anchorClientY !== null ? (anchorClientY - rect.top) : scrollEl.clientHeight / 2;
+        const contentX = scrollEl.scrollLeft + vx;
+        const contentY = scrollEl.scrollTop + vy;
+
+        if (snapFit && Math.abs(clamped - 1.0) < 0.04) {
+            zoomMode = 'fit';
+            zoomFactor = 1.0;
+        } else {
+            zoomMode = 'custom';
+            zoomFactor = clamped;
+        }
+
+        syncSlotSizes();
+        scrollEl.scrollLeft = Math.max(0, Math.round(contentX * ratio - vx));
+        scrollEl.scrollTop = Math.max(0, Math.round(contentY * ratio - vy));
+        rerenderVisible();
+    };
+
     const scrollToPage = (pageNum) => {
         const clamped = Math.max(1, Math.min(totalPages, pageNum));
         const slot = pageSlots[clamped - 1];
@@ -365,16 +408,12 @@ export async function openPdfViewer(opts) {
         } else if (ev.key === '+' || ev.key === '=') {
             if (totalPages > 0) {
                 ev.preventDefault();
-                zoomMode = 'custom';
-                zoomFactor = Math.min(MAX_ZOOM, Math.round((zoomFactor + ZOOM_STEP) * 100) / 100);
-                rerenderVisible();
+                applyZoom(currentZoomValue() + ZOOM_STEP);
             }
         } else if (ev.key === '-') {
             if (totalPages > 0) {
                 ev.preventDefault();
-                zoomMode = 'custom';
-                zoomFactor = Math.max(MIN_ZOOM, Math.round((zoomFactor - ZOOM_STEP) * 100) / 100);
-                rerenderVisible();
+                applyZoom(currentZoomValue() - ZOOM_STEP);
             }
         } else if (ev.key === '0') {
             if (totalPages > 0) {
@@ -410,21 +449,124 @@ export async function openPdfViewer(opts) {
 
     prevBtn?.addEventListener('click', () => scrollToPage(currentPage - 1));
     nextBtn?.addEventListener('click', () => scrollToPage(currentPage + 1));
-    zInBtn?.addEventListener('click', () => {
-        zoomMode = 'custom';
-        zoomFactor = Math.min(MAX_ZOOM, Math.round((zoomFactor + ZOOM_STEP) * 100) / 100);
-        rerenderVisible();
-    });
-    zOutBtn?.addEventListener('click', () => {
-        zoomMode = 'custom';
-        zoomFactor = Math.max(MIN_ZOOM, Math.round((zoomFactor - ZOOM_STEP) * 100) / 100);
-        rerenderVisible();
-    });
+    zInBtn?.addEventListener('click', () => applyZoom(currentZoomValue() + ZOOM_STEP));
+    zOutBtn?.addEventListener('click', () => applyZoom(currentZoomValue() - ZOOM_STEP));
     zFitBtn?.addEventListener('click', () => {
         zoomMode = 'fit';
         zoomFactor = 1.0;
         rerenderVisible();
     });
+
+    // Block browser-level page pinch zoom anywhere inside the viewer overlay (iOS Safari + Firefox/Chrome Android)
+    const preventGesture = (ev) => ev.preventDefault();
+    overlay.addEventListener('gesturestart', preventGesture, { passive: false });
+    overlay.addEventListener('gesturechange', preventGesture, { passive: false });
+    overlay.addEventListener('touchmove', (ev) => {
+        if (ev.touches.length >= 2) ev.preventDefault();
+    }, { passive: false });
+
+    // Smooth 2-finger pinch-to-zoom + double-tap zoom synced with +/-/FIT controls
+    scrollEl?.addEventListener('touchstart', (ev) => {
+        if (totalPages <= 0) return;
+        if (ev.touches.length === 2) {
+            ev.preventDefault();
+            const [t1, t2] = ev.touches;
+            pinching = true;
+            tapMoved = true;
+            pinchStartDist = Math.max(10, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+            pinchStartZoom = currentZoomValue();
+            pinchLastZoom = pinchStartZoom;
+            pinchMidX = (t1.clientX + t2.clientX) / 2;
+            pinchMidY = (t1.clientY + t2.clientY) / 2;
+
+            const pagesRect = pagesEl.getBoundingClientRect();
+            const originX = Math.max(0, pinchMidX - pagesRect.left);
+            const originY = Math.max(0, pinchMidY - pagesRect.top);
+            pagesEl.style.transformOrigin = `${originX}px ${originY}px`;
+            pagesEl.classList.add('is-pinching');
+        } else if (ev.touches.length === 1 && !pinching) {
+            tapStartX = ev.touches[0].clientX;
+            tapStartY = ev.touches[0].clientY;
+            tapMoved = false;
+        }
+    }, { passive: false });
+
+    scrollEl?.addEventListener('touchmove', (ev) => {
+        if (pinching && ev.touches.length === 2) {
+            ev.preventDefault();
+            const [t1, t2] = ev.touches;
+            const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+            pinchMidX = (t1.clientX + t2.clientX) / 2;
+            pinchMidY = (t1.clientY + t2.clientY) / 2;
+            const target = clampZoom(pinchStartZoom * (dist / pinchStartDist));
+            pinchLastZoom = target;
+            const liveScale = target / Math.max(0.01, pinchStartZoom);
+            pagesEl.style.transform = `scale(${liveScale})`;
+            if (zFitBtn) {
+                zFitBtn.textContent = `${Math.round(target * 100)}%`;
+                zFitBtn.classList.remove('active');
+            }
+        } else if (ev.touches.length === 1 && !tapMoved) {
+            const dx = ev.touches[0].clientX - tapStartX;
+            const dy = ev.touches[0].clientY - tapStartY;
+            if (Math.hypot(dx, dy) > 14) tapMoved = true;
+        }
+    }, { passive: false });
+
+    const finishPinch = (ev) => {
+        if (pinching && (!ev.touches || ev.touches.length < 2)) {
+            pinching = false;
+            pagesEl.style.transform = '';
+            pagesEl.style.transformOrigin = '';
+            pagesEl.classList.remove('is-pinching');
+            applyZoom(pinchLastZoom, pinchMidX, pinchMidY, true);
+            lastTapTime = 0;
+            return;
+        }
+        // Single-finger double-tap to toggle FIT <-> 180%
+        if (!pinching && !tapMoved && ev.type === 'touchend' && ev.changedTouches?.length === 1 && totalPages > 0) {
+            const now = Date.now();
+            const t = ev.changedTouches[0];
+            if (now - lastTapTime < 300 && Math.hypot(t.clientX - lastTapX, t.clientY - lastTapY) < 28) {
+                ev.preventDefault();
+                lastTapTime = 0;
+                if (currentZoomValue() > 1.15) {
+                    applyZoom(1.0, t.clientX, t.clientY, true);
+                } else {
+                    applyZoom(1.8, t.clientX, t.clientY, false);
+                }
+            } else {
+                lastTapTime = now;
+                lastTapX = t.clientX;
+                lastTapY = t.clientY;
+            }
+        }
+    };
+    scrollEl?.addEventListener('touchend', finishPinch, { passive: false });
+    scrollEl?.addEventListener('touchcancel', finishPinch, { passive: true });
+
+    // Desktop Ctrl+Wheel / trackpad pinch zoom synced with +/-/FIT controls
+    scrollEl?.addEventListener('wheel', (ev) => {
+        if (!ev.ctrlKey || totalPages <= 0) return;
+        ev.preventDefault();
+        const factor = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+        const target = clampZoom(currentZoomValue() * factor);
+        if (Math.abs(target - currentZoomValue()) < 0.01) return;
+        const prev = currentZoomValue();
+        const liveScale = target / Math.max(0.01, prev);
+        const pagesRect = pagesEl.getBoundingClientRect();
+        pagesEl.style.transformOrigin = `${Math.max(0, ev.clientX - pagesRect.left)}px ${Math.max(0, ev.clientY - pagesRect.top)}px`;
+        pagesEl.style.transform = `scale(${liveScale})`;
+        if (zFitBtn) zFitBtn.textContent = `${Math.round(target * 100)}%`;
+        const cx = ev.clientX;
+        const cy = ev.clientY;
+        clearTimeout(wheelTimer);
+        wheelTimer = setTimeout(() => {
+            pagesEl.style.transform = '';
+            pagesEl.style.transformOrigin = '';
+            applyZoom(target, cx, cy, true);
+        }, 90);
+    }, { passive: false });
     rotBtn?.addEventListener('click', async () => {
         if (!pdfDoc) return;
         rotation = (rotation + 90) % 360;
