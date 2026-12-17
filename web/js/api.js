@@ -45,17 +45,45 @@ export async function apiFetch(url, options = {}) {
     return data;
 }
 
+function isAndroidBrowser() {
+    return /Android/i.test(navigator.userAgent || '');
+}
+
 export async function downloadFile(url, fallbackFilename = 'download') {
+    const offlineMsg = () => {
+        const lang = localStorage.getItem('avledger_lang') || 'it';
+        return lang === 'es'
+            ? 'Modo offline — la descarga de archivos requiere una conexión activa.'
+            : lang === 'en'
+                ? 'Offline mode — file download requires an active connection.'
+                : 'Sei offline — il download del file richiede una connessione attiva.';
+    };
+
+    // On Android (Chrome / WebAPK standalone PWA / Samsung Internet / WebView),
+    // synthetic blob: downloads (especially after async fetch or with rel="noopener")
+    // open an empty "about:blank" screen because Android's DownloadManager only handles
+    // real HTTP/HTTPS URLs cleanly. Triggering a synchronous same-origin navigation to our
+    // Content-Disposition: attachment endpoint keeps the PWA on the current page and hands
+    // the authenticated HTTPS download directly to Android's native DownloadManager.
+    if (isAndroidBrowser() && typeof url === 'string' && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        if (navigator.onLine === false) {
+            throw new Error(offlineMsg());
+        }
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fallbackFilename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => a.remove(), 1000);
+        return fallbackFilename;
+    }
+
     let res;
     try {
         res = await fetch(url, { credentials: 'same-origin' });
     } catch {
-        const lang = localStorage.getItem('avledger_lang') || 'it';
-        throw new Error(lang === 'es'
-            ? 'Modo offline — la descarga de archivos requiere una conexión activa.'
-            : lang === 'en'
-                ? 'Offline mode — file download requires an active connection.'
-                : 'Sei offline — il download del file richiede una connessione attiva.');
+        throw new Error(offlineMsg());
     }
 
     if (!res.ok) {
@@ -92,7 +120,6 @@ export async function downloadFile(url, fallbackFilename = 'download') {
     const a = document.createElement('a');
     a.href = blobUrl;
     a.download = filename;
-    a.rel = 'noopener';
     a.style.display = 'none';
     document.body.appendChild(a);
     a.click();

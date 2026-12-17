@@ -34,7 +34,6 @@ function triggerBlobDownload(blob, filename) {
     const a = document.createElement('a');
     a.href = blobUrl;
     a.download = filename || 'document.pdf';
-    a.rel = 'noopener';
     a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
@@ -436,7 +435,8 @@ export async function openPdfViewer(opts) {
     dlBtn?.addEventListener('click', async () => {
         dlBtn.disabled = true;
         try {
-            if (cachedBlob) {
+            const isAndroid = /Android/i.test(navigator.userAgent || '');
+            if (cachedBlob && !isAndroid) {
                 triggerBlobDownload(cachedBlob, fileName);
             } else {
                 await downloadFile(downloadUrl, fileName);
