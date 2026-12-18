@@ -57,6 +57,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/ping", s.RequireAuth(s.handlePing))
 	mux.HandleFunc("POST /api/auth/change-password", s.RequireAuth(s.handleChangePassword))
 	mux.HandleFunc("PUT /api/auth/profile", s.RequireAuth(s.handleUpdateProfile))
+	mux.HandleFunc("GET /api/auth/sessions", s.RequireAuth(s.handleListSessions))
+	mux.HandleFunc("POST /api/auth/sessions/revoke-others", s.RequireAuth(s.handleRevokeOtherSessions))
+	mux.HandleFunc("DELETE /api/auth/sessions/{id}", s.RequireAuth(s.handleRevokeSession))
 	mux.HandleFunc("GET /api/auth/export/json", s.RequireAuth(s.handlePersonalExportJSON))
 	mux.HandleFunc("GET /api/auth/export/bundle", s.RequireAuth(s.handlePersonalExportBundle))
 	mux.HandleFunc("POST /api/auth/import/preview", s.RequireAuth(s.handlePersonalImportPreview))
@@ -146,7 +149,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.CleanExpiredSessions()
-	token, exp, err := s.createSession(u.ID)
+	token, exp, err := s.createSessionWithMeta(u.ID, r)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Session creation failed")
 		return
@@ -177,6 +180,7 @@ func (s *Service) handleLogout(w http.ResponseWriter, r *http.Request) {
 			s.clearPresence(uid)
 		}
 		_, _ = s.DB.Exec("DELETE FROM sessions WHERE token = ?", cookie.Value)
+		s.forgetSessionToken(cookie.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,
@@ -248,6 +252,11 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.DB.Exec("UPDATE users SET password = ?, must_change_pw = 0 WHERE id = ?", string(newHash), u.ID); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Database error")
 		return
+	}
+
+	// Revoke all other active sessions on password change (keeps current device logged in)
+	if curToken := currentSessionToken(r); curToken != "" {
+		_, _ = s.DB.Exec("DELETE FROM sessions WHERE user_id = ? AND token != ?", u.ID, curToken)
 	}
 
 	u.MustChangePW = false

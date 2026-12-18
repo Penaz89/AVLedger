@@ -59,6 +59,7 @@ type Service struct {
 	presenceMu sync.RWMutex
 	lastSeen   map[int64]time.Time
 	dbSeen     map[int64]time.Time
+	sessSeen   map[string]time.Time
 }
 
 func NewService(db *sql.DB, cookieSecure bool) *Service {
@@ -71,6 +72,7 @@ func NewService(db *sql.DB, cookieSecure bool) *Service {
 		registerLimiter:  newRegisterRateLimiter(),
 		lastSeen:         make(map[int64]time.Time),
 		dbSeen:           make(map[int64]time.Time),
+		sessSeen:         make(map[string]time.Time),
 	}
 }
 
@@ -155,20 +157,7 @@ func generateToken() (string, error) {
 }
 
 func (s *Service) createSession(userID int64) (string, time.Time, error) {
-	token, err := generateToken()
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	now := time.Now()
-	exp := now.Add(SessionTTL)
-	_, err = s.DB.Exec(
-		"INSERT INTO sessions (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
-		token, userID, exp.Unix(), now.Unix(),
-	)
-	if err != nil {
-		return "", time.Time{}, err
-	}
-	return token, exp, nil
+	return s.createSessionWithMeta(userID, nil)
 }
 
 func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
@@ -179,11 +168,12 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 
 	var u User
 	var expiresAt int64
+	var sessID, sessUA string
 	err = s.DB.QueryRow(`
 		SELECT u.id, u.username, u.is_admin, u.is_moderator, u.is_approved, u.must_change_pw,
 		       u.full_name, u.licence_number, u.default_category,
 		       u.default_aircraft, u.default_job_type, u.organization,
-		       u.created_at, sess.expires_at
+		       u.created_at, sess.expires_at, sess.id, sess.user_agent
 		FROM sessions sess
 		JOIN users u ON u.id = sess.user_id
 		WHERE sess.token = ?`,
@@ -192,7 +182,7 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 		&u.ID, &u.Username, &u.IsAdmin, &u.IsModerator, &u.IsApproved, &u.MustChangePW,
 		&u.FullName, &u.LicenceNumber, &u.DefaultCategory,
 		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization,
-		&u.CreatedAt, &expiresAt,
+		&u.CreatedAt, &expiresAt, &sessID, &sessUA,
 	)
 	if err != nil {
 		return nil, false
@@ -200,6 +190,7 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 
 	if time.Now().Unix() > expiresAt {
 		_, _ = s.DB.Exec("DELETE FROM sessions WHERE token = ?", cookie.Value)
+		s.forgetSessionToken(cookie.Value)
 		return nil, false
 	}
 
@@ -215,6 +206,7 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 	}
 
 	s.touchPresence(u.ID, false)
+	s.touchSessionActivity(cookie.Value, r, sessID != "" && sessUA != "")
 	return &u, true
 }
 

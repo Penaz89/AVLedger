@@ -80,7 +80,11 @@ func migrate(conn *sql.DB) error {
 
 	CREATE TABLE IF NOT EXISTS sessions (
 		token TEXT PRIMARY KEY,
+		id TEXT NOT NULL DEFAULT '',
 		user_id INTEGER NOT NULL,
+		user_agent TEXT NOT NULL DEFAULT '',
+		ip_address TEXT NOT NULL DEFAULT '',
+		last_seen_at INTEGER NOT NULL DEFAULT 0,
 		expires_at INTEGER NOT NULL,
 		created_at INTEGER NOT NULL,
 		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -316,6 +320,18 @@ func migrate(conn *sql.DB) error {
 		return err
 	}
 	if _, err := conn.Exec(`CREATE INDEX IF NOT EXISTS idx_user_tools_org ON user_tools(org_id, cal_due ASC)`); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "sessions", "id", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "sessions", "user_agent", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "sessions", "ip_address", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "sessions", "last_seen_at", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	return nil

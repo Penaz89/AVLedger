@@ -295,7 +295,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Auto-login immediately for invite & open modes
-	token, exp, err := s.createSession(u.ID)
+	token, exp, err := s.createSessionWithMeta(u.ID, r)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Account creato ma sessione non avviata, effettua il login")
 		return

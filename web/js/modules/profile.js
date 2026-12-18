@@ -144,6 +144,29 @@ export async function renderProfile(root, ctx) {
         </div>
 
         <div class="panel" style="margin-top:14px;">
+            <div class="panel-header sess-panel-head">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="panel-label text-label">${L('SESSIONI ATTIVE & DISPOSITIVI', 'ACTIVE SESSIONS & DEVICES', 'SESIONES ACTIVAS Y DISPOSITIVOS')}</span>
+                    <span class="badge badge-dim tabular" id="prof-sess-count">—</span>
+                </div>
+                <div class="sess-head-actions">
+                    <button type="button" class="btn-danger btn-sm hidden" id="prof-sess-revoke-all">⏻ ${L('DISCONNETTI ALTRI DISPOSITIVI', 'SIGN OUT OTHER DEVICES', 'CERRAR OTROS DISPOSITIVOS')}</button>
+                    <button type="button" class="btn-icon" id="prof-sess-refresh" title="${L('Aggiorna elenco sessioni', 'Refresh sessions list', 'Actualizar lista de sesiones')}" aria-label="${L('Aggiorna', 'Refresh', 'Actualizar')}">↻</button>
+                </div>
+            </div>
+            <div class="dim-small" style="margin-bottom:10px; line-height:1.45;">
+                ${L(
+                    'Controlla i dispositivi e i browser connessi al tuo account. Se hai lasciato una sessione aperta su un PC condiviso di ufficio o hangar, puoi chiuderla subito da remoto.',
+                    'Review devices and browsers currently signed in to your account. If you left a session open on a shared office or hangar PC, revoke it remotely in one click.',
+                    'Revisa los dispositivos y navegadores conectados a tu cuenta. Si dejaste una sesión abierta en un PC compartido de oficina o hangar, puedes cerrarla remotamente en un clic.'
+                )}
+            </div>
+            <div id="prof-sess-list" class="sess-list">
+                <div class="dim-small mono">${L('Caricamento sessioni...', 'Loading sessions...', 'Cargando sesiones...')}</div>
+            </div>
+        </div>
+
+        <div class="panel" style="margin-top:14px;">
             <div class="panel-header">
                 <span class="panel-label text-ok">${L('PORTABILITÀ DATI & MIGRAZIONE ACCOUNT', 'DATA PORTABILITY & ACCOUNT MIGRATION', 'PORTABILIDAD DE DATOS Y MIGRACIÓN DE CUENTA')}</span>
                 <span class="dim-small">ZIP / JSON · ANTI-LOCK-IN</span>
@@ -527,8 +550,178 @@ export async function renderProfile(root, ctx) {
             const okTxt = L('Password aggiornata', 'Password updated', 'Contraseña actualizada');
             msg.textContent = okTxt;
             toast(okTxt, 'ok');
+            loadActiveSessions();
         } catch (err) {
             msg.textContent = err.message;
         }
     });
+
+    // Active Sessions & Remote Logout
+    const sessListEl = document.getElementById('prof-sess-list');
+    const sessCountEl = document.getElementById('prof-sess-count');
+    const sessRevokeAllBtn = document.getElementById('prof-sess-revoke-all');
+    const sessRefreshBtn = document.getElementById('prof-sess-refresh');
+
+    const deviceIconSVG = (type) => {
+        if (type === 'mobile') {
+            return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>';
+        }
+        if (type === 'tablet') {
+            return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>';
+        }
+        if (type === 'desktop') {
+            return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+        }
+        return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>';
+    };
+
+    const formatSessTime = (iso) => {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+
+    const formatRelativeSeen = (iso, isCurrent) => {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+        if (isCurrent || diffSec < 120) {
+            return L('Attivo ora', 'Active now', 'Activo ahora');
+        }
+        const mins = Math.floor(diffSec / 60);
+        if (mins < 60) {
+            return L(`${mins} min fa`, `${mins}m ago`, `hace ${mins} min`);
+        }
+        const hrs = Math.floor(mins / 60);
+        if (hrs < 24) {
+            return L(`${hrs} h fa`, `${hrs}h ago`, `hace ${hrs} h`);
+        }
+        const days = Math.floor(hrs / 24);
+        if (days < 7) {
+            return L(days === 1 ? '1 giorno fa' : `${days} giorni fa`, days === 1 ? '1 day ago' : `${days} days ago`, days === 1 ? 'hace 1 día' : `hace ${days} días`);
+        }
+        return formatSessTime(iso);
+    };
+
+    async function loadActiveSessions() {
+        if (!sessListEl) return;
+        try {
+            const data = await apiFetch('/api/auth/sessions');
+            const list = data.sessions || [];
+            const otherCount = Number(data.other_count || 0);
+            const isDemoRestricted = Boolean(data.demo_restricted);
+
+            if (sessCountEl) {
+                sessCountEl.textContent = isDemoRestricted
+                    ? L('1 VISIBILE', '1 VISIBLE', '1 VISIBLE')
+                    : `${list.length} ${L(list.length === 1 ? 'ATTIVA' : 'ATTIVE', list.length === 1 ? 'ACTIVE' : 'ACTIVE', list.length === 1 ? 'ACTIVA' : 'ACTIVAS')}`;
+            }
+
+            if (sessRevokeAllBtn) {
+                const showBulk = !isDemoRestricted && otherCount > 0;
+                sessRevokeAllBtn.classList.toggle('hidden', !showBulk);
+                if (showBulk) {
+                    sessRevokeAllBtn.textContent = `⏻ ${L(`DISCONNETTI ALTRI (${otherCount})`, `SIGN OUT OTHERS (${otherCount})`, `CERRAR OTROS (${otherCount})`)}`;
+                }
+            }
+
+            if (list.length === 0) {
+                sessListEl.innerHTML = `<div class="dim-small">${L('Nessuna sessione trovata.', 'No active sessions found.', 'No se encontraron sesiones activas.')}</div>`;
+                return;
+            }
+
+            const rowsHtml = list.map(s => {
+                const seenText = formatRelativeSeen(s.last_seen_at, s.is_current);
+                const loginText = formatSessTime(s.created_at);
+                const metaBits = [
+                    `${L('Ultima attività', 'Last active', 'Última actividad')}: ${seenText}`,
+                    s.ip_address ? `IP ${s.ip_address}` : '',
+                    `${L('Accesso', 'Signed in', 'Inicio')}: ${loginText}`,
+                ].filter(Boolean).join(' · ');
+
+                return `
+                    <div class="sess-row ${s.is_current ? 'is-current' : ''}">
+                        <div class="sess-icon ${s.is_current ? 'is-current' : ''}">${deviceIconSVG(s.device_type)}</div>
+                        <div class="sess-info">
+                            <div class="sess-title-row">
+                                <span class="sess-label">${esc(s.device_label || 'Browser')}</span>
+                                ${s.is_current
+                                    ? `<span class="badge badge-ok">● ${L('QUESTO DISPOSITIVO', 'THIS DEVICE', 'ESTE DISPOSITIVO')}</span>`
+                                    : ''}
+                            </div>
+                            <div class="sess-meta mono tabular">${esc(metaBits)}</div>
+                        </div>
+                        <div class="sess-actions">
+                            ${s.is_current
+                                ? `<span class="dim-small mono text-ok">${L('CORRENTE', 'CURRENT', 'ACTUAL')}</span>`
+                                : `<button type="button" class="btn-danger btn-sm" data-sess-revoke="${esc(s.id)}">${L('DISCONNETTI', 'SIGN OUT', 'CERRAR')}</button>`}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const demoNotice = isDemoRestricted ? `
+                <div class="nt-att-demo-lock" style="margin-top:8px;">
+                    🔒 ${L(
+                        'Sull\'account demo pubblico le altre sessioni dei visitatori e gli indirizzi IP sono nascosti per privacy.',
+                        'On the public demo account, other visitors\' sessions and IP addresses are hidden for privacy.',
+                        'En la cuenta demo pública, las sesiones de otros visitantes y las direcciones IP se ocultan por privacidad.'
+                    )}
+                </div>
+            ` : '';
+
+            sessListEl.innerHTML = rowsHtml + demoNotice;
+
+            sessListEl.querySelectorAll('[data-sess-revoke]').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const sid = btn.dataset.sessRevoke;
+                    if (!sid) return;
+                    btn.disabled = true;
+                    try {
+                        await apiFetch(`/api/auth/sessions/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+                        toast(L('Dispositivo disconnesso', 'Device signed out', 'Dispositivo desconectado'), 'ok');
+                        await loadActiveSessions();
+                    } catch (err) {
+                        toast(err.message || L('Errore revoca sessione', 'Failed to revoke session', 'Error al revocar la sesión'), 'error');
+                        btn.disabled = false;
+                    }
+                });
+            });
+        } catch (err) {
+            sessListEl.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
+        }
+    }
+
+    sessRefreshBtn?.addEventListener('click', () => loadActiveSessions());
+    sessRevokeAllBtn?.addEventListener('click', async () => {
+        const ok = confirm(L(
+            'Disconnettere tutti gli altri dispositivi e browser collegati al tuo account? Questo dispositivo resterà connesso.',
+            'Sign out all other devices and browsers connected to your account? This device will remain signed in.',
+            '¿Cerrar sesión en todos los demás dispositivos y navegadores conectados a tu cuenta? Este dispositivo seguirá conectado.'
+        ));
+        if (!ok) return;
+        sessRevokeAllBtn.disabled = true;
+        try {
+            const res = await apiFetch('/api/auth/sessions/revoke-others', { method: 'POST' });
+            const n = Number(res.revoked || 0);
+            toast(
+                L(
+                    n === 1 ? '1 altro dispositivo disconnesso' : `${n} altri dispositivi disconnessi`,
+                    n === 1 ? '1 other device signed out' : `${n} other devices signed out`,
+                    n === 1 ? '1 otro dispositivo desconectado' : `${n} otros dispositivos desconectados`
+                ),
+                'ok'
+            );
+            await loadActiveSessions();
+        } catch (err) {
+            toast(err.message || L('Errore disconnessione dispositivi', 'Failed to sign out other devices', 'Error al cerrar otros dispositivos'), 'error');
+        } finally {
+            sessRevokeAllBtn.disabled = false;
+        }
+    });
+
+    loadActiveSessions();
 }

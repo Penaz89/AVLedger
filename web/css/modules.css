@@ -2879,6 +2879,99 @@ mark.org-ac-hit {
     }
 }
 
+/* ── Active Sessions & Remote Logout (Settings) ── */
+.sess-panel-head {
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.sess-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.sess-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.sess-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    transition: border-color 0.14s;
+}
+.sess-row.is-current {
+    border-color: rgba(56, 217, 74, 0.42);
+    border-left: 3px solid var(--ok);
+}
+.sess-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line2);
+    background: var(--panel);
+    color: var(--dim);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.sess-icon.is-current {
+    color: var(--ok);
+    border-color: rgba(56, 217, 74, 0.45);
+    background: rgba(56, 217, 74, 0.08);
+}
+.sess-info {
+    flex: 1 1 200px;
+    min-width: 0;
+}
+.sess-title-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+.sess-label {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+}
+.sess-meta {
+    margin-top: 3px;
+    font-size: 10.5px;
+    color: var(--dim);
+    line-height: 1.4;
+    word-break: break-word;
+}
+.sess-actions {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+}
+@media (max-width: 600px) {
+    .sess-row {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .sess-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+html[data-theme="day"] .sess-row.is-current {
+    border-color: rgba(14, 122, 50, 0.45);
+}
+html[data-theme="day"] .sess-icon.is-current {
+    border-color: rgba(14, 122, 50, 0.45);
+    background: rgba(14, 122, 50, 0.09);
+}
+
 /* ── Personal Migration & Data Portability (Settings) ── */
 .mig-grid {
     display: grid;
