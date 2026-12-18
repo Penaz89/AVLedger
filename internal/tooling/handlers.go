@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"avledger/internal/auth"
+	"avledger/internal/search"
 )
 
 type Service struct {
@@ -237,7 +238,7 @@ func (s *Service) ComputeSummary(userID int64) (Summary, []Tool, error) {
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
 	q := r.URL.Query()
-	search := strings.ToLower(strings.TrimSpace(q.Get("q")))
+	searchTokens := search.Parse(q.Get("q"))
 	catFilter := strings.ToUpper(strings.TrimSpace(q.Get("category")))
 	statusFilter := strings.ToUpper(strings.TrimSpace(q.Get("status")))
 	scope := strings.ToUpper(strings.TrimSpace(q.Get("scope")))
@@ -291,12 +292,11 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		if statusFilter != "" && statusFilter != "ALL" && statusFilter != "ALERTS" && t.Status != statusFilter {
 			continue
 		}
-		if search != "" {
-			hay := strings.ToLower(strings.Join([]string{
+		if len(searchTokens) > 0 {
+			if !search.MatchFields(searchTokens, "",
 				t.Name, t.PartNumber, t.SerialNumber, t.ToolID, t.MeasureRange, t.Location, t.Notes,
-				t.OrgName, t.OrgCode, t.AuthorName,
-			}, " "))
-			if !strings.Contains(hay, search) {
+				t.OrgName, t.OrgCode, t.AuthorName, t.Category,
+			) {
 				continue
 			}
 		}

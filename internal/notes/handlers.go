@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"avledger/internal/auth"
+	"avledger/internal/search"
 )
 
 type Service struct {
@@ -157,15 +158,14 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		args = append(args, u.ID)
 	}
 
-	if search := strings.TrimSpace(q.Get("q")); search != "" {
-		like := "%" + search + "%"
-		where = append(where, `(
-			n.title LIKE ? OR n.body LIKE ? OR n.reference_code LIKE ? OR
-			n.ata LIKE ? OR n.aircraft_type LIKE ? OR n.reg_marks LIKE ? OR
-			COALESCE(o.name, '') LIKE ? OR COALESCE(a.username, '') LIKE ? OR COALESCE(a.full_name, '') LIKE ? OR
-			EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ?)
-		)`)
-		args = append(args, like, like, like, like, like, like, like, like, like, like)
+	if tokens := search.Parse(q.Get("q")); len(tokens) > 0 {
+		clause, sArgs := search.BuildSQLWhere(tokens, []string{
+			"n.title", "n.body", "n.reference_code", "n.aircraft_type", "n.reg_marks",
+			"COALESCE(o.name, '')", "COALESCE(o.code, '')",
+			"COALESCE(a.username, '')", "COALESCE(a.full_name, '')",
+		}, "n.ata", `EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ? ESCAPE '\')`)
+		where = append(where, clause)
+		args = append(args, sArgs...)
 	}
 	if kind := strings.ToUpper(strings.TrimSpace(q.Get("kind"))); kind != "" && kind != "ALL" {
 		where = append(where, "n.kind = ?")

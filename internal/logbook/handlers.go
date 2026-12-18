@@ -14,6 +14,7 @@ import (
 
 	"avledger/internal/auth"
 	"avledger/internal/pdf"
+	"avledger/internal/search"
 )
 
 type Service struct {
@@ -100,14 +101,13 @@ func (s *Service) queryEntries(userID int64, fp filterParams) ([]Entry, error) {
 		where = append(where, "id IN ("+strings.Join(placeholders, ",")+")")
 	}
 
-	if fp.Query != "" {
-		like := "%" + fp.Query + "%"
-		where = append(where, `(
-			task_detail LIKE ? OR aircraft_type LIKE ? OR reg_marks LIKE ? OR
-			work_order LIKE ? OR verified_by LIKE ? OR ata LIKE ? OR
-			station LIKE ? OR notes LIKE ?
-		)`)
-		args = append(args, like, like, like, like, like, like, like, like)
+	if tokens := search.Parse(fp.Query); len(tokens) > 0 {
+		clause, sArgs := search.BuildSQLWhere(tokens, []string{
+			"task_detail", "aircraft_type", "reg_marks", "work_order",
+			"verified_by", "station", "notes",
+		}, "ata")
+		where = append(where, clause)
+		args = append(args, sArgs...)
 	}
 	if fp.Category != "" && !strings.EqualFold(fp.Category, "ALL") {
 		where = append(where, "UPPER(category) = UPPER(?)")

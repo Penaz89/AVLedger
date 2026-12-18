@@ -3,6 +3,7 @@ import { ATA_CHAPTERS, COMMON_AIRCRAFT, lookupATA } from '../ata.js';
 import { L, getLang } from '../i18n.js';
 import { renderMarkdown, toggleMarkdownTask, stripMarkdown, extractNoteLinks } from '../markdown.js?v=__APP_VERSION__';
 import { openPdfViewer } from '../pdf_viewer.js?v=__APP_VERSION__';
+import { parseSearchTokens, matchesSearchTokens } from '../search.js?v=__APP_VERSION__';
 
 const STARTER_MD_NOTES = {
     it: {
@@ -1287,9 +1288,44 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
         });
     };
 
-    const wrapMatchesIn = (rootEl, q) => {
-        if (!rootEl || !q) return;
-        const ql = q.toLowerCase();
+    const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+    const buildHighlightTerms = (rawQ) => {
+        const tokens = parseSearchTokens(rawQ);
+        if (!tokens.length) return [];
+        const multi = tokens.length > 1;
+        const terms = [];
+        for (const tok of tokens) {
+            if (tok.isATA) {
+                terms.push(`ATA ${tok.value}`, `ATA${tok.value}`);
+                if (tok.value.includes('-')) terms.push(tok.value);
+            } else if (!multi || tok.quoted || tok.value.length >= 2) {
+                terms.push(tok.value);
+            }
+        }
+        if (!terms.length) {
+            for (const tok of tokens) terms.push(tok.value);
+        }
+        const seen = new Set();
+        return terms
+            .filter(t => {
+                const k = t.toLowerCase();
+                if (!k || seen.has(k)) return false;
+                seen.add(k);
+                return true;
+            })
+            .sort((a, b) => b.length - a.length);
+    };
+
+    const wrapMatchesIn = (rootEl, termsInput) => {
+        const terms = (Array.isArray(termsInput) ? termsInput : [termsInput])
+            .map(t => String(t || ''))
+            .filter(Boolean)
+            .sort((a, b) => b.length - a.length);
+        if (!rootEl || !terms.length) return;
+        const pattern = terms.map(escapeRegExp).join('|');
+        const testRe = new RegExp(pattern, 'i');
+        const matchRe = new RegExp(pattern, 'gi');
         const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
             acceptNode(node) {
                 const parent = node.parentElement;
@@ -1298,7 +1334,7 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
                 if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'INPUT' || tag === 'BUTTON') {
                     return NodeFilter.FILTER_REJECT;
                 }
-                return (node.nodeValue || '').toLowerCase().includes(ql)
+                return testRe.test(node.nodeValue || '')
                     ? NodeFilter.FILTER_ACCEPT
                     : NodeFilter.FILTER_REJECT;
             },
@@ -1309,17 +1345,18 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
 
         for (const tn of textNodes) {
             const text = tn.nodeValue || '';
-            const lower = text.toLowerCase();
+            matchRe.lastIndex = 0;
             let pos = 0;
-            let idx;
+            let m;
             const frag = document.createDocumentFragment();
-            while ((idx = lower.indexOf(ql, pos)) !== -1) {
-                if (idx > pos) frag.appendChild(document.createTextNode(text.slice(pos, idx)));
+            while ((m = matchRe.exec(text)) !== null) {
+                if (m[0].length === 0) break;
+                if (m.index > pos) frag.appendChild(document.createTextNode(text.slice(pos, m.index)));
                 const mk = document.createElement('mark');
                 mk.className = 'note-find-hit';
-                mk.textContent = text.slice(idx, idx + q.length);
+                mk.textContent = m[0];
                 frag.appendChild(mk);
-                pos = idx + q.length;
+                pos = m.index + m[0].length;
             }
             if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
             tn.parentNode?.replaceChild(frag, tn);
@@ -1385,9 +1422,12 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
         const q = String(rawQ || '').trim();
         if (!q) return;
 
-        wrapMatchesIn(titleEl, q);
-        wrapMatchesIn(refTextEl, q);
-        wrapMatchesIn(bodyEl, q);
+        const terms = buildHighlightTerms(q);
+        if (!terms.length) return;
+
+        wrapMatchesIn(titleEl, terms);
+        wrapMatchesIn(refTextEl, terms);
+        wrapMatchesIn(bodyEl, terms);
 
         // Prefer body matches first, then title/ref matches
         const bodyHits = bodyEl ? Array.from(bodyEl.querySelectorAll('mark.note-find-hit')) : [];
@@ -1397,12 +1437,12 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
         ];
         hits = [...bodyHits, ...metaHits];
 
-        // Also highlight matching attachment cards/rows when query matches an attachment filename
-        const ql = q.toLowerCase();
+        // Also highlight matching attachment cards/rows when any search term matches an attachment filename
+        const lowerTerms = terms.map(t => t.toLowerCase());
         let firstAttMatch = null;
         document.querySelectorAll('.nt-att-photo-card, .nt-att-pdf-row').forEach(row => {
-            const cap = row.querySelector('.nt-att-photo-cap, .nt-att-pdf-name')?.textContent || '';
-            if (cap.toLowerCase().includes(ql)) {
+            const cap = (row.querySelector('.nt-att-photo-cap, .nt-att-pdf-name')?.textContent || '').toLowerCase();
+            if (lowerTerms.some(t => cap.includes(t))) {
                 row.classList.add('nt-att-match-hit');
                 if (!firstAttMatch) firstAttMatch = row;
             }
@@ -2126,13 +2166,22 @@ function openNoteModal(rawNote) {
 
     const renderLinkPickerList = () => {
         if (!linkListEl) return;
-        const q = (linkSearchEl?.value || '').trim().toLowerCase();
+        const tokens = parseSearchTokens(linkSearchEl?.value || '');
         const editingOrgId = Number(document.getElementById('nt-org')?.value || 0);
         const candidates = getNoteIndex().filter(item => {
             if (isEdit && Number(item.id) === Number(note.id)) return false;
-            if (!q) return true;
-            const hay = `${item.title} ${item.rawTitle} ${item.reference_code} ${item.ata} ${item.reg_marks} ${item.org_code} ${item.org_name} ${item.attachment_names || ''}`.toLowerCase();
-            return hay.includes(q);
+            if (!tokens.length) return true;
+            return matchesSearchTokens(
+                tokens,
+                item.ata,
+                item.title,
+                item.rawTitle,
+                item.reference_code,
+                item.reg_marks,
+                item.org_code,
+                item.org_name,
+                item.attachment_names || '',
+            );
         });
 
         const hasPrivateWarn = editingOrgId > 0 && candidates.some(c => !c.org_id || Number(c.org_id) !== editingOrgId);

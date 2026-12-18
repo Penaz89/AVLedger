@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -170,5 +171,93 @@ func TestGlobalSearchAcrossModulesAndIsolation(t *testing.T) {
 	r.Body.Close()
 	if len(attRes2.Notes) != 1 || attRes2.Notes[0].ID != sharedNoteID || attRes2.Notes[0].MatchedAttachment != "WDM_29_11_Shared.pdf" {
 		t.Fatalf("expected only shared attachment match for tech2, got %+v", attRes2.Notes)
+	}
+
+	// Add a decoy ATA 27 logbook entry containing "320 psi" to ensure smart "ATA 32" does not false-match it
+	r = do(adminCk, "POST", "/api/logbook/entries", `{"date":"2026-12-09","reg_marks":"EC-MTD","aircraft_type":"A320","ata":"27","task_detail":"Flight control pressure 320 psi check"}`)
+	r.Body.Close()
+
+	// 1. Multi-word AND search across different fields ("A320 wheel" -> aircraft_type + task_detail)
+	r = do(adminCk, "GET", "/api/hub/search?q="+url.QueryEscape("A320 wheel"), "")
+	var multiRes struct {
+		Logbook []struct {
+			ID         int64  `json:"id"`
+			TaskDetail string `json:"task_detail"`
+		} `json:"logbook"`
+		Notes []struct {
+			ID                int64  `json:"id"`
+			MatchedAttachment string `json:"matched_attachment"`
+		} `json:"notes"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&multiRes)
+	r.Body.Close()
+	if len(multiRes.Logbook) != 1 || multiRes.Logbook[0].TaskDetail != "MLG wheel change" {
+		t.Fatalf("expected 1 logbook hit for 'A320 wheel', got %+v", multiRes.Logbook)
+	}
+
+	// 2. Smart "ATA 32" matches ata='32' logbook entry and excludes ata='27' entry with "320 psi"
+	r = do(adminCk, "GET", "/api/hub/search?q="+url.QueryEscape("ATA 32"), "")
+	multiRes.Logbook = nil
+	_ = json.NewDecoder(r.Body).Decode(&multiRes)
+	r.Body.Close()
+	if len(multiRes.Logbook) != 1 || multiRes.Logbook[0].TaskDetail != "MLG wheel change" {
+		t.Fatalf("expected smart 'ATA 32' to match only ATA 32 entry, got %+v", multiRes.Logbook)
+	}
+
+	// 3. Cross-field Note + attachment multi-word search ("MXP WDM_29_11") surfaces matched_attachment
+	r = do(adminCk, "GET", "/api/hub/search?q="+url.QueryEscape("MXP WDM_29_11"), "")
+	multiRes.Notes = nil
+	_ = json.NewDecoder(r.Body).Decode(&multiRes)
+	r.Body.Close()
+	if len(multiRes.Notes) != 1 || multiRes.Notes[0].ID != sharedNoteID || multiRes.Notes[0].MatchedAttachment != "WDM_29_11_Shared.pdf" {
+		t.Fatalf("expected cross-field note+attachment match for 'MXP WDM_29_11', got %+v", multiRes.Notes)
+	}
+
+	// 4. Quoted exact phrase search: "MLG wheel" A320 matches, "wheel MLG" A320 does not
+	r = do(adminCk, "GET", "/api/hub/search?q="+url.QueryEscape(`"MLG wheel" A320`), "")
+	multiRes.Logbook = nil
+	_ = json.NewDecoder(r.Body).Decode(&multiRes)
+	r.Body.Close()
+	if len(multiRes.Logbook) != 1 {
+		t.Fatalf("expected quoted '\"MLG wheel\" A320' to match, got %+v", multiRes.Logbook)
+	}
+
+	r = do(adminCk, "GET", "/api/hub/search?q="+url.QueryEscape(`"wheel MLG" A320`), "")
+	multiRes.Logbook = nil
+	_ = json.NewDecoder(r.Body).Decode(&multiRes)
+	r.Body.Close()
+	if len(multiRes.Logbook) != 0 {
+		t.Fatalf("expected reversed quoted '\"wheel MLG\" A320' to return 0 hits, got %+v", multiRes.Logbook)
+	}
+
+	// 5. Consistency across module search endpoints: Notes, Logbook, Tooling
+	r = do(adminCk, "GET", "/api/notes?q="+url.QueryEscape("MXP WDM_29_11"), "")
+	var notesList struct {
+		Notes []struct{ ID int64 } `json:"notes"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&notesList)
+	r.Body.Close()
+	if len(notesList.Notes) != 1 || notesList.Notes[0].ID != sharedNoteID {
+		t.Fatalf("expected /api/notes multi-word search to match shared note, got %+v", notesList.Notes)
+	}
+
+	r = do(adminCk, "GET", "/api/logbook/entries?q="+url.QueryEscape("ATA 32 wheel"), "")
+	var lbList struct {
+		Entries []struct{ TaskDetail string `json:"task_detail"` } `json:"entries"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&lbList)
+	r.Body.Close()
+	if len(lbList.Entries) != 1 || lbList.Entries[0].TaskDetail != "MLG wheel change" {
+		t.Fatalf("expected /api/logbook/entries multi-word ATA search to match, got %+v", lbList.Entries)
+	}
+
+	r = do(adminCk, "GET", "/api/tooling?q="+url.QueryEscape("MXP Wrench"), "")
+	var toolList struct {
+		Tools []struct{ Name string `json:"name"` } `json:"tools"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&toolList)
+	r.Body.Close()
+	if len(toolList.Tools) != 1 || toolList.Tools[0].Name != "EC-MTD Axle Wrench" {
+		t.Fatalf("expected /api/tooling multi-word search to match shared tool, got %+v", toolList.Tools)
 	}
 }

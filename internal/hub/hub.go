@@ -12,6 +12,7 @@ import (
 	"avledger/internal/notes"
 	"avledger/internal/orgs"
 	"avledger/internal/roster"
+	"avledger/internal/search"
 	"avledger/internal/tooling"
 )
 
@@ -261,21 +262,20 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 	certItems := []searchCertItem{}
 	rosterItems := []searchRosterItem{}
 
-	if q != "" {
-		like := "%" + q + "%"
-
+	if tokens := search.Parse(q); len(tokens) > 0 {
 		// 1. Logbook entries (user-owned)
+		lbWhere, lbArgs := search.BuildSQLWhere(tokens, []string{
+			"task_detail", "reg_marks", "aircraft_type", "work_order", "verified_by", "station", "notes",
+		}, "ata")
+		lbParams := append([]any{u.ID}, lbArgs...)
 		if rows, err := s.DB.Query(`
 			SELECT id, entry_date, aircraft_type, reg_marks, ata, work_order, task_detail, category, duration
 			FROM logbook_entries
 			WHERE user_id = ?
-			  AND (
-			      task_detail LIKE ? OR reg_marks LIKE ? OR aircraft_type LIKE ? OR
-			      ata LIKE ? OR work_order LIKE ? OR verified_by LIKE ? OR station LIKE ? OR notes LIKE ?
-			  )
+			  AND `+lbWhere+`
 			ORDER BY entry_date DESC, id DESC
 			LIMIT 6`,
-			u.ID, like, like, like, like, like, like, like, like,
+			lbParams...,
 		); err == nil {
 			for rows.Next() {
 				var it searchLogbookItem
@@ -287,23 +287,35 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// 2. Notes & Ref (personal + accessible orgs, including attachment filenames)
+		attAnyWhere, attAnyArgs := search.BuildAnyTokenSQL(tokens, "na.orig_name")
+		attAllWhere, attAllArgs := search.BuildSQLWhere(tokens, []string{"na.orig_name"}, "")
+		noteWhere, noteArgs := search.BuildSQLWhere(tokens, []string{
+			"n.title", "n.body", "n.reference_code", "n.reg_marks", "n.aircraft_type",
+			"COALESCE(o.name, '')", "COALESCE(o.code, '')",
+		}, "n.ata", `EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ? ESCAPE '\')`)
+		noteParams := make([]any, 0, len(attAnyArgs)+len(attAllArgs)+2+len(noteArgs))
+		noteParams = append(noteParams, attAnyArgs...)
+		noteParams = append(noteParams, attAllArgs...)
+		noteParams = append(noteParams, u.ID, u.ID)
+		noteParams = append(noteParams, noteArgs...)
 		if rows, err := s.DB.Query(`
 			SELECT n.id, n.kind, n.title, n.reference_code, n.ata, n.reg_marks,
 			       n.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''), n.pinned,
-			       COALESCE((SELECT na.orig_name FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ? ORDER BY na.id ASC LIMIT 1), '')
+			       COALESCE((
+			           SELECT na.orig_name
+			           FROM note_attachments na
+			           WHERE na.note_id = n.id AND `+attAnyWhere+`
+			           ORDER BY CASE WHEN `+attAllWhere+` THEN 0 ELSE 1 END, na.id ASC
+			           LIMIT 1
+			       ), '')
 			FROM user_notes n
 			LEFT JOIN organizations o ON o.id = n.org_id
 			LEFT JOIN organization_members mym ON mym.org_id = n.org_id AND mym.user_id = ?
 			WHERE ((n.org_id IS NULL AND n.user_id = ?) OR (n.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
-			  AND (
-			      n.title LIKE ? OR n.body LIKE ? OR n.reference_code LIKE ? OR
-			      n.ata LIKE ? OR n.reg_marks LIKE ? OR n.aircraft_type LIKE ? OR
-			      COALESCE(o.name, '') LIKE ? OR COALESCE(o.code, '') LIKE ? OR
-			      EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ?)
-			  )
+			  AND `+noteWhere+`
 			ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC
 			LIMIT 6`,
-			like, u.ID, u.ID, like, like, like, like, like, like, like, like, like,
+			noteParams...,
 		); err == nil {
 			for rows.Next() {
 				var it searchNoteItem
@@ -320,6 +332,11 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// 3. Tooling (personal + accessible orgs)
+		toolWhere, toolArgs := search.BuildSQLWhere(tokens, []string{
+			"t.name", "t.part_number", "t.serial_number", "t.tool_id", "t.location", "t.measure_range", "t.notes",
+			"COALESCE(o.name, '')", "COALESCE(o.code, '')",
+		}, "")
+		toolParams := append([]any{u.ID, u.ID}, toolArgs...)
 		if rows, err := s.DB.Query(`
 			SELECT t.id, t.category, t.name, t.part_number, t.serial_number, t.tool_id, t.cal_due, t.location,
 			       t.org_id, COALESCE(o.code, ''), COALESCE(o.name, '')
@@ -327,14 +344,10 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 			LEFT JOIN organizations o ON o.id = t.org_id
 			LEFT JOIN organization_members mym ON mym.org_id = t.org_id AND mym.user_id = ?
 			WHERE ((t.org_id IS NULL AND t.user_id = ?) OR (t.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
-			  AND (
-			      t.name LIKE ? OR t.part_number LIKE ? OR t.serial_number LIKE ? OR
-			      t.tool_id LIKE ? OR t.location LIKE ? OR t.measure_range LIKE ? OR t.notes LIKE ? OR
-			      COALESCE(o.name, '') LIKE ? OR COALESCE(o.code, '') LIKE ?
-			  )
+			  AND `+toolWhere+`
 			ORDER BY t.cal_due ASC, t.name ASC
 			LIMIT 6`,
-			u.ID, u.ID, like, like, like, like, like, like, like, like, like,
+			toolParams...,
 		); err == nil {
 			for rows.Next() {
 				var it searchToolItem
@@ -351,14 +364,18 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// 4. Certs & Currency (user-owned)
+		certWhere, certArgs := search.BuildSQLWhere(tokens, []string{
+			"name", "cert_number", "issuer", "category", "notes",
+		}, "")
+		certParams := append([]any{u.ID}, certArgs...)
 		if rows, err := s.DB.Query(`
 			SELECT id, category, name, cert_number, issuer, expiry_date
 			FROM user_certs
 			WHERE user_id = ?
-			  AND (name LIKE ? OR cert_number LIKE ? OR issuer LIKE ? OR category LIKE ? OR notes LIKE ?)
+			  AND `+certWhere+`
 			ORDER BY expiry_date ASC, name ASC
 			LIMIT 6`,
-			u.ID, like, like, like, like, like,
+			certParams...,
 		); err == nil {
 			for rows.Next() {
 				var it searchCertItem
@@ -370,14 +387,18 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// 5. Roster shifts (user-owned)
+		rosWhere, rosArgs := search.BuildSQLWhere(tokens, []string{
+			"shift_code", "shift_name", "notes", "shift_date",
+		}, "")
+		rosParams := append([]any{u.ID}, rosArgs...)
 		if rows, err := s.DB.Query(`
 			SELECT id, shift_date, shift_code, shift_name, color, hours, notes
 			FROM user_roster_days
 			WHERE user_id = ?
-			  AND (shift_code LIKE ? OR shift_name LIKE ? OR notes LIKE ? OR shift_date LIKE ?)
+			  AND `+rosWhere+`
 			ORDER BY shift_date DESC, slot ASC, id DESC
 			LIMIT 6`,
-			u.ID, like, like, like, like,
+			rosParams...,
 		); err == nil {
 			for rows.Next() {
 				var it searchRosterItem

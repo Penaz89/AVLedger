@@ -22,6 +22,95 @@ const QUICK_COMMANDS = [
 
 let searchSeq = 0;
 
+const MAX_SEARCH_TOKENS = 8;
+const ATA_CODE_RE = /^\d{2}(?:-\d{2}){0,2}$/;
+
+/**
+ * Splits a raw search query into AND-ed tokens matching backend search.Parse:
+ * - "quoted phrase" stays intact as an exact phrase
+ * - unquoted words split on whitespace
+ * - unquoted "ATA 32", "ATA32", "ATA 32-41" fold into smart ATA tokens
+ */
+export function parseSearchTokens(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return [];
+
+    const rawTokens = [];
+    let i = 0;
+    const n = s.length;
+    while (i < n) {
+        while (i < n && /\s/.test(s[i])) i++;
+        if (i >= n) break;
+        if (s[i] === '"') {
+            i++;
+            const start = i;
+            while (i < n && s[i] !== '"') i++;
+            const val = s.slice(start, i).trim();
+            if (i < n && s[i] === '"') i++;
+            if (val) rawTokens.push({ value: val, quoted: true, isATA: false });
+            continue;
+        }
+        const start = i;
+        while (i < n && !/\s/.test(s[i]) && s[i] !== '"') i++;
+        const val = s.slice(start, i);
+        if (val) rawTokens.push({ value: val, quoted: false, isATA: false });
+    }
+
+    const out = [];
+    const seen = new Set();
+    const push = (tok) => {
+        if (out.length >= MAX_SEARCH_TOKENS) return;
+        const key = `${tok.isATA ? 'A' : 'T'}:${tok.value.toLowerCase()}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push(tok);
+    };
+
+    for (let idx = 0; idx < rawTokens.length; idx++) {
+        const tok = rawTokens[idx];
+        if (!tok.quoted && tok.value.toLowerCase() === 'ata' && idx + 1 < rawTokens.length && !rawTokens[idx + 1].quoted && ATA_CODE_RE.test(rawTokens[idx + 1].value)) {
+            push({ value: rawTokens[idx + 1].value, quoted: false, isATA: true });
+            idx++;
+            continue;
+        }
+        if (!tok.quoted && tok.value.length > 3 && tok.value.slice(0, 3).toLowerCase() === 'ata' && ATA_CODE_RE.test(tok.value.slice(3))) {
+            push({ value: tok.value.slice(3), quoted: false, isATA: true });
+            continue;
+        }
+        push(tok);
+    }
+    return out;
+}
+
+export function matchesSearchTokens(tokens, ataValue = '', ...fields) {
+    if (!tokens || tokens.length === 0) return true;
+    const ataLower = String(ataValue || '').trim().toLowerCase();
+    const hay = fields.filter(Boolean).join(' ').toLowerCase();
+
+    for (const tok of tokens) {
+        const valLower = tok.value.toLowerCase();
+        if (tok.isATA) {
+            if (ataLower && (ataLower === valLower || ataLower.startsWith(`${valLower}-`))) {
+                continue;
+            }
+            if (hay.includes(`ata ${valLower}`) || hay.includes(`ata${valLower}`)) {
+                continue;
+            }
+            if (valLower.includes('-') && hay.includes(valLower)) {
+                continue;
+            }
+            return false;
+        }
+        if (ataLower && ataLower.includes(valLower)) {
+            continue;
+        }
+        if (!hay.includes(valLower)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 export function openGlobalSearch(ctx) {
     openModal(`
         <div class="modal-card gsearch-card">
@@ -121,7 +210,7 @@ export function openGlobalSearch(ctx) {
     const renderResults = (q, serverData, offlineNote = false) => {
         flatActions = [];
         activeIdx = -1;
-        const ql = q.toLowerCase();
+        const tokens = parseSearchTokens(q);
         const sections = [];
 
         const pushSection = (title, itemsHtml) => {
@@ -228,11 +317,8 @@ export function openGlobalSearch(ctx) {
         }));
 
         // 6. Local ATA 100 chapters (works offline too!)
-        const ataQuery = ql.replace(/^ata\s*/i, '').trim();
         const ataHits = ATA_CHAPTERS.filter(a =>
-            a.code.toLowerCase().includes(ataQuery) ||
-            a.title.toLowerCase().includes(ql) ||
-            (a.group && a.group.toLowerCase().includes(ql))
+            matchesSearchTokens(tokens, a.code, `ATA ${a.code}`, a.title, a.group || '')
         ).slice(0, 5);
         pushSection(`◈ ATA 100 REF (${ataHits.length})`, ataHits.map(a => {
             const idx = flatActions.length;
@@ -251,11 +337,7 @@ export function openGlobalSearch(ctx) {
 
         // 7. Quick Module / Utility commands (works offline too!)
         const cmdHits = QUICK_COMMANDS.filter(c =>
-            c.titleIT.toLowerCase().includes(ql) ||
-            c.titleEN.toLowerCase().includes(ql) ||
-            c.titleES.toLowerCase().includes(ql) ||
-            c.sub.toLowerCase().includes(ql) ||
-            c.kw.includes(ql)
+            matchesSearchTokens(tokens, '', c.titleIT, c.titleEN, c.titleES, c.sub, c.kw)
         ).slice(0, 4);
         pushSection(`⚡ ${L('STRUMENTI & AZIONI', 'TOOLS & ACTIONS', 'HERRAMIENTAS Y ACCIONES')} (${cmdHits.length})`, cmdHits.map(c => {
             const idx = flatActions.length;
