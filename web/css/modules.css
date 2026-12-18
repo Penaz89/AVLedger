@@ -2985,6 +2985,7 @@ html[data-theme="day"] .sess-icon.is-current {
     background: var(--surface-subtle);
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 .mig-box-title {
     font-family: var(--mono);
@@ -2993,6 +2994,9 @@ html[data-theme="day"] .sess-icon.is-current {
     letter-spacing: 0.08em;
     color: var(--label);
     margin-bottom: 6px;
+}
+.mig-box-title.text-crit {
+    color: var(--crit);
 }
 .mig-box-desc {
     font-size: 12px;
@@ -3004,6 +3008,12 @@ html[data-theme="day"] .sess-icon.is-current {
     flex-wrap: wrap;
     gap: 8px;
     margin-top: 12px;
+}
+.mig-btn-row > button,
+.mig-btn-row > a {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
 }
 .mig-dropzone {
     margin-top: 10px;
@@ -3054,8 +3064,7 @@ html[data-theme="day"] .sess-icon.is-current {
     line-height: 1.4;
 }
 @media (max-width: 860px) {
-    .mig-grid,
-    .gdpr-grid {
+    .mig-grid {
         grid-template-columns: 1fr;
     }
 }
@@ -3170,6 +3179,7 @@ html[data-theme="day"] .sess-icon.is-current {
     gap: 4px;
     font-size: 12px;
     line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 .priv-k {
     color: var(--dim);
@@ -3178,6 +3188,7 @@ html[data-theme="day"] .sess-icon.is-current {
     color: var(--label);
     text-decoration: underline;
     text-underline-offset: 2px;
+    overflow-wrap: anywhere;
 }
 .gdpr-grid {
     display: grid;
@@ -3187,6 +3198,11 @@ html[data-theme="day"] .sess-icon.is-current {
 .gdpr-danger-box {
     border-color: rgba(255, 77, 61, 0.35);
     background: rgba(255, 77, 61, 0.04);
+}
+@media (max-width: 860px) {
+    .gdpr-grid {
+        grid-template-columns: 1fr;
+    }
 }
 html[data-theme="day"] .gdpr-danger-box {
     border-color: rgba(196, 40, 32, 0.35);
