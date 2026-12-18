@@ -52,10 +52,12 @@ type resetPWRequest struct {
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
+	mux.HandleFunc("GET /api/auth/privacy", s.handlePrivacyInfo)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
 	mux.HandleFunc("GET /api/auth/me", s.handleMe)
 	mux.HandleFunc("POST /api/auth/ping", s.RequireAuth(s.handlePing))
 	mux.HandleFunc("POST /api/auth/change-password", s.RequireAuth(s.handleChangePassword))
+	mux.HandleFunc("POST /api/auth/delete-account", s.RequireAuth(s.handleDeleteOwnAccount))
 	mux.HandleFunc("PUT /api/auth/profile", s.RequireAuth(s.handleUpdateProfile))
 	mux.HandleFunc("GET /api/auth/sessions", s.RequireAuth(s.handleListSessions))
 	mux.HandleFunc("POST /api/auth/sessions/revoke-others", s.RequireAuth(s.handleRevokeOtherSessions))

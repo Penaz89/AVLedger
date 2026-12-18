@@ -96,6 +96,12 @@
                         </div>
                     </div>
                     <input type="text" id="reg-website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute; left:-9999px; opacity:0; pointer-events:none;">
+                    <label class="check-row auth-privacy-check" for="reg-privacy-accept">
+                        <input type="checkbox" id="reg-privacy-accept" required>
+                        <span>
+                            <span data-i18n="reg_privacy_prefix">Ho letto l'</span><button type="button" class="auth-privacy-inline-btn" data-open-privacy data-i18n="reg_privacy_link">Informativa Privacy</button><span data-i18n="reg_privacy_suffix"> e confermo di avere almeno 18 anni.</span>
+                        </span>
+                    </label>
                     <div class="disclaimer-note hidden" id="reg-approval-note" data-i18n="reg_approval_note" style="margin-bottom:10px;">Il tuo account verrà attivato dopo l'approvazione dell'amministratore.</div>
                     <button type="submit" class="btn-primary btn-block" id="reg-submit-btn" data-i18n="btn_register">CREA ACCOUNT</button>
                 </form>
@@ -107,6 +113,11 @@
                         <span>USER: <strong>demo</strong></span>
                         <span class="auth-demo-sep">·</span>
                         <span>PASS: <strong>demo</strong></span>
+                    </button>
+                </div>
+                <div class="auth-privacy-foot">
+                    <button type="button" class="auth-privacy-link" data-open-privacy>
+                        🔒 <span data-i18n="auth_privacy_btn">Informativa Privacy &amp; Dati (GDPR)</span>
                     </button>
                 </div>
             </div>

@@ -59,7 +59,12 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
   - `invite`: users register with an invite code or direct link (`/?invite=AVL-XXXX-XXXX`) generated in **Admin Console → Invites**.
   - `approval`: users request an account (`PENDING`) and an Admin approves/rejects in 1 click from **Admin Console → Users & Roles**.
   - `open`: instant sign-up *(recommended with `MAX_USERS`, e.g. `MAX_USERS=50`)*.
-- **Admin Support Email (`ADMIN_EMAIL`)**: optional support email shown to logged-in users in Settings and the mobile `MORE` drawer (hidden automatically when left blank).
+- **Admin / Privacy Contact Email (`ADMIN_EMAIL`)**: optional support & privacy contact email shown in Settings, the mobile `MORE` drawer, and the built-in GDPR Privacy Notice *(hidden automatically when left blank — use a dedicated alias like `privacy@example.com` for public instances)*.
+- **Privacy & GDPR Notice (`PRIVACY_CONTROLLER`, `PRIVACY_HOSTING`, `PRIVACY_URL`)**: optional variables that customize the built-in trilingual (`IT`/`EN`/`ES`) Privacy & Data modal accessible from Login, Sign-Up, and Settings:
+  - `PRIVACY_CONTROLLER`: instance operator / Data Controller name (e.g. `AVLedger Community Instance`).
+  - `PRIVACY_HOSTING`: server region / infrastructure provider (e.g. `European Union (Germany) · Hetzner Cloud`).
+  - `PRIVACY_URL`: optional external `https://...` Privacy Policy page (when set, clicking the Privacy link opens it in a new tab; when blank, AVLedger shows the built-in modal automatically populated with `ADMIN_EMAIL` and `BACKUP_RETENTION_DAYS`).
+  - Users can also export their entire archive (`.ZIP`) or permanently delete their own account (including disk attachments) directly from **Settings → Privacy & Account (GDPR)**.
 - **Automatic SQLite Backups**: `BACKUP_INTERVAL_HOURS=24`, `BACKUP_RETENTION_DAYS=14`, `BACKUP_DIR=/app/data/backups`.
 - **Note Photo & PDF Attachments**: `ATTACHMENTS_DIR=/app/data/attachments` (stored inside the persistent `avledger_data` volume), `MAX_ATTACHMENT_MB=10` (clamped `1`–`50` MB; uploads are disabled on the public `demo` account).
 

@@ -1,6 +1,7 @@
 import { apiFetch, downloadFile, esc, toast } from '../api.js';
 import { COMMON_AIRCRAFT, EASA_CATEGORIES, JOB_TYPES } from '../ata.js';
 import { t, L, langPickerHTML } from '../i18n.js';
+import { openPrivacyModal, openDeleteAccountModal } from '../privacy.js?v=__APP_VERSION__';
 
 export async function renderProfile(root, ctx) {
     const user = ctx.user || {};
@@ -248,10 +249,57 @@ export async function renderProfile(root, ctx) {
             </div>
         </div>
 
+        <div class="panel" style="margin-top:14px;">
+            <div class="panel-header">
+                <span class="panel-label text-label">${L('PRIVACY, DATI PERSONALI & ACCOUNT (GDPR)', 'PRIVACY, PERSONAL DATA & ACCOUNT (GDPR)', 'PRIVACIDAD, DATOS PERSONALES Y CUENTA (RGPD)')}</span>
+                <span class="dim-small">ART. 13 / 17 / 20</span>
+            </div>
+
+            <div class="gdpr-grid">
+                <div class="mig-box">
+                    <div class="mig-box-title">🔒 ${L('INFORMATIVA PRIVACY & ZERO TRACKER', 'PRIVACY NOTICE & ZERO TRACKING', 'AVISO DE PRIVACIDAD Y CERO RASTREO')}</div>
+                    <div class="mig-box-desc">
+                        ${L(
+                            'AVLedger utilizza solo un cookie tecnico di sessione (<code>avledger_session</code>) senza analytics, pubblicità o CDN esterni. Puoi consultare titolare, tempi di conservazione dei backup e i tuoi diritti in qualsiasi momento.',
+                            'AVLedger uses only one technical session cookie (<code>avledger_session</code>) with zero analytics, ads, or external CDNs. Review the data controller, backup retention window, and your GDPR rights at any time.',
+                            'AVLedger usa una única cookie técnica de sesión (<code>avledger_session</code>) sin analíticas, publicidad ni CDN externos. Consulta el responsable, la retención de copias y tus derechos RGPD en cualquier momento.'
+                        )}
+                    </div>
+                    <div class="mig-btn-row">
+                        <button type="button" class="btn-ghost btn-sm" id="prof-open-privacy-btn">🔒 ${L('APRI INFORMATIVA PRIVACY', 'OPEN PRIVACY NOTICE', 'ABRIR AVISO DE PRIVACIDAD')}</button>
+                    </div>
+                </div>
+
+                <div class="mig-box gdpr-danger-box">
+                    <div class="mig-box-title text-crit">⚠ ${L('ZONA PERICOLOSA · ELIMINA IL MIO ACCOUNT', 'DANGER ZONE · DELETE MY ACCOUNT', 'ZONA DE PELIGRO · ELIMINAR MI CUENTA')}</div>
+                    <div class="mig-box-desc">
+                        ${L(
+                            'Esercita il diritto alla cancellazione (Art. 17 GDPR): rimuove definitivamente il tuo account, Logbook, Note, allegati su disco, Certificati, Tooling, Roster e tutte le sessioni attive.',
+                            'Exercise your Right to Erasure (GDPR Art. 17): permanently deletes your account, Logbook, Notes, disk attachments, Certs, Tooling, Roster, and all active sessions.',
+                            'Ejerce tu derecho de supresión (Art. 17 RGPD): elimina permanentemente tu cuenta, Logbook, Notas, adjuntos en disco, Certificados, Tooling, Roster y todas las sesiones activas.'
+                        )}
+                    </div>
+                    ${String(user.username || '').toLowerCase() === 'demo' ? `
+                        <div class="nt-att-demo-lock" style="margin-top:10px;">
+                            🔒 ${L('L\'account demo pubblico non può essere eliminato (si ripristina automaticamente).', 'The public demo account cannot be deleted (it resets automatically).', 'La cuenta demo pública no puede eliminarse (se restablece automáticamente).')}
+                        </div>
+                    ` : `
+                        <div class="mig-btn-row">
+                            <button type="button" class="btn-danger btn-sm" id="prof-delete-account-btn">🗑 ${L('ELIMINA IL MIO ACCOUNT', 'DELETE MY ACCOUNT', 'ELIMINAR MI CUENTA')}</button>
+                        </div>
+                    `}
+                </div>
+            </div>
+        </div>
+
         ${adminContactHtml}
     `;
 
     document.getElementById('prof-logout-btn')?.addEventListener('click', () => ctx.logout());
+    document.getElementById('prof-open-privacy-btn')?.addEventListener('click', () => openPrivacyModal({ forceModal: true }));
+    document.getElementById('prof-delete-account-btn')?.addEventListener('click', () => {
+        openDeleteAccountModal(user, () => ctx.onAccountDeleted?.());
+    });
     document.getElementById('prof-export-zip-btn')?.addEventListener('click', async (ev) => {
         const btn = ev.currentTarget;
         const incShared = document.getElementById('prof-export-shared')?.checked ? '1' : '0';

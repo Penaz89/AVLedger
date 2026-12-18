@@ -3054,9 +3054,147 @@ html[data-theme="day"] .sess-icon.is-current {
     line-height: 1.4;
 }
 @media (max-width: 860px) {
-    .mig-grid {
+    .mig-grid,
+    .gdpr-grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* ── GDPR Privacy Notice, Consent & Account Erasure ── */
+.auth-privacy-check {
+    align-items: flex-start;
+    margin: 2px 0 12px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--dim);
+}
+.auth-privacy-check input[type="checkbox"] {
+    margin-top: 2px;
+    flex-shrink: 0;
+}
+.auth-privacy-inline-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--label);
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+}
+.auth-privacy-inline-btn:hover {
+    color: var(--text);
+}
+.auth-privacy-foot {
+    margin-top: 14px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+    text-align: center;
+}
+.auth-privacy-link {
+    background: none;
+    border: none;
+    padding: 4px 8px;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+    transition: color 0.14s, background 0.14s;
+}
+.auth-privacy-link:hover {
+    color: var(--label);
+    background: var(--surface-subtle);
+}
+.priv-modal-card {
+    max-width: 640px;
+}
+.priv-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: 70vh;
+    overflow-y: auto;
+}
+.priv-ext-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 9px 11px;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    font-size: 12px;
+}
+.priv-sec {
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+}
+.priv-sec-warn {
+    border-color: rgba(255, 165, 31, 0.45);
+    background: rgba(255, 165, 31, 0.07);
+}
+.priv-sec-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    color: var(--label);
+    margin-bottom: 6px;
+}
+.priv-sec-warn .priv-sec-title {
+    color: var(--warn);
+}
+.priv-sec p,
+.priv-list {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text);
+}
+.priv-list {
+    padding-left: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.priv-kv-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.45;
+}
+.priv-k {
+    color: var(--dim);
+}
+.priv-mail-link {
+    color: var(--label);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.gdpr-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+.gdpr-danger-box {
+    border-color: rgba(255, 77, 61, 0.35);
+    background: rgba(255, 77, 61, 0.04);
+}
+html[data-theme="day"] .gdpr-danger-box {
+    border-color: rgba(196, 40, 32, 0.35);
+    background: rgba(196, 40, 32, 0.04);
+}
+html[data-theme="day"] .priv-sec-warn {
+    border-color: rgba(180, 102, 0, 0.42);
+    background: rgba(180, 102, 0, 0.07);
 }
 .note-backlink-chip {
     padding: 3px 8px;

@@ -55,7 +55,7 @@
 | 👥 | **Multi-Airline Organizations** | Guild-style teams for engineers across multiple airlines/stations to collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private. |
 | 🔎 | **Smart Multi-Word Global Search (`Ctrl+K`)** | Instant **multi-word AND** command palette across Logbook, Notes & Ref (including **attachment filenames**), Tooling, Certs, Roster, ATA 100 chapters, and Utilities — supports cross-field queries (e.g. `A320 torque`), `"quoted exact phrases"`, smart `ATA XX` chapter matching, and automatic multi-term highlighting when opening matched notes. |
 | 🌐 | **Trilingual (`EN` / `IT` / `ES`)** | 1-tap 3-flag switcher across every module, command palette, default Roster shift types, built-in Markdown guide, and Roster PDFs. |
-| 🛡️ | **Hardened ~19 MB Container & Session Security** | Multi-arch (`amd64`/`arm64`) Alpine image, non-root `10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`, per-IP rate limiting, **4-mode self-registration**, and **Active Sessions & Remote Logout** in Settings (see signed-in devices/browsers/IPs, remotely sign out shared hangar/office PCs in 1 click, with automatic other-session revocation on password change). |
+| 🛡️ | **Hardened ~19 MB Container, Sessions & GDPR-Ready** | Multi-arch (`amd64`/`arm64`) Alpine image, non-root `10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`, per-IP rate limiting, **4-mode self-registration** with GDPR consent, **Active Sessions & Remote Logout**, built-in trilingual **Privacy & Data Notice** (zero trackers/CDNs, single technical cookie), periodic expired-session cleanup, and **self-service Account Deletion** (Art. 17). |
 
 ---
 
@@ -247,7 +247,10 @@ go test -race -count=1 ./...
 | `DB_PATH` | `./data/avledger.db` | Path to the SQLite database file |
 | `COOKIE_SECURE` | `false` | Set to `true` when running behind an HTTPS reverse proxy (NPM, Traefik, Caddy) |
 | `TZ` | `Europe/Rome` | Container timezone for local timestamps & PDF export dates |
-| `ADMIN_EMAIL` | *(empty)* | Optional administrator support email shown to logged-in users in Settings & mobile drawer (hidden when blank) |
+| `ADMIN_EMAIL` | *(empty)* | Optional administrator/privacy contact email shown in Settings, mobile drawer, and the built-in GDPR Privacy Notice (hidden when blank) |
+| `PRIVACY_CONTROLLER` | *(empty)* | Optional Data Controller / instance operator name displayed in the built-in trilingual GDPR Privacy modal |
+| `PRIVACY_HOSTING` | *(empty)* | Optional server location / infrastructure note shown in the Privacy modal (e.g. `European Union (Germany) · Hetzner Cloud`) |
+| `PRIVACY_URL` | *(empty)* | Optional external Privacy Policy URL (`https://...`); when set, the Privacy link opens it in a new tab |
 | `DEFAULT_ADMIN_USER` | `admin` | Initial admin username (seeded only when no admin exists) |
 | `DEFAULT_ADMIN_PASS` | `admin` | Initial admin password |
 | `BACKUP_DIR` | `<DB_PATH dir>/backups` | Directory for automatic & manual SQLite `VACUUM INTO` snapshots |
@@ -269,7 +272,7 @@ go test -race -count=1 ./...
 ├── Dockerfile                  # Hardened multi-stage Alpine static build (non-root 10001:10001)
 ├── docker-compose.yml          # Hardened Portainer-ready stack (read_only, tmpfs, cap_drop, backups, demo)
 ├── internal/
-│   ├── auth/                   # SQLite sessions, Active Sessions & remote logout, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
+│   ├── auth/                   # SQLite sessions, Active Sessions & remote logout, GDPR privacy & self-delete, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
 │   ├── backup/                 # Automatic SQLite VACUUM INTO backups, retention & 1-click live restore
 │   ├── certs/                  # Certificates/deadlines CRUD + 6/24M recency engine
 │   ├── config/                 # Environment variable loader
@@ -288,7 +291,7 @@ go test -race -count=1 ./...
     ├── css/                    # ECAM design tokens, shell & module styles
     ├── icons/                  # Favicon, Apple Touch Icon, PWA PNGs & wordmark
     ├── vendor/pdfjs/           # Self-hosted PDF.js legacy bundle & worker (Apache-2.0, zero CDN)
-    └── js/                     # app, api, ata, i18n, markdown, pdf_viewer, search, tools_data & modules/ (hub..orgs, profile, admin)
+    └── js/                     # app, api, ata, i18n, markdown, pdf_viewer, privacy, search, tools_data & modules/ (hub..orgs, profile, admin)
 ```
 
 **Adding a New Hub Module:**

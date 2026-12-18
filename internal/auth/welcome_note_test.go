@@ -54,9 +54,10 @@ func TestWelcomeMarkdownNoteSeededOnNewUsers(t *testing.T) {
 
 	for _, tc := range cases {
 		payload, _ := json.Marshal(map[string]any{
-			"username": tc.user,
-			"password": "password123",
-			"lang":     tc.lang,
+			"username":         tc.user,
+			"password":         "password123",
+			"lang":             tc.lang,
+			"privacy_accepted": true,
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewReader(payload))
 		req.RemoteAddr = "198.51.100.10:12345"

@@ -18,6 +18,7 @@ const PRECACHE_ASSETS = [
     `/css/modules.css?v=${APP_VERSION}`,
     `/js/app.js?v=${APP_VERSION}`,
     `/js/search.js?v=${APP_VERSION}`,
+    `/js/privacy.js?v=${APP_VERSION}`,
     '/js/api.js',
     '/js/i18n.js',
     '/js/ata.js',

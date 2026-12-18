@@ -1,6 +1,7 @@
 import { apiFetch, toast, closeModal } from './api.js';
 import { applyStaticI18n, setLang, toggleLang, getLang, t, L } from './i18n.js';
 import { openGlobalSearch } from './search.js?v=__APP_VERSION__';
+import { openPrivacyModal } from './privacy.js?v=__APP_VERSION__';
 import { renderHub } from './modules/hub.js?v=__APP_VERSION__';
 import { renderLogbook, triggerQuickNewTask } from './modules/logbook.js?v=__APP_VERSION__';
 import { renderTools, destroyTools } from './modules/tools.js?v=__APP_VERSION__';
@@ -183,6 +184,12 @@ const ctx = {
     },
     logout() {
         handleLogout();
+    },
+    onAccountDeleted() {
+        finishSignedOutState();
+    },
+    openPrivacy(opts) {
+        openPrivacyModal(opts);
     },
     setLanguage(lang) {
         if (lang === getLang()) return;
@@ -430,19 +437,24 @@ function setupHorizontalScrollWatcher() {
     }, { passive: true });
 }
 
-async function handleLogout() {
-    try {
-        await apiFetch('/api/auth/logout', { method: 'POST' });
-    } catch {
-        // ignore
-    }
+function finishSignedOutState() {
     setMoreSheetOpen(false);
     document.getElementById('nav-admin-item')?.classList.add('hidden');
     document.getElementById('mob-sheet-admin-tile')?.classList.add('hidden');
     clearOfflineAPICache();
     appState.user = null;
     showView('auth-view');
-    document.getElementById('login-password').value = '';
+    const pwEl = document.getElementById('login-password');
+    if (pwEl) pwEl.value = '';
+}
+
+async function handleLogout() {
+    try {
+        await apiFetch('/api/auth/logout', { method: 'POST' });
+    } catch {
+        // ignore
+    }
+    finishSignedOutState();
 }
 
 function clearOfflineAPICache() {
@@ -562,6 +574,15 @@ function bindEvents() {
             errEl.textContent = L('Le password non coincidono', 'Passwords do not match', 'Las contraseñas no coinciden');
             return;
         }
+        const privacyAccepted = Boolean(document.getElementById('reg-privacy-accept')?.checked);
+        if (!privacyAccepted) {
+            errEl.textContent = L(
+                "Devi confermare di aver letto l'Informativa Privacy e di avere almeno 18 anni",
+                'You must confirm you have read the Privacy Notice and are at least 18 years old',
+                'Debes confirmar que has leído el Aviso de Privacidad y que tienes al menos 18 años'
+            );
+            return;
+        }
 
         const payload = {
             username,
@@ -570,6 +591,7 @@ function bindEvents() {
             organization: document.getElementById('reg-org').value.trim(),
             invite_code: document.getElementById('reg-invite-code')?.value.trim().toUpperCase() || '',
             lang: getLang(),
+            privacy_accepted: privacyAccepted,
             website: document.getElementById('reg-website')?.value || '',
         };
 
@@ -682,8 +704,15 @@ function bindEvents() {
     document.getElementById('logout-btn-sidebar')?.addEventListener('click', handleLogout);
     document.getElementById('logout-btn-mobile')?.addEventListener('click', handleLogout);
 
-    // Language picker (delegated across auth, sidebar, mobile sheet, and settings)
+    // Language, theme & privacy triggers (delegated across auth, sidebar, mobile sheet, and settings)
     document.addEventListener('click', (ev) => {
+        const privBtn = ev.target?.closest?.('[data-open-privacy]');
+        if (privBtn) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            openPrivacyModal();
+            return;
+        }
         const langBtn = ev.target?.closest?.('[data-set-lang]');
         if (langBtn) {
             ctx.setLanguage(langBtn.dataset.setLang);

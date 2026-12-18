@@ -63,6 +63,7 @@ func migrate(conn *sql.DB) error {
 		default_aircraft TEXT NOT NULL DEFAULT '',
 		default_job_type TEXT NOT NULL DEFAULT 'Line',
 		organization TEXT NOT NULL DEFAULT '',
+		privacy_accepted_at TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
@@ -308,6 +309,9 @@ func migrate(conn *sql.DB) error {
 		return err
 	}
 	if err := ensureColumn(conn, "users", "last_seen_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "users", "privacy_accepted_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	if err := ensureColumn(conn, "user_notes", "org_id", "INTEGER"); err != nil {

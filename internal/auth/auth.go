@@ -48,13 +48,19 @@ type Service struct {
 	AppVersion       string
 	DemoEnabled      bool
 	RegistrationMode string
-	MaxUsers           int
-	AdminEmail         string
-	AttachmentsDir     string
-	MaxAttachmentBytes int64
-	OnUserDeleted      func()
-	loginLimiter       *loginRateLimiter
-	registerLimiter  *registerRateLimiter
+	MaxUsers            int
+	AdminEmail          string
+	BackupRetentionDays int
+	BackupIntervalHours int
+	DemoResetHours      int
+	PrivacyURL          string
+	PrivacyController   string
+	PrivacyHosting      string
+	AttachmentsDir      string
+	MaxAttachmentBytes  int64
+	OnUserDeleted       func()
+	loginLimiter        *loginRateLimiter
+	registerLimiter     *registerRateLimiter
 
 	presenceMu sync.RWMutex
 	lastSeen   map[int64]time.Time
@@ -145,7 +151,34 @@ func (s *Service) SeedAdmin(username, password string) {
 }
 
 func (s *Service) CleanExpiredSessions() {
-	_, _ = s.DB.Exec("DELETE FROM sessions WHERE expires_at < ?", time.Now().Unix())
+	if s.DB != nil {
+		_, _ = s.DB.Exec("DELETE FROM sessions WHERE expires_at < ?", time.Now().Unix())
+	}
+	cutoff := time.Now().Add(-24 * time.Hour)
+	s.presenceMu.Lock()
+	for tok, ts := range s.sessSeen {
+		if ts.Before(cutoff) {
+			delete(s.sessSeen, tok)
+		}
+	}
+	s.presenceMu.Unlock()
+}
+
+// StartSessionCleaner periodically purges expired session records (and their IP/UA metadata)
+// in the background until ctx is cancelled.
+func (s *Service) StartSessionCleaner(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(6 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				s.CleanExpiredSessions()
+			}
+		}
+	}()
 }
 
 func generateToken() (string, error) {

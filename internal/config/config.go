@@ -23,6 +23,9 @@ type Config struct {
 	RegistrationMode    string // "closed" | "invite" | "approval" | "open"
 	MaxUsers            int
 	AdminEmail          string
+	PrivacyURL          string
+	PrivacyController   string
+	PrivacyHosting      string
 }
 
 func envInt(key string, def int) int {
@@ -103,6 +106,9 @@ func Load() Config {
 		maxUsers = 0
 	}
 	adminEmail := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	privacyURL := strings.TrimSpace(os.Getenv("PRIVACY_URL"))
+	privacyController := strings.TrimSpace(os.Getenv("PRIVACY_CONTROLLER"))
+	privacyHosting := strings.TrimSpace(os.Getenv("PRIVACY_HOSTING"))
 
 	return Config{
 		Port:                port,
@@ -120,5 +126,8 @@ func Load() Config {
 		RegistrationMode:    regMode,
 		MaxUsers:            maxUsers,
 		AdminEmail:          adminEmail,
+		PrivacyURL:          privacyURL,
+		PrivacyController:   privacyController,
+		PrivacyHosting:      privacyHosting,
 	}
 }

@@ -31,7 +31,7 @@ import (
 
 // AppVersion is the single source of truth for UI labels, cache-busting, SW cache version, and /api/health.
 // Can also be overridden at build time via: go build -ldflags="-X main.AppVersion=x.y.z"
-var AppVersion = "3.8.0"
+var AppVersion = "3.9.0"
 
 //go:embed all:web
 var webFS embed.FS
@@ -50,9 +50,15 @@ func main() {
 	authSvc := auth.NewService(conn, cfg.CookieSecure)
 	authSvc.AppVersion = AppVersion
 	authSvc.DemoEnabled = cfg.DemoEnabled
+	authSvc.DemoResetHours = cfg.DemoResetHours
 	authSvc.RegistrationMode = cfg.RegistrationMode
 	authSvc.MaxUsers = cfg.MaxUsers
 	authSvc.AdminEmail = cfg.AdminEmail
+	authSvc.BackupRetentionDays = cfg.BackupRetentionDays
+	authSvc.BackupIntervalHours = cfg.BackupIntervalHours
+	authSvc.PrivacyURL = cfg.PrivacyURL
+	authSvc.PrivacyController = cfg.PrivacyController
+	authSvc.PrivacyHosting = cfg.PrivacyHosting
 	authSvc.AttachmentsDir = cfg.AttachmentsDir
 	authSvc.MaxAttachmentBytes = int64(cfg.MaxAttachmentMB) << 20
 	authSvc.SeedAdmin(cfg.DefaultAdminUser, cfg.DefaultAdminPass)
@@ -87,6 +93,7 @@ func main() {
 	defer bgCancel()
 	backupSvc.Start(bgCtx)
 	demoSvc.Start(bgCtx)
+	authSvc.StartSessionCleaner(bgCtx)
 
 	mux := http.NewServeMux()
 

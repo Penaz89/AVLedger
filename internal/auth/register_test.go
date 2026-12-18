@@ -75,7 +75,7 @@ func TestRegistrationOpenModeValidationHoneypotAndCap(t *testing.T) {
 	}
 
 	// Valid registration -> 201 + live session cookie
-	r, _ = http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_open","password":"password123","full_name":"Mario Rossi","organization":"Line Ops"}`))
+	r, _ = http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_open","password":"password123","full_name":"Mario Rossi","organization":"Line Ops","privacy_accepted":true}`))
 	if r.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201 in open mode, got %d", r.StatusCode)
 	}
@@ -100,7 +100,7 @@ func TestRegistrationOpenModeValidationHoneypotAndCap(t *testing.T) {
 	}
 
 	// Exceeding MAX_USERS (2: admin + eng_open) -> 403
-	r, _ = http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_overcap","password":"password123"}`))
+	r, _ = http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_overcap","password":"password123","privacy_accepted":true}`))
 	r.Body.Close()
 	if r.StatusCode != http.StatusForbidden {
 		t.Fatalf("expected 403 when MAX_USERS cap reached, got %d", r.StatusCode)
@@ -111,7 +111,7 @@ func TestRegistrationApprovalModeWorkflow(t *testing.T) {
 	srv, _, adminCookie := setupRegisterServer(t, "approval", 0)
 
 	// 1. Register -> 201 pending, NO session cookie
-	r, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_wait","password":"password123","full_name":"Pending Eng"}`))
+	r, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_wait","password":"password123","full_name":"Pending Eng","privacy_accepted":true}`))
 	if r.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201 in approval mode, got %d", r.StatusCode)
 	}
@@ -160,7 +160,7 @@ func TestRegistrationInviteModeWorkflow(t *testing.T) {
 	srv, _, adminCookie := setupRegisterServer(t, "invite", 0)
 
 	// 1. Register without invite code -> 400
-	r, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_noinv","password":"password123"}`))
+	r, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_noinv","password":"password123","privacy_accepted":true}`))
 	r.Body.Close()
 	if r.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 without invite code, got %d", r.StatusCode)
@@ -187,14 +187,14 @@ func TestRegistrationInviteModeWorkflow(t *testing.T) {
 	}
 
 	// 3. First user registers with invite code (case-insensitive) -> 201 + auto-login cookie
-	rUse1, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_inv1","password":"password123","invite_code":"`+strings.ToLower(invRes.Invite.Code)+`"}`))
+	rUse1, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_inv1","password":"password123","privacy_accepted":true,"invite_code":"`+strings.ToLower(invRes.Invite.Code)+`"}`))
 	rUse1.Body.Close()
 	if rUse1.StatusCode != http.StatusCreated {
 		t.Fatalf("expected 201 with valid invite, got %d", rUse1.StatusCode)
 	}
 
 	// 4. Second user with exhausted single-use invite -> 400
-	rUse2, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_inv2","password":"password123","invite_code":"`+invRes.Invite.Code+`"}`))
+	rUse2, _ := http.Post(srv.URL+"/api/auth/register", "application/json", strings.NewReader(`{"username":"eng_inv2","password":"password123","privacy_accepted":true,"invite_code":"`+invRes.Invite.Code+`"}`))
 	rUse2.Body.Close()
 	if rUse2.StatusCode != http.StatusBadRequest {
 		t.Fatalf("expected 400 on exhausted invite, got %d", rUse2.StatusCode)

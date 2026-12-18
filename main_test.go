@@ -62,6 +62,7 @@ func TestVersionedAssetInjectionAndSWHeaders(t *testing.T) {
 		"css/modules.css",
 		"js/app.js",
 		"js/search.js",
+		"js/privacy.js",
 		"js/api.js",
 		"js/i18n.js",
 		"js/ata.js",

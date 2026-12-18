@@ -59,9 +59,10 @@ type registerRequest struct {
 	Password     string `json:"password"`
 	FullName     string `json:"full_name"`
 	Organization string `json:"organization"`
-	InviteCode   string `json:"invite_code"`
-	Lang         string `json:"lang"`
-	Website      string `json:"website"` // hidden anti-bot honeypot field
+	InviteCode      string `json:"invite_code"`
+	Lang            string `json:"lang"`
+	PrivacyAccepted *bool  `json:"privacy_accepted"`
+	Website         string `json:"website"` // hidden anti-bot honeypot field
 }
 
 type createInviteRequest struct {
@@ -167,6 +168,10 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "La password deve avere almeno 6 caratteri")
 		return
 	}
+	if req.PrivacyAccepted == nil || !*req.PrivacyAccepted {
+		writeJSONError(w, http.StatusBadRequest, "Devi confermare di aver letto l'Informativa Privacy e di avere almeno 18 anni")
+		return
+	}
 
 	fullName := strings.TrimSpace(req.FullName)
 	orgName := strings.TrimSpace(req.Organization)
@@ -250,10 +255,11 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		isApproved = 0
 	}
 
+	acceptedAt := time.Now().UTC().Format(time.RFC3339)
 	res, err := tx.Exec(`
-		INSERT INTO users (username, password, is_admin, is_moderator, is_approved, must_change_pw, full_name, organization)
-		VALUES (?, ?, 0, 0, ?, 0, ?, ?)`,
-		username, string(hash), isApproved, fullName, orgName,
+		INSERT INTO users (username, password, is_admin, is_moderator, is_approved, must_change_pw, full_name, organization, privacy_accepted_at)
+		VALUES (?, ?, 0, 0, ?, 0, ?, ?, ?)`,
+		username, string(hash), isApproved, fullName, orgName, acceptedAt,
 	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {

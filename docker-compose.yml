@@ -21,8 +21,16 @@ services:
       - DB_PATH=/app/data/avledger.db
       # Set to true when serving over HTTPS behind a reverse proxy (Nginx Proxy Manager / Traefik / Caddy / Cloudflare Tunnel)
       - COOKIE_SECURE=false
-      # Optional support email displayed to logged-in users in Settings & mobile menu (leave empty to hide)
-      # - ADMIN_EMAIL=admin@example.com
+      # Optional support email displayed to logged-in users in Settings, mobile menu & Privacy Notice (leave empty to hide)
+      # - ADMIN_EMAIL=privacy@example.com
+
+      # ── Privacy & GDPR Notice (Optional — auto-populates the built-in IT/EN/ES Privacy modal) ──
+      # Instance operator / Data Controller name shown in the Privacy modal
+      # - PRIVACY_CONTROLLER=AVLedger Instance Operator
+      # Server location / hosting provider shown in the Privacy modal (e.g. EU — Germany)
+      # - PRIVACY_HOSTING=European Union (self-hosted server)
+      # Optional external Privacy Policy URL (https://...) — if set, the Privacy link opens it in a new tab
+      # - PRIVACY_URL=https://example.com/privacy
 
       # ── Automatic SQLite Hot Backups (VACUUM INTO, WAL-safe) ──
       - BACKUP_DIR=/app/data/backups
