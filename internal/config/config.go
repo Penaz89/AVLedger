@@ -85,7 +85,8 @@ func Load() Config {
 		maxAttachmentMB = 50
 	}
 
-	demoEnabled := !strings.EqualFold(strings.TrimSpace(os.Getenv("DEMO_ENABLED")), "false")
+	rawDemo := strings.TrimSpace(os.Getenv("DEMO_ENABLED"))
+	demoEnabled := strings.EqualFold(rawDemo, "true") || rawDemo == "1"
 	demoResetHours := envInt("DEMO_RESET_HOURS", 24)
 	if demoResetHours < 0 {
 		demoResetHours = 0

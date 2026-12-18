@@ -37,9 +37,9 @@ services:
       - MAX_ATTACHMENT_MB=10
 
       # ── Managed Demo Sandbox (demo / demo) ──
-      # Set to false for private production deployments without the demo account
-      - DEMO_ENABLED=true
-      # Automatic demo data reset interval in hours (0 to disable periodic reset)
+      # Disabled by default for private self-hosted deployments; set to true only for public demo instances
+      - DEMO_ENABLED=false
+      # Automatic demo data reset interval in hours when DEMO_ENABLED=true (0 to disable periodic reset)
       - DEMO_RESET_HOURS=24
 
       # ── Self-Registration Mode ──

@@ -53,7 +53,7 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
 ## 4. Key Configuration Variables
 
 - **HTTPS / Reverse Proxy** *(Nginx Proxy Manager, Traefik, Caddy, Cloudflare Tunnel)*: set `COOKIE_SECURE=true`.
-- **Disable Demo Account completely**: set `DEMO_ENABLED=false` *(blocks `demo` logins, invalidates existing `demo` sessions, disables `/api/admin/demo/reset`, and hides demo UI elements)*.
+- **Demo Sandbox Account (`DEMO_ENABLED`)**: disabled (`false`) by default for private self-hosted deployments *(blocks `demo` logins, invalidates existing `demo` sessions, disables `/api/admin/demo/reset`, and hides demo UI elements)*. Set `DEMO_ENABLED=true` only if you want a public `demo`/`demo` sandbox (auto-seeded and reset every `DEMO_RESET_HOURS`).
 - **Self-Registration (`REGISTRATION_MODE`)**:
   - `closed` *(default)*: admin creates all accounts.
   - `invite`: users register with an invite code or direct link (`/?invite=AVL-XXXX-XXXX`) generated in **Admin Console → Invites**.
