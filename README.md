@@ -53,9 +53,9 @@
 | 📥 | **AMOS & Universal CSV Import** | Native 2-step dry-run importer tailored for **Swiss-AS AMOS Experience Reports** (auto-skipping banners/footers, parsing `HH:MM`, sub-ATA, `AC`/`AC Type`) plus custom column mapping. |
 | 📄 | **Pure-Go Vector PDFs & In-App Viewer** | Built-in PDF 1.4 generator for **Part-66 Maintenance Experience Record** (A4 Landscape, standard 11-col or 10-col personal layout), **3 self-declared Personal Experience Cover Sheets** (standalone or prepended as Page 1 in `EN`/`IT`/`ES`), and **trilingual Monthly Roster Timesheets**, paired with an embedded self-hosted **PDF.js multi-page lightbox** (native pinch-to-zoom, double-tap, 90° schematic rotation, 1-tap download) so PDFs never kick you out of the PWA. |
 | 👥 | **Multi-Airline Organizations** | Guild-style teams for engineers across multiple airlines/stations to collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private. |
-| 🔎 | **Global Search (`Ctrl+K`)** | Instant command palette across Logbook, Notes & Ref (including **attachment filenames**), Tooling, Certs, Roster, ATA 100 chapters, and Utilities — opening matched notes automatically highlights & jumps to the searched term while keeping the in-note find bar clean. |
+| 🔎 | **Smart Multi-Word Global Search (`Ctrl+K`)** | Instant **multi-word AND** command palette across Logbook, Notes & Ref (including **attachment filenames**), Tooling, Certs, Roster, ATA 100 chapters, and Utilities — supports cross-field queries (e.g. `A320 torque`), `"quoted exact phrases"`, smart `ATA XX` chapter matching, and automatic multi-term highlighting when opening matched notes. |
 | 🌐 | **Trilingual (`EN` / `IT` / `ES`)** | 1-tap 3-flag switcher across every module, command palette, default Roster shift types, built-in Markdown guide, and Roster PDFs. |
-| 🛡️ | **Hardened ~19 MB Container** | Multi-arch (`amd64`/`arm64`) Alpine image, non-root `10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`, per-IP rate limiting, and **4-mode self-registration**. |
+| 🛡️ | **Hardened ~19 MB Container & Session Security** | Multi-arch (`amd64`/`arm64`) Alpine image, non-root `10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`, per-IP rate limiting, **4-mode self-registration**, and **Active Sessions & Remote Logout** in Settings (see signed-in devices/browsers/IPs, remotely sign out shared hangar/office PCs in 1 click, with automatic other-session revocation on password change). |
 
 ---
 
@@ -269,7 +269,7 @@ go test -race -count=1 ./...
 ├── Dockerfile                  # Hardened multi-stage Alpine static build (non-root 10001:10001)
 ├── docker-compose.yml          # Hardened Portainer-ready stack (read_only, tmpfs, cap_drop, backups, demo)
 ├── internal/
-│   ├── auth/                   # SQLite sessions, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
+│   ├── auth/                   # SQLite sessions, Active Sessions & remote logout, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
 │   ├── backup/                 # Automatic SQLite VACUUM INTO backups, retention & 1-click live restore
 │   ├── certs/                  # Certificates/deadlines CRUD + 6/24M recency engine
 │   ├── config/                 # Environment variable loader
@@ -281,6 +281,7 @@ go test -race -count=1 ./...
 │   ├── orgs/                   # Multi-airline organizations, invite codes, moderators & member roles
 │   ├── pdf/                    # Pure-Go Logbook, Personal Part-66 Cover Sheet & Roster Monthly Timesheet PDF generators
 │   ├── roster/                 # Multi-shift calendar, rotations, overtime, earnings, PDF & .ics export
+│   ├── search/                 # Shared multi-word AND query parser, quoted exact phrases & smart ATA chapter matcher
 │   └── tooling/                # Personal & organization-shared calibrated tools inventory & recalibration API
 └── web/                        # Embedded front-end assets (PWA manifest, Service Worker, icons, CSS, ES6 modules)
     ├── sw.js                   # Offline-ready PWA Service Worker (version-synced pre-cache & read-only API fallback)
