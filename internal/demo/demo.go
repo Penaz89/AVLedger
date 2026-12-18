@@ -2,11 +2,16 @@ package demo
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,8 +21,9 @@ import (
 )
 
 type Options struct {
-	Enabled    bool
-	ResetHours int
+	Enabled        bool
+	ResetHours     int
+	AttachmentsDir string
 }
 
 type Service struct {
@@ -91,7 +97,21 @@ func (s *Service) EnsureSeeded() error {
 	if err := s.DB.QueryRow("SELECT COUNT(*) FROM logbook_entries WHERE user_id = ?", demoID).Scan(&entryCount); err == nil && entryCount == 0 {
 		return s.Reset()
 	}
+	if s.Opts.AttachmentsDir != "" {
+		var attCount int
+		if err := s.DB.QueryRow("SELECT COUNT(*) FROM note_attachments WHERE user_id = ?", demoID).Scan(&attCount); err == nil && attCount == 0 {
+			return s.Reset()
+		}
+	}
 	return nil
+}
+
+func demoRandHex(nBytes int) string {
+	buf := make([]byte, nBytes)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(buf)
 }
 
 // Reset restores the demo user credentials, profile defaults, and full sample dataset
@@ -144,6 +164,32 @@ func (s *Service) Reset() error {
 			return fmt.Errorf("reset demo user: %w", err)
 		}
 	}
+
+	// Collect existing physical attachment filenames owned by demo so we can delete them cleanly after commit
+	var oldAttachmentFiles []string
+	if s.Opts.AttachmentsDir != "" {
+		if rows, err := tx.Query(`
+			SELECT na.stored_name
+			FROM note_attachments na
+			JOIN user_notes n ON n.id = na.note_id
+			WHERE n.user_id = ?`, demoID); err == nil {
+			for rows.Next() {
+				var name string
+				if rows.Scan(&name) == nil && name != "" {
+					oldAttachmentFiles = append(oldAttachmentFiles, name)
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	var newWrittenFiles []string
+	defer func() {
+		// Roll back newly written disk files if tx did not commit
+		for _, path := range newWrittenFiles {
+			_ = os.Remove(path)
+		}
+	}()
 
 	// Clean only demo-owned rows (never touch other users!)
 	for _, tbl := range []string{
@@ -252,34 +298,131 @@ func (s *Service) Reset() error {
 		}
 	}
 
-	// 4. Sample Notes & Ref
-	notes := []struct {
-		kind, title, body, ac, reg, ata, ref string
-		pinned                               int
-	}{
-		{
-			"REF", "A320 MLG Tire Pressure & Torque",
-			"MLG Tire cold pressure: 206 PSI (check AMM 12-14-32 for exact weight variant). Axle nut torque: 320 N·m initial, back off, final 150 N·m.",
-			"Airbus A320-200 (CFM56-5B)", "", "32", "AMM 32-41-11", 1,
-		},
-		{
-			"PN", "O-Ring Packing — CFM56 Oil Filter",
-			"Preformed packing for main oil filter housing replacement (keep 2 spares in line van kit).",
-			"Airbus A320-200 (CFM56-5B)", "", "79", "P/N MS29513-138", 1,
-		},
-		{
-			"DRAFT", "Shift Handover — I-DEMO Cabin Reading Light 14A",
-			"Replaced reading light LED module seat 14A during turnaround, ops test OK. Ready to log in Logbook.",
-			"Airbus A320-200 (CFM56-5B)", "I-DEMO", "33", "AMM 33-21-15", 0,
-		},
-	}
-	for _, n := range notes {
-		if _, err := tx.Exec(`
+	// 4. Sample Notes & Ref (Markdown, interactive checklists, bidirectional inter-note links & public-safe attachments)
+	insertNote := func(kind, title, body, ac, reg, ata, ref string, pinned int) (int64, error) {
+		res, err := tx.Exec(`
 			INSERT INTO user_notes (user_id, kind, title, body, aircraft_type, reg_marks, ata, reference_code, pinned)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			demoID, n.kind, n.title, n.body, n.ac, n.reg, n.ata, n.ref, n.pinned,
-		); err != nil {
+			demoID, kind, title, body, ac, reg, ata, ref, pinned,
+		)
+		if err != nil {
+			return 0, err
+		}
+		return res.LastInsertId()
+	}
+
+	nRefID, err := insertNote(
+		"REF", "A320 MLG Tire Pressure & Torque", "",
+		"Airbus A320-200 (CFM56-5B)", "", "32", "AMM 32-41-11", 1,
+	)
+	if err != nil {
+		return err
+	}
+	nPnID, err := insertNote(
+		"PN", "O-Ring Packing — CFM56 Oil Filter", "",
+		"Airbus A320-200 (CFM56-5B)", "", "79", "P/N MS29513-138", 1,
+	)
+	if err != nil {
+		return err
+	}
+	nChecklistID, err := insertNote(
+		"NOTE", "MLG Wheel Change — Line Turnaround Checklist", "",
+		"Airbus A320-200 (CFM56-5B)", "I-DEMO", "32", "AMM 32-41-11", 1,
+	)
+	if err != nil {
+		return err
+	}
+	nDraftID, err := insertNote(
+		"DRAFT", "Shift Handover — I-DEMO Cabin Reading Light 14A", "",
+		"Airbus A320-200 (CFM56-5B)", "I-DEMO", "33", "AMM 33-21-15", 0,
+	)
+	if err != nil {
+		return err
+	}
+
+	noteBodies := map[int64]string{
+		nRefID: fmt.Sprintf(`Quick reference for **A320 MLG wheel & tire servicing** — see attached schematic PNG and 2-page demo PDF below.
+
+| Parameter | Demo Value | Reference |
+| --- | --- | --- |
+| Cold Tire Pressure (N₂) | `+"`206 PSI`"+` | `+"`AMM 12-14-32`"+` |
+| Initial Seating Torque | `+"`320 N·m`"+` | `+"`AMM 32-41-11`"+` |
+| Final Axle Nut Torque | `+"`150 N·m`"+` | `+"`AMM 32-41-11`"+` |
+
+> CAUTION: Public demo values for illustration only — always verify against current approved aircraft AMM.
+
+### Related Notes
+- Follow step-by-step turnaround guide: [MLG Wheel Change — Line Turnaround Checklist](note:%d)
+- Line van consumables & seals: [O-Ring Packing — CFM56 Oil Filter](note:%d)`, nChecklistID, nPnID),
+
+		nPnID: fmt.Sprintf(`Preformed packing for **CFM56-5B main oil filter housing** replacement (keep 2 spares in Line Van #2 kit).
+
+| Item | Code / Spec | Note |
+| --- | --- | --- |
+| Main Packing | `+"`P/N MS29513-138`"+` | Always install new, check cure date |
+| Torque Wrench | `+"`TW-014`"+` | See **Tooling** module for CAL DUE |
+
+- See attached **Seal Identification Chart** below.
+- Related line servicing sheet: [A320 MLG Tire Pressure & Torque](note:%d)`, nRefID),
+
+		nChecklistID: fmt.Sprintf(`Interactive turnaround checklist for **MLG wheel change** on `+"`I-DEMO`"+` — tap any box to toggle live:
+
+- [x] Install landing gear safety pins & wheel chocks
+- [x] Verify torque values & schematic in [A320 MLG Tire Pressure & Torque](note:%d)
+- [ ] Inspect brake wear pins, thermal fuse plugs & axle sleeve
+- [ ] Apply initial seating torque (`+"`320 N·m`"+`), back off, final torque (`+"`150 N·m`"+`)
+- [ ] Check N₂ cold pressure with calibrated gauge (`+"`PG-021`"+`) & run FOD check
+
+> NOTE: Check open cabin snag before release: [Shift Handover — I-DEMO Cabin Reading Light 14A](note:%d)`, nRefID, nDraftID),
+
+		nDraftID: fmt.Sprintf(`Replaced reading light LED module at seat **14A** during turnaround on `+"`I-DEMO`"+`, operational test OK.
+
+- Ready to convert directly with **`+"`→ LOGBOOK`"+`**.
+- Previous turnaround item on same aircraft: [MLG Wheel Change — Line Turnaround Checklist](note:%d)`, nChecklistID),
+	}
+
+	for nid, body := range noteBodies {
+		if _, err := tx.Exec(`UPDATE user_notes SET body = ? WHERE id = ?`, body, nid); err != nil {
 			return err
+		}
+	}
+
+	// 4b. Seed public-safe synthetic demo attachments (PNG schematics + 2-page PDF)
+	if s.Opts.AttachmentsDir != "" {
+		if err := os.MkdirAll(s.Opts.AttachmentsDir, 0o750); err != nil {
+			return fmt.Errorf("create demo attachments dir: %w", err)
+		}
+		demoAtts := []struct {
+			noteID   int64
+			origName string
+			mimeType string
+			ext      string
+			data     []byte
+		}{
+			{nRefID, "MLG_Wheel_Torque_Diagram_DEMO.png", "image/png", ".png", buildDemoWheelSchematicPNG()},
+			{nRefID, "ATA32_MLG_QuickRef_DEMO.pdf", "application/pdf", ".pdf", buildDemoReferencePDF()},
+			{nPnID, "Seal_Identification_Chart_DEMO.png", "image/png", ".png", buildDemoSealDiagramPNG()},
+		}
+		nowTS := now.Format("2006-01-02 15:04:05")
+		for _, da := range demoAtts {
+			stored := fmt.Sprintf("demo_n%d_%s%s", da.noteID, demoRandHex(8), da.ext)
+			finalPath := filepath.Join(s.Opts.AttachmentsDir, stored)
+			tmpPath := finalPath + ".tmp"
+			if err := os.WriteFile(tmpPath, da.data, 0o640); err != nil {
+				return fmt.Errorf("write demo attachment %s: %w", da.origName, err)
+			}
+			if err := os.Rename(tmpPath, finalPath); err != nil {
+				_ = os.Remove(tmpPath)
+				return fmt.Errorf("finalize demo attachment %s: %w", da.origName, err)
+			}
+			newWrittenFiles = append(newWrittenFiles, finalPath)
+			if _, err := tx.Exec(`
+				INSERT INTO note_attachments (note_id, user_id, orig_name, stored_name, mime_type, size_bytes, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				da.noteID, demoID, da.origName, stored, da.mimeType, int64(len(da.data)), nowTS,
+			); err != nil {
+				return fmt.Errorf("insert demo attachment %s: %w", da.origName, err)
+			}
 		}
 	}
 
@@ -394,7 +537,20 @@ func (s *Service) Reset() error {
 		}
 	}
 
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// Commit succeeded: keep newly written files and prune superseded demo attachment files from disk
+	newWrittenFiles = nil
+	if s.Opts.AttachmentsDir != "" {
+		for _, oldName := range oldAttachmentFiles {
+			if oldName == "" || filepath.Base(oldName) != oldName || strings.Contains(oldName, "..") {
+				continue
+			}
+			_ = os.Remove(filepath.Join(s.Opts.AttachmentsDir, oldName))
+		}
+	}
+	return nil
 }
 
 func (s *Service) handleAdminReset(w http.ResponseWriter, r *http.Request) {

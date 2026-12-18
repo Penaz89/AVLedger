@@ -31,7 +31,7 @@ import (
 
 // AppVersion is the single source of truth for UI labels, cache-busting, SW cache version, and /api/health.
 // Can also be overridden at build time via: go build -ldflags="-X main.AppVersion=x.y.z"
-var AppVersion = "3.7.0"
+var AppVersion = "3.7.1"
 
 //go:embed all:web
 var webFS embed.FS
@@ -78,8 +78,9 @@ func main() {
 	})
 
 	demoSvc := demo.NewService(conn, authSvc, demo.Options{
-		Enabled:    cfg.DemoEnabled,
-		ResetHours: cfg.DemoResetHours,
+		Enabled:        cfg.DemoEnabled,
+		ResetHours:     cfg.DemoResetHours,
+		AttachmentsDir: cfg.AttachmentsDir,
 	})
 
 	bgCtx, bgCancel := context.WithCancel(context.Background())
