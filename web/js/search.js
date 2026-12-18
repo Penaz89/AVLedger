@@ -135,7 +135,7 @@ export function openGlobalSearch(ctx) {
         const notes = serverData?.notes || [];
         pushSection(`✎ NOTES & REF (${notes.length})`, notes.map(n => {
             const idx = flatActions.length;
-            flatActions.push({ route: 'notes', params: { viewId: n.id } });
+            flatActions.push({ route: 'notes', params: { viewId: n.id, highlight: q } });
             const dispTitle = (!n.org_id && n.reference_code === 'MARKDOWN' && starterTitles.has(n.title))
                 ? L('Guida rapida Markdown & Notes', 'Markdown & Notes Quick Guide', 'Guía rápida de Markdown y Notas')
                 : n.title;

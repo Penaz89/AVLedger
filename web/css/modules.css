@@ -3071,6 +3071,42 @@ mark.org-ac-hit {
 .note-find-bar.hidden {
     display: none;
 }
+.note-hl-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    background: rgba(255, 165, 31, 0.08);
+    border-bottom: 1px solid rgba(255, 165, 31, 0.3);
+    flex-shrink: 0;
+}
+.note-hl-bar.hidden {
+    display: none;
+}
+.note-hl-text {
+    font-size: 11.5px;
+    color: var(--text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.note-hl-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.note-hl-controls .btn-sm {
+    padding: 3px 7px;
+    font-size: 10px;
+}
+.nt-att-match-hit {
+    border-color: var(--warn) !important;
+    box-shadow: 0 0 0 1px rgba(255, 165, 31, 0.45);
+    background: rgba(255, 165, 31, 0.08) !important;
+}
 .note-find-input-wrap {
     flex: 1 1 180px;
     min-width: 0;

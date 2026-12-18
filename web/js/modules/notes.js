@@ -727,7 +727,7 @@ export async function renderNotes(root, ctx, params = {}) {
         openNoteModal(null);
     } else if (params.viewId) {
         const hit = findAccessibleNote(Number(params.viewId));
-        if (hit) openNoteViewModal(hit);
+        if (hit) openNoteViewModal(hit, '', false, [], params.highlight || '');
     }
 }
 
@@ -1098,7 +1098,8 @@ async function handleToggleNoteTask(noteId, taskIdx, reopenView = false, navStac
             const fresh = findAccessibleNote(noteId);
             const curFindQ = document.getElementById('nt-v-find-input')?.value || '';
             const curFilter = document.getElementById('nt-v-find-filter')?.classList.contains('active') || false;
-            if (fresh) openNoteViewModal(fresh, curFindQ, curFilter, navStack);
+            const curHl = document.getElementById('nt-v-hl-bar')?.dataset.hlQuery || '';
+            if (fresh) openNoteViewModal(fresh, curFindQ, curFilter, navStack, curFindQ ? '' : curHl);
         }
     } catch (err) {
         toast(err.message, 'error');
@@ -1106,7 +1107,7 @@ async function handleToggleNoteTask(noteId, taskIdx, reopenView = false, navStac
     }
 }
 
-function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, navStack = []) {
+function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, navStack = [], highlightQuery = '') {
     const note = localizeStarterNote(rawNote);
     const meta = getKindMeta(note.kind);
     const isShared = Boolean(note.org_id);
@@ -1145,6 +1146,14 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
                     <button type="button" class="btn-icon" id="nt-v-close">✕</button>
                 </div>
             </div>
+            <div class="note-hl-bar hidden" id="nt-v-hl-bar" data-hl-query="">
+                <span class="note-hl-text" id="nt-v-hl-text"></span>
+                <div class="note-hl-controls">
+                    <button type="button" class="btn-ghost btn-sm" id="nt-v-hl-prev" title="${L('Occorrenza precedente', 'Previous match', 'Coincidencia anterior')}">↑</button>
+                    <button type="button" class="btn-ghost btn-sm" id="nt-v-hl-next" title="${L('Occorrenza successiva', 'Next match', 'Coincidencia siguiente')}">↓</button>
+                    <button type="button" class="btn-icon" id="nt-v-hl-clear" title="${L('Rimuovi evidenziazione', 'Clear highlight', 'Quitar resaltado')}">✕</button>
+                </div>
+            </div>
             ${hasBody ? `
                 <div class="note-find-bar hidden" id="nt-v-find-bar">
                     <div class="note-find-input-wrap">
@@ -1162,11 +1171,11 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
                 </div>
             ` : ''}
             <div class="modal-body">
-                <div class="mono" style="font-size:15px; font-weight:700; color:var(--text); margin-bottom:10px; line-height:1.35;">${esc(note.title)}</div>
+                <div class="mono" id="nt-v-title" style="font-size:15px; font-weight:700; color:var(--text); margin-bottom:10px; line-height:1.35;">${esc(note.title)}</div>
 
                 ${note.reference_code ? `
                     <div class="note-ref-chip" style="margin-bottom:12px;">
-                        <span class="note-ref-text">${esc(note.reference_code)}</span>
+                        <span class="note-ref-text" id="nt-v-ref-text">${esc(note.reference_code)}</span>
                         <button type="button" class="btn-ghost btn-sm" id="nt-v-copy">${L('COPIA', 'COPY', 'COPIAR')}</button>
                     </div>
                 ` : ''}
@@ -1245,7 +1254,14 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
         </div>
     `);
 
+    const titleEl = document.getElementById('nt-v-title');
+    const refTextEl = document.getElementById('nt-v-ref-text');
     const bodyEl = document.getElementById('nt-v-body');
+    const hlBar = document.getElementById('nt-v-hl-bar');
+    const hlText = document.getElementById('nt-v-hl-text');
+    const hlPrev = document.getElementById('nt-v-hl-prev');
+    const hlNext = document.getElementById('nt-v-hl-next');
+    const hlClear = document.getElementById('nt-v-hl-clear');
     const findBar = document.getElementById('nt-v-find-bar');
     const findToggle = document.getElementById('nt-v-find-toggle');
     const findInput = document.getElementById('nt-v-find-input');
@@ -1259,50 +1275,22 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
     let filterMode = Boolean(initialFilter);
     let hits = [];
     let activeHitIdx = -1;
+    let activeGlobalHl = '';
 
-    const clearMarks = () => {
-        if (!bodyEl) return;
-        bodyEl.querySelectorAll('mark.note-find-hit').forEach(mk => {
+    const unwrapMarksIn = (rootEl) => {
+        if (!rootEl) return;
+        rootEl.querySelectorAll('mark.note-find-hit').forEach(mk => {
             const parent = mk.parentNode;
             if (!parent) return;
             parent.replaceChild(document.createTextNode(mk.textContent || ''), mk);
             parent.normalize();
         });
-        bodyEl.querySelectorAll('.note-find-hidden').forEach(el => el.classList.remove('note-find-hidden'));
-        findEmpty?.classList.add('hidden');
-        hits = [];
-        activeHitIdx = -1;
     };
 
-    const setActiveHit = (idx, shouldScroll = true) => {
-        if (!hits.length) {
-            activeHitIdx = -1;
-            if (findCount) findCount.textContent = findInput?.value.trim() ? '0/0' : '';
-            if (findPrev) findPrev.disabled = true;
-            if (findNext) findNext.disabled = true;
-            return;
-        }
-        activeHitIdx = ((idx % hits.length) + hits.length) % hits.length;
-        hits.forEach((m, i) => m.classList.toggle('active', i === activeHitIdx));
-        if (findCount) findCount.textContent = `${activeHitIdx + 1}/${hits.length}`;
-        if (findPrev) findPrev.disabled = false;
-        if (findNext) findNext.disabled = false;
-        if (shouldScroll) {
-            hits[activeHitIdx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-    };
-
-    const applyNoteSearch = (shouldScroll = true) => {
-        clearMarks();
-        const q = (findInput?.value || '').trim();
-        if (!q || !bodyEl) {
-            setActiveHit(-1, false);
-            return;
-        }
+    const wrapMatchesIn = (rootEl, q) => {
+        if (!rootEl || !q) return;
         const ql = q.toLowerCase();
-
-        // Collect matching text nodes safely without touching interactive checkboxes or HTML structure
-        const walker = document.createTreeWalker(bodyEl, NodeFilter.SHOW_TEXT, {
+        const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
             acceptNode(node) {
                 const parent = node.parentElement;
                 if (!parent) return NodeFilter.FILTER_REJECT;
@@ -1336,6 +1324,120 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
             if (pos < text.length) frag.appendChild(document.createTextNode(text.slice(pos)));
             tn.parentNode?.replaceChild(frag, tn);
         }
+    };
+
+    const clearGlobalHighlightBanner = () => {
+        activeGlobalHl = '';
+        if (hlBar) {
+            hlBar.classList.add('hidden');
+            hlBar.dataset.hlQuery = '';
+        }
+        document.querySelectorAll('.nt-att-match-hit').forEach(el => el.classList.remove('nt-att-match-hit'));
+    };
+
+    const clearMarks = () => {
+        unwrapMarksIn(titleEl);
+        unwrapMarksIn(refTextEl);
+        unwrapMarksIn(bodyEl);
+        bodyEl?.querySelectorAll('.note-find-hidden').forEach(el => el.classList.remove('note-find-hidden'));
+        document.querySelectorAll('.nt-att-match-hit').forEach(el => el.classList.remove('nt-att-match-hit'));
+        findEmpty?.classList.add('hidden');
+        hits = [];
+        activeHitIdx = -1;
+    };
+
+    const syncHighlightBannerLabel = () => {
+        if (!hlBar || !hlText || !activeGlobalHl) return;
+        if (hits.length > 0) {
+            hlText.innerHTML = `<span class="text-warn">✦</span> ${L('Evidenziato', 'Highlighted', 'Resaltado')}: <strong>${esc(activeGlobalHl)}</strong> <span class="mono dim-small tabular">(${activeHitIdx + 1}/${hits.length})</span>`;
+            const multi = hits.length > 1;
+            hlPrev?.classList.toggle('hidden', !multi);
+            hlNext?.classList.toggle('hidden', !multi);
+        } else {
+            hlText.innerHTML = `<span class="text-label">📎</span> ${L('Allegato trovato', 'Matched attachment', 'Adjunto encontrado')}: <strong>${esc(activeGlobalHl)}</strong>`;
+            hlPrev?.classList.add('hidden');
+            hlNext?.classList.add('hidden');
+        }
+    };
+
+    const setActiveHit = (idx, shouldScroll = true) => {
+        if (!hits.length) {
+            activeHitIdx = -1;
+            if (findCount) findCount.textContent = findInput?.value.trim() ? '0/0' : '';
+            if (findPrev) findPrev.disabled = true;
+            if (findNext) findNext.disabled = true;
+            return;
+        }
+        activeHitIdx = ((idx % hits.length) + hits.length) % hits.length;
+        hits.forEach((m, i) => m.classList.toggle('active', i === activeHitIdx));
+        if (findCount) findCount.textContent = `${activeHitIdx + 1}/${hits.length}`;
+        if (findPrev) findPrev.disabled = false;
+        if (findNext) findNext.disabled = false;
+        syncHighlightBannerLabel();
+        if (shouldScroll) {
+            hits[activeHitIdx]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    };
+
+    const applyGlobalHighlight = (rawQ) => {
+        clearMarks();
+        clearGlobalHighlightBanner();
+        const q = String(rawQ || '').trim();
+        if (!q) return;
+
+        wrapMatchesIn(titleEl, q);
+        wrapMatchesIn(refTextEl, q);
+        wrapMatchesIn(bodyEl, q);
+
+        // Prefer body matches first, then title/ref matches
+        const bodyHits = bodyEl ? Array.from(bodyEl.querySelectorAll('mark.note-find-hit')) : [];
+        const metaHits = [
+            ...(titleEl ? Array.from(titleEl.querySelectorAll('mark.note-find-hit')) : []),
+            ...(refTextEl ? Array.from(refTextEl.querySelectorAll('mark.note-find-hit')) : []),
+        ];
+        hits = [...bodyHits, ...metaHits];
+
+        // Also highlight matching attachment cards/rows when query matches an attachment filename
+        const ql = q.toLowerCase();
+        let firstAttMatch = null;
+        document.querySelectorAll('.nt-att-photo-card, .nt-att-pdf-row').forEach(row => {
+            const cap = row.querySelector('.nt-att-photo-cap, .nt-att-pdf-name')?.textContent || '';
+            if (cap.toLowerCase().includes(ql)) {
+                row.classList.add('nt-att-match-hit');
+                if (!firstAttMatch) firstAttMatch = row;
+            }
+        });
+
+        if (hits.length > 0 || firstAttMatch) {
+            activeGlobalHl = q;
+            if (hlBar) {
+                hlBar.dataset.hlQuery = q;
+                hlBar.classList.remove('hidden');
+            }
+            if (hits.length > 0) {
+                setActiveHit(0, false);
+                requestAnimationFrame(() => {
+                    hits[0]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+            } else {
+                syncHighlightBannerLabel();
+                requestAnimationFrame(() => {
+                    firstAttMatch?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+            }
+        }
+    };
+
+    const applyNoteSearch = (shouldScroll = true) => {
+        clearMarks();
+        clearGlobalHighlightBanner();
+        const q = (findInput?.value || '').trim();
+        if (!q || !bodyEl) {
+            setActiveHit(-1, false);
+            return;
+        }
+
+        wrapMatchesIn(bodyEl, q);
 
         // Optional filter mode: hide non-matching table rows, list items, and top-level blocks
         if (filterMode) {
@@ -1381,6 +1483,12 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
         findBar.classList.toggle('hidden', !open);
         findToggle?.classList.toggle('active', open);
         if (open) {
+            // Opening in-note search clears any temporary global-search highlight and starts clean/empty
+            if (activeGlobalHl) {
+                clearMarks();
+                clearGlobalHighlightBanner();
+                setActiveHit(-1, false);
+            }
             setTimeout(() => {
                 findInput?.focus();
                 findInput?.select();
@@ -1390,6 +1498,7 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
             filterMode = false;
             findFilterBtn?.classList.remove('active');
             clearMarks();
+            clearGlobalHighlightBanner();
             setActiveHit(-1, false);
         }
     };
@@ -1441,12 +1550,25 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
         applyNoteSearch(false);
     });
 
+    hlPrev?.addEventListener('click', () => {
+        if (hits.length) setActiveHit(activeHitIdx - 1, true);
+    });
+    hlNext?.addEventListener('click', () => {
+        if (hits.length) setActiveHit(activeHitIdx + 1, true);
+    });
+    hlClear?.addEventListener('click', () => {
+        clearMarks();
+        clearGlobalHighlightBanner();
+    });
+
     if (hasBody && initialQuery && initialQuery.trim()) {
         findBar?.classList.remove('hidden');
         findToggle?.classList.add('active');
         findFilterBtn?.classList.toggle('active', filterMode);
         if (findInput) findInput.value = initialQuery.trim();
         applyNoteSearch(true);
+    } else if (highlightQuery && highlightQuery.trim()) {
+        applyGlobalHighlight(highlightQuery.trim());
     }
 
     const jumpToNote = (target) => {
