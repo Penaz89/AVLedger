@@ -520,6 +520,7 @@ func (s *Service) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusNotFound, "Utente non trovato")
 		return
 	}
+	s.clearPresence(id)
 	if s.OnUserDeleted != nil {
 		go s.OnUserDeleted()
 	}

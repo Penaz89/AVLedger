@@ -1,7 +1,7 @@
 import { apiFetch, toast, closeModal } from './api.js';
 import { applyStaticI18n, setLang, toggleLang, getLang, t, L } from './i18n.js';
 import { openGlobalSearch } from './search.js?v=__APP_VERSION__';
-import { openPrivacyModal } from './privacy.js?v=__APP_VERSION__';
+import { openPrivacyModal, fetchPrivacyInfo } from './privacy.js?v=__APP_VERSION__';
 import { renderHub } from './modules/hub.js?v=__APP_VERSION__';
 import { renderLogbook, triggerQuickNewTask } from './modules/logbook.js?v=__APP_VERSION__';
 import { renderTools, destroyTools } from './modules/tools.js?v=__APP_VERSION__';
@@ -836,6 +836,7 @@ async function bootstrap() {
     setupHorizontalScrollWatcher();
 
     const flagsPromise = loadServerFlags();
+    fetchPrivacyInfo();
 
     try {
         const res = await apiFetch('/api/auth/me');

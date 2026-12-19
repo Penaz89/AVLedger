@@ -47,6 +47,9 @@ func TestVersionedAssetInjectionAndSWHeaders(t *testing.T) {
 		if c.path == "sw.js" && rec.Header().Get("Service-Worker-Allowed") != "/" {
 			t.Fatalf("sw.js: expected Service-Worker-Allowed: / header")
 		}
+		if c.path == "index.html" && (strings.Contains(body, "http://") || strings.Contains(body, "https://")) {
+			t.Fatalf("index.html: must not reference external third-party URLs/CDNs (GDPR zero-CDN policy)")
+		}
 	}
 
 	// Verify all precached static files in sw.js exist in embedded webFS
@@ -72,6 +75,11 @@ func TestVersionedAssetInjectionAndSWHeaders(t *testing.T) {
 		"vendor/pdfjs/pdf.min.mjs",
 		"vendor/pdfjs/pdf.worker.min.mjs",
 		"vendor/pdfjs/LICENSE",
+		"vendor/fonts/inter-latin.woff2",
+		"vendor/fonts/inter-latin-ext.woff2",
+		"vendor/fonts/jetbrains-mono-latin.woff2",
+		"vendor/fonts/jetbrains-mono-latin-ext.woff2",
+		"vendor/fonts/OFL.txt",
 		"js/modules/hub.js",
 		"js/modules/logbook.js",
 		"js/modules/tools.js",

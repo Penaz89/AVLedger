@@ -158,6 +158,8 @@ func main() {
 				}
 				if ext == ".mjs" || ext == ".js" {
 					w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+				} else if ext == ".woff2" {
+					w.Header().Set("Content-Type", "font/woff2")
 				}
 				switch {
 				case strings.HasPrefix(cleanPath, "vendor/"):

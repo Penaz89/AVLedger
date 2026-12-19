@@ -1,0 +1,12 @@
+Self-hosted WOFF2 variable fonts (latin + latin-ext subsets):
+
+1. Inter (v4 / Google Fonts v21) — Rasmus Andersson
+   License: SIL Open Font License 1.1 (https://openfontlicense.org/)
+   Files: inter-latin.woff2, inter-latin-ext.woff2
+
+2. JetBrains Mono (v2 / Google Fonts v24) — JetBrains s.r.o.
+   License: SIL Open Font License 1.1 (https://openfontlicense.org/)
+   Files: jetbrains-mono-latin.woff2, jetbrains-mono-latin-ext.woff2
+
+Bundled locally so AVLedger makes zero external third-party CDN requests
+(GDPR-friendly and 100% offline-ready in PWA mode).
