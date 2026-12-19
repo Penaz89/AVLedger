@@ -20,6 +20,7 @@ const PRECACHE_ASSETS = [
     `/css/tokens.css?v=${APP_VERSION}`,
     `/css/shell.css?v=${APP_VERSION}`,
     `/css/modules.css?v=${APP_VERSION}`,
+    '/js/theme_init.js',
     `/js/app.js?v=${APP_VERSION}`,
     `/js/search.js?v=${APP_VERSION}`,
     `/js/privacy.js?v=${APP_VERSION}`,
