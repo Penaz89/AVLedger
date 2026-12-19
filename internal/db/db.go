@@ -64,8 +64,22 @@ func migrate(conn *sql.DB) error {
 		default_job_type TEXT NOT NULL DEFAULT 'Line',
 		organization TEXT NOT NULL DEFAULT '',
 		privacy_accepted_at TEXT NOT NULL DEFAULT '',
+		totp_secret TEXT NOT NULL DEFAULT '',
+		totp_enabled INTEGER NOT NULL DEFAULT 0,
+		totp_last_step INTEGER NOT NULL DEFAULT 0,
 		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
+
+	CREATE TABLE IF NOT EXISTS user_recovery_codes (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL,
+		code_hash TEXT NOT NULL,
+		used_at TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_recovery_codes_user ON user_recovery_codes(user_id);
 
 	CREATE TABLE IF NOT EXISTS registration_invites (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -312,6 +326,15 @@ func migrate(conn *sql.DB) error {
 		return err
 	}
 	if err := ensureColumn(conn, "users", "privacy_accepted_at", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "users", "totp_secret", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "users", "totp_enabled", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "users", "totp_last_step", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	if err := ensureColumn(conn, "user_notes", "org_id", "INTEGER"); err != nil {

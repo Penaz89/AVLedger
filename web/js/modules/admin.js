@@ -471,6 +471,7 @@ async function loadAdminUsers(ctx) {
                         ${u.is_approved === false ? `<span class="badge badge-warn">PENDING</span>` : ''}
                         ${u.is_admin ? `<span class="badge badge-warn">ADMIN</span>` : ''}
                         ${u.is_moderator ? `<span class="badge badge-org">MOD</span>` : ''}
+                        ${u.totp_enabled ? `<span class="badge badge-ok" title="${L('Autenticazione 2FA attiva', '2FA authentication enabled', 'Autenticación 2FA activa')}">🔐 2FA</span>` : ''}
                         <span class="badge badge-dim">${u.entry_count || 0} ${L('TASK', 'TASKS', 'TAREAS')}</span>
                         ${statusLabel}
                     </div>
@@ -488,6 +489,7 @@ async function loadAdminUsers(ctx) {
                         </button>
                     ` : ''}
                     <button type="button" class="btn-ghost btn-sm" data-adm-reset="${u.id}" data-adm-name="${esc(u.username)}">RESET PW</button>
+                    ${u.totp_enabled ? `<button type="button" class="btn-amber btn-sm" data-adm-reset-2fa="${u.id}" data-adm-name="${esc(u.username)}" title="${L('Disattiva 2FA in caso di smarrimento smartphone', 'Disable 2FA if user lost phone & recovery codes', 'Desactivar 2FA en caso de pérdida del teléfono')}">RESET 2FA</button>` : ''}
                     ${u.id !== ctx.user.id ? `<button type="button" class="btn-danger btn-sm" data-adm-del="${u.id}" data-adm-name="${esc(u.username)}">${esc(t('btn_delete'))}</button>` : ''}
                 </div>
             </div>
@@ -557,6 +559,24 @@ async function loadAdminUsers(ctx) {
                         body: JSON.stringify({ new_password: pw }),
                     });
                     toast(L('Password resettata', 'Password reset', 'Contraseña restablecida'), 'ok');
+                } catch (err) {
+                    toast(err.message, 'error');
+                }
+            });
+        });
+
+        list.querySelectorAll('[data-adm-reset-2fa]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const ok = confirm(L(
+                    `Disattivare la 2FA (e revocare le sessioni attive) per l'utente "${btn.dataset.admName}"? Usare solo se l'utente ha perso l'app Authenticator e i codici di recupero.`,
+                    `Disable 2FA (and revoke active sessions) for user "${btn.dataset.admName}"? Use only if the user lost both their Authenticator app and recovery codes.`,
+                    `¿Desactivar la 2FA (y revocar sesiones activas) para "${btn.dataset.admName}"? Usar solo si el usuario perdió su app Authenticator y códigos de recuperación.`
+                ));
+                if (!ok) return;
+                try {
+                    await apiFetch(`/api/admin/users/${btn.dataset.admReset2fa}/reset-2fa`, { method: 'POST' });
+                    toast(L(`2FA resettata per "${btn.dataset.admName}"`, `2FA reset for "${btn.dataset.admName}"`, `2FA restablecida para "${btn.dataset.admName}"`), 'warn');
+                    loadAdminUsers(ctx);
                 } catch (err) {
                     toast(err.message, 'error');
                 }

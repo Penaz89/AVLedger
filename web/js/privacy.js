@@ -72,12 +72,11 @@ export async function openPrivacyModal(opts = {}) {
 
     openModal(`
         <div class="modal-card priv-modal-card">
-            <div class="modal-head">
+            <div class="modal-header">
                 <div>
-                    <div class="modal-title">🔒 ${L('INFORMATIVA PRIVACY & DATI (GDPR)', 'PRIVACY & DATA NOTICE (GDPR)', 'AVISO DE PRIVACIDAD Y DATOS (RGPD)')}</div>
-                    <div class="dim-small" style="margin-top:2px;">${L('Art. 13–20 Reg. (UE) 2016/679 · Zero tracker · Self-Hosted', 'Art. 13–20 Reg. (EU) 2016/679 · Zero trackers · Self-Hosted', 'Art. 13–20 Reg. (UE) 2016/679 · Sin rastreadores · Self-Hosted')}</div>
+                    <div class="panel-label text-label" style="margin:0;">🔒 ${L('INFORMATIVA PRIVACY & DATI (GDPR)', 'PRIVACY & DATA NOTICE (GDPR)', 'AVISO DE PRIVACIDAD Y DATOS (RGPD)')}</div>
+                    <div class="dim-small" style="margin-top:3px;">${L('Art. 13–20 Reg. (UE) 2016/679 · Zero tracker · Self-Hosted', 'Art. 13–20 Reg. (EU) 2016/679 · Zero trackers · Self-Hosted', 'Art. 13–20 Reg. (UE) 2016/679 · Sin rastreadores · Self-Hosted')}</div>
                 </div>
-                <button type="button" class="btn-icon" id="priv-modal-close" aria-label="Close">✕</button>
             </div>
             <div class="modal-body priv-modal-body">
                 ${extBanner}
@@ -153,13 +152,12 @@ export async function openPrivacyModal(opts = {}) {
 
                 ${demoSection}
             </div>
-            <div class="modal-foot">
+            <div class="modal-footer">
                 <button type="button" class="btn-primary btn-sm" id="priv-modal-ok">${L('HO CAPITO', 'GOT IT', 'ENTENDIDO')}</button>
             </div>
         </div>
     `);
 
-    document.getElementById('priv-modal-close')?.addEventListener('click', closeModal);
     document.getElementById('priv-modal-ok')?.addEventListener('click', closeModal);
 }
 
@@ -167,9 +165,8 @@ export function openDeleteAccountModal(user, onDeleted) {
     const uname = String(user?.username || '');
     openModal(`
         <div class="modal-card" style="max-width:500px;">
-            <div class="modal-head">
-                <div class="modal-title text-crit">⚠ ${L('ELIMINA DEFINITIVAMENTE ACCOUNT', 'PERMANENTLY DELETE ACCOUNT', 'ELIMINAR CUENTA PERMANENTEMENTE')}</div>
-                <button type="button" class="btn-icon" id="del-acc-close" aria-label="Close">✕</button>
+            <div class="modal-header">
+                <span class="panel-label text-crit" style="margin:0;">⚠ ${L('ELIMINA DEFINITIVAMENTE ACCOUNT', 'PERMANENTLY DELETE ACCOUNT', 'ELIMINAR CUENTA PERMANENTEMENTE')}</span>
             </div>
             <form id="del-acc-form">
                 <div class="modal-body">
@@ -199,7 +196,7 @@ export function openDeleteAccountModal(user, onDeleted) {
                     </div>
                     <div id="del-acc-error" class="error-msg"></div>
                 </div>
-                <div class="modal-foot">
+                <div class="modal-footer">
                     <button type="button" class="btn-ghost" id="del-acc-cancel">${L('ANNULLA', 'CANCEL', 'CANCELAR')}</button>
                     <button type="submit" class="btn-danger" id="del-acc-submit">${L('ELIMINA ACCOUNT E DATI', 'DELETE ACCOUNT & DATA', 'ELIMINAR CUENTA Y DATOS')}</button>
                 </div>
@@ -207,7 +204,6 @@ export function openDeleteAccountModal(user, onDeleted) {
         </div>
     `);
 
-    document.getElementById('del-acc-close')?.addEventListener('click', closeModal);
     document.getElementById('del-acc-cancel')?.addEventListener('click', closeModal);
 
     const form = document.getElementById('del-acc-form');

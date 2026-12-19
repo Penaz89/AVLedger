@@ -51,6 +51,7 @@ type resetPWRequest struct {
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/auth/login/2fa", s.handleLogin2FA)
 	mux.HandleFunc("POST /api/auth/register", s.handleRegister)
 	mux.HandleFunc("GET /api/auth/privacy", s.handlePrivacyInfo)
 	mux.HandleFunc("POST /api/auth/logout", s.handleLogout)
@@ -59,6 +60,11 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/change-password", s.RequireAuth(s.handleChangePassword))
 	mux.HandleFunc("POST /api/auth/delete-account", s.RequireAuth(s.handleDeleteOwnAccount))
 	mux.HandleFunc("PUT /api/auth/profile", s.RequireAuth(s.handleUpdateProfile))
+	mux.HandleFunc("GET /api/auth/2fa/status", s.RequireAuth(s.handleTOTPStatus))
+	mux.HandleFunc("POST /api/auth/2fa/setup", s.RequireAuth(s.handleTOTPSetup))
+	mux.HandleFunc("POST /api/auth/2fa/enable", s.RequireAuth(s.handleTOTPEnable))
+	mux.HandleFunc("POST /api/auth/2fa/disable", s.RequireAuth(s.handleTOTPDisable))
+	mux.HandleFunc("POST /api/auth/2fa/recovery-codes", s.RequireAuth(s.handleTOTPRegenerateRecovery))
 	mux.HandleFunc("GET /api/auth/sessions", s.RequireAuth(s.handleListSessions))
 	mux.HandleFunc("POST /api/auth/sessions/revoke-others", s.RequireAuth(s.handleRevokeOtherSessions))
 	mux.HandleFunc("DELETE /api/auth/sessions/{id}", s.RequireAuth(s.handleRevokeSession))
@@ -73,6 +79,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/admin/users/{id}/role", s.RequireAdmin(s.handleAdminUpdateUserRole))
 	mux.HandleFunc("DELETE /api/admin/users/{id}", s.RequireAdmin(s.handleAdminDeleteUser))
 	mux.HandleFunc("POST /api/admin/users/{id}/reset-password", s.RequireAdmin(s.handleAdminResetPassword))
+	mux.HandleFunc("POST /api/admin/users/{id}/reset-2fa", s.RequireAdmin(s.handleAdminReset2FA))
 
 	mux.HandleFunc("GET /api/admin/invites", s.RequireAdmin(s.handleAdminListInvites))
 	mux.HandleFunc("POST /api/admin/invites", s.RequireAdmin(s.handleAdminCreateInvite))
@@ -113,13 +120,13 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	err := s.DB.QueryRow(`
 		SELECT id, username, password, is_admin, is_moderator, is_approved, must_change_pw,
 		       full_name, licence_number, default_category,
-		       default_aircraft, default_job_type, organization, created_at
+		       default_aircraft, default_job_type, organization, totp_enabled, created_at
 		FROM users WHERE username = ?`,
 		req.Username,
 	).Scan(
 		&u.ID, &u.Username, &hash, &u.IsAdmin, &u.IsModerator, &u.IsApproved, &u.MustChangePW,
 		&u.FullName, &u.LicenceNumber, &u.DefaultCategory,
-		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.CreatedAt,
+		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.TOTPEnabled, &u.CreatedAt,
 	)
 	if err != nil {
 		if s.loginLimiter != nil {
@@ -148,6 +155,23 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	if strings.EqualFold(u.Username, "demo") {
 		u.MustChangePW = false
+		u.TOTPEnabled = false
+	}
+
+	// If 2FA is enabled on this account, issue a short-lived single-use challenge token
+	// and defer session cookie creation until the TOTP or recovery code is verified.
+	if u.TOTPEnabled {
+		challengeTok, err := s.create2FAChallenge(u.ID, u.Username)
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Errore avvio verifica 2FA")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"requires_2fa":    true,
+			"challenge_token": challengeTok,
+			"username":        u.Username,
+		})
+		return
 	}
 
 	s.CleanExpiredSessions()
@@ -344,7 +368,7 @@ func (s *Service) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.DB.Query(`
 		SELECT u.id, u.username, u.is_admin, u.is_moderator, u.is_approved, u.must_change_pw,
 		       u.full_name, u.licence_number, u.default_category,
-		       u.default_aircraft, u.default_job_type, u.organization,
+		       u.default_aircraft, u.default_job_type, u.organization, u.totp_enabled,
 		       u.created_at, COALESCE(u.last_seen_at, ''),
 		       (SELECT COUNT(*) FROM logbook_entries le WHERE le.user_id = u.id) AS entry_count
 		FROM users u
@@ -370,7 +394,7 @@ func (s *Service) handleAdminListUsers(w http.ResponseWriter, r *http.Request) {
 		if err := rows.Scan(
 			&item.ID, &item.Username, &item.IsAdmin, &item.IsModerator, &item.IsApproved, &item.MustChangePW,
 			&item.FullName, &item.LicenceNumber, &item.DefaultCategory,
-			&item.DefaultAircraft, &item.DefaultJobType, &item.Organization,
+			&item.DefaultAircraft, &item.DefaultJobType, &item.Organization, &item.TOTPEnabled,
 			&item.CreatedAt, &storedLastSeen, &item.EntryCount,
 		); err != nil {
 			continue

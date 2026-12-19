@@ -3212,6 +3212,110 @@ html[data-theme="day"] .priv-sec-warn {
     border-color: rgba(180, 102, 0, 0.42);
     background: rgba(180, 102, 0, 0.07);
 }
+
+/* ── Two-Factor Authentication (2FA · TOTP) ── */
+.totp-login-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.totp-code-input {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-align: center;
+}
+.totp-login-links {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+.totp-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+.totp-status-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+.totp-qr-wrap {
+    display: flex;
+    justify-content: center;
+    margin: 10px 0 12px;
+}
+.totp-qr-frame {
+    width: 210px;
+    height: 210px;
+    padding: 8px;
+    border-radius: 6px;
+    background: #FFFFFF;
+    border: 1px solid var(--line2);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+}
+.totp-qr-frame svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.totp-secret-box {
+    padding: 9px 11px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+}
+.totp-secret-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.totp-secret-code {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--label);
+    word-break: break-all;
+}
+.totp-rc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.totp-rc-item {
+    padding: 8px 10px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    color: var(--text);
+}
+@media (max-width: 640px) {
+    .totp-status-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .totp-status-actions {
+        justify-content: flex-start;
+    }
+    .totp-rc-grid {
+        grid-template-columns: 1fr;
+    }
+}
 .note-backlink-chip {
     padding: 3px 8px;
     font-size: 11px;

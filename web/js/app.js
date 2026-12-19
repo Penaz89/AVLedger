@@ -91,6 +91,7 @@ const appState = {
     route: 'hub',
     certsAlert: 0,   // 0=ok, 1=warn, 2=crit
     toolingAlert: 0, // 0=ok, 1=warn, 2=crit
+    pending2FA: null, // { token, username, recoveryMode }
 };
 
 const MORE_SHEET_ROUTES = new Set(['tools', 'certs', 'tooling', 'roster', 'orgs', 'profile', 'admin']);
@@ -443,6 +444,7 @@ function finishSignedOutState() {
     document.getElementById('mob-sheet-admin-tile')?.classList.add('hidden');
     clearOfflineAPICache();
     appState.user = null;
+    exit2FALoginStep();
     showView('auth-view');
     const pwEl = document.getElementById('login-password');
     if (pwEl) pwEl.value = '';
@@ -510,7 +512,69 @@ function setupOfflineStatus() {
     });
 }
 
+function sync2FALoginModeUI() {
+    const recovery = Boolean(appState.pending2FA?.recoveryMode);
+    const lbl = document.getElementById('totp-login-lbl');
+    const hint = document.getElementById('totp-login-hint');
+    const input = document.getElementById('totp-login-code');
+    const toggle = document.getElementById('totp-toggle-recovery');
+    if (lbl) {
+        lbl.textContent = recovery
+            ? L('CODICE DI RECUPERO (MONOUSO)', 'RECOVERY CODE (SINGLE-USE)', 'CÓDIGO DE RECUPERACIÓN (UN SOLO USO)')
+            : L('CODICE 2FA (6 CIFRE)', '2FA CODE (6 DIGITS)', 'CÓDIGO 2FA (6 DÍGITOS)');
+    }
+    if (hint) {
+        hint.textContent = recovery
+            ? L('Inserisci uno dei codici di recupero salvati quando hai attivato la 2FA (es. ABCD-EFGH).', 'Enter one of the recovery codes saved when you enabled 2FA (e.g. ABCD-EFGH).', 'Introduce uno de los códigos de recuperación guardados al activar la 2FA (ej. ABCD-EFGH).')
+            : L('Inserisci il codice a 6 cifre generato dalla tua app Authenticator.', 'Enter the 6-digit code from your Authenticator app.', 'Introduce el código de 6 dígitos de tu app Authenticator.');
+    }
+    if (input) {
+        input.value = '';
+        input.inputMode = recovery ? 'text' : 'numeric';
+        input.autocomplete = recovery ? 'off' : 'one-time-code';
+        input.placeholder = recovery ? 'XXXX-XXXX' : '000 000';
+        input.focus();
+    }
+    if (toggle) {
+        toggle.textContent = recovery
+            ? L('Usa codice app a 6 cifre', 'Use 6-digit authenticator code', 'Usar código app de 6 dígitos')
+            : L('Usa un codice di recupero', 'Use a recovery code', 'Usar un código de recuperación');
+    }
+}
+
+function enter2FALoginStep(challengeToken, username) {
+    appState.pending2FA = { token: challengeToken, username, recoveryMode: false };
+    document.getElementById('auth-form')?.classList.add('hidden');
+    document.getElementById('register-form')?.classList.add('hidden');
+    document.getElementById('auth-mode-tabs')?.classList.add('hidden');
+    document.getElementById('auth-demo-box')?.classList.add('hidden');
+    document.getElementById('totp-login-form')?.classList.remove('hidden');
+    const uEl = document.getElementById('totp-login-user');
+    if (uEl) uEl.textContent = username || '';
+    const errEl = document.getElementById('auth-error');
+    const okEl = document.getElementById('auth-success');
+    if (errEl) errEl.textContent = '';
+    if (okEl) okEl.textContent = '';
+    sync2FALoginModeUI();
+}
+
+function exit2FALoginStep() {
+    appState.pending2FA = null;
+    document.getElementById('totp-login-form')?.classList.add('hidden');
+    const codeEl = document.getElementById('totp-login-code');
+    if (codeEl) codeEl.value = '';
+    const regMode = appState.registrationMode || 'closed';
+    const regAllowed = regMode === 'invite' || regMode === 'approval' || regMode === 'open';
+    document.getElementById('auth-mode-tabs')?.classList.toggle('hidden', !regAllowed);
+    document.getElementById('auth-demo-box')?.classList.toggle('hidden', appState.demoEnabled === false);
+    switchAuthTab('login');
+}
+
 function switchAuthTab(mode) {
+    if (appState.pending2FA) {
+        appState.pending2FA = null;
+        document.getElementById('totp-login-form')?.classList.add('hidden');
+    }
     const isReg = mode === 'register' && (appState.registrationMode && appState.registrationMode !== 'closed');
     document.getElementById('auth-form')?.classList.toggle('hidden', isReg);
     document.getElementById('register-form')?.classList.toggle('hidden', !isReg);
@@ -545,6 +609,10 @@ function bindEvents() {
                 method: 'POST',
                 body: JSON.stringify({ username, password }),
             });
+            if (res.requires_2fa && res.challenge_token) {
+                enter2FALoginStep(res.challenge_token, res.username || username);
+                return;
+            }
             appState.user = res.user;
             appState.adminEmail = res.admin_email || '';
             if (res.user.must_change_pw) {
@@ -555,6 +623,69 @@ function bindEvents() {
             }
         } catch (err) {
             errEl.textContent = err.message;
+        }
+    });
+
+    // 2FA verification step
+    document.getElementById('totp-toggle-recovery')?.addEventListener('click', () => {
+        if (!appState.pending2FA) return;
+        appState.pending2FA.recoveryMode = !appState.pending2FA.recoveryMode;
+        const errEl = document.getElementById('auth-error');
+        if (errEl) errEl.textContent = '';
+        sync2FALoginModeUI();
+    });
+    document.getElementById('totp-login-back')?.addEventListener('click', () => {
+        exit2FALoginStep();
+        document.getElementById('login-password')?.focus();
+    });
+    document.getElementById('totp-login-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const errEl = document.getElementById('auth-error');
+        const subBtn = document.getElementById('totp-login-submit');
+        if (errEl) errEl.textContent = '';
+        if (!appState.pending2FA?.token) {
+            exit2FALoginStep();
+            return;
+        }
+        const code = (document.getElementById('totp-login-code')?.value || '').trim();
+        if (!code) return;
+        if (subBtn) subBtn.disabled = true;
+        try {
+            const res = await apiFetch('/api/auth/login/2fa', {
+                method: 'POST',
+                body: JSON.stringify({
+                    challenge_token: appState.pending2FA.token,
+                    code,
+                }),
+            });
+            const loginPw = document.getElementById('login-password')?.value || '';
+            appState.pending2FA = null;
+            document.getElementById('totp-login-form')?.classList.add('hidden');
+            appState.user = res.user;
+            appState.adminEmail = res.admin_email || '';
+            if (res.used_recovery_code) {
+                const rem = Number(res.remaining_recovery_codes || 0);
+                toast(L(
+                    `Accesso con codice di recupero (${rem} rimanenti). Puoi rigenerarli in Impostazioni.`,
+                    `Signed in with recovery code (${rem} remaining). You can regenerate them in Settings.`,
+                    `Acceso con código de recuperación (${rem} restantes). Puedes regenerarlos en Ajustes.`
+                ), 'warn');
+            }
+            if (res.user.must_change_pw) {
+                document.getElementById('force-old-pw').value = loginPw;
+                showView('changepw-view');
+            } else {
+                enterShell();
+            }
+        } catch (err) {
+            if (errEl) errEl.textContent = err.message;
+            const codeInput = document.getElementById('totp-login-code');
+            if (codeInput) {
+                codeInput.select();
+                codeInput.focus();
+            }
+        } finally {
+            if (subBtn) subBtn.disabled = false;
         }
     });
 

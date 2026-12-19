@@ -1,4 +1,4 @@
-import { apiFetch, downloadFile, esc, toast } from '../api.js';
+import { apiFetch, downloadFile, esc, toast, openModal, closeModal } from '../api.js';
 import { COMMON_AIRCRAFT, EASA_CATEGORIES, JOB_TYPES } from '../ata.js';
 import { t, L, langPickerHTML } from '../i18n.js';
 import { openPrivacyModal, openDeleteAccountModal } from '../privacy.js?v=__APP_VERSION__';
@@ -141,6 +141,19 @@ export async function renderProfile(root, ctx) {
                     </div>
                     <div id="pw-msg" class="error-msg"></div>
                 </form>
+            </div>
+        </div>
+
+        <div class="panel" style="margin-top:14px;">
+            <div class="panel-header sess-panel-head">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="panel-label text-label">${L('AUTENTICAZIONE A DUE FATTORI (2FA · TOTP)', 'TWO-FACTOR AUTHENTICATION (2FA · TOTP)', 'AUTENTICACIÓN EN DOS PASOS (2FA · TOTP)')}</span>
+                    <span class="badge badge-dim" id="prof-2fa-badge">—</span>
+                </div>
+                <span class="dim-small mono">RFC 6238 · AUTHENTICATOR</span>
+            </div>
+            <div id="prof-2fa-body">
+                <div class="dim-small mono">${L('Caricamento stato 2FA...', 'Loading 2FA status...', 'Cargando estado 2FA...')}</div>
             </div>
         </div>
 
@@ -771,5 +784,320 @@ export async function renderProfile(root, ctx) {
         }
     });
 
+    // 2FA (TOTP Authenticator) management
+    const totpBadgeEl = document.getElementById('prof-2fa-badge');
+    const totpBodyEl = document.getElementById('prof-2fa-body');
+
+    const copyTextSafe = async (txt) => {
+        try {
+            await navigator.clipboard.writeText(txt);
+            return true;
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = txt;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            return ok;
+        }
+    };
+
+    const showRecoveryCodesModal = (codes, isRegen = false) => {
+        const list = Array.isArray(codes) ? codes : [];
+        const plainTxt = [
+            `AVLedger — 2FA Recovery Codes (${user.username || 'account'})`,
+            `Generated: ${new Date().toISOString()}`,
+            '',
+            ...list,
+            '',
+            'Each recovery code can be used ONCE if you lose access to your authenticator app.',
+        ].join('\n');
+
+        openModal(`
+            <div class="modal-card" style="max-width:500px;">
+                <div class="modal-header">
+                    <span class="panel-label text-ok" style="margin:0;">🔐 ${isRegen
+                        ? L('NUOVI CODICI DI RECUPERO 2FA', 'NEW 2FA RECOVERY CODES', 'NUEVOS CÓDIGOS DE RECUPERACIÓN 2FA')
+                        : L('2FA ATTIVATA · CODICI DI RECUPERO', '2FA ENABLED · RECOVERY CODES', '2FA ACTIVADA · CÓDIGOS DE RECUPERACIÓN')}</span>
+                </div>
+                <div class="modal-body">
+                    <div class="priv-sec priv-sec-warn" style="margin-bottom:12px;">
+                        <div class="priv-sec-title">⚠ ${L('SALVA QUESTI CODICI ORA', 'SAVE THESE CODES NOW', 'GUARDA ESTOS CÓDIGOS AHORA')}</div>
+                        <p>${L(
+                            'Questi <strong>8 codici monouso</strong> vengono mostrati una sola volta. Conservali in un password manager o in un posto sicuro: ti permetteranno di accedere se perdi lo smartphone.',
+                            'These <strong>8 single-use codes</strong> are shown only once. Store them in a password manager or safe place so you can sign in if you lose your phone.',
+                            'Estos <strong>8 códigos de un solo uso</strong> se muestran una sola vez. Guárdalos en un gestor de contraseñas o lugar seguro para acceder si pierdes tu teléfono.'
+                        )}</p>
+                    </div>
+                    <div class="totp-rc-grid mono tabular">
+                        ${list.map(c => `<div class="totp-rc-item">${esc(c)}</div>`).join('')}
+                    </div>
+                    <div class="mig-btn-row" style="margin-top:12px;">
+                        <button type="button" class="btn-ghost btn-sm" id="totp-rc-copy">📋 ${L('COPIA TUTTI', 'COPY ALL', 'COPIAR TODOS')}</button>
+                        <button type="button" class="btn-ghost btn-sm" id="totp-rc-dl">↓ ${L('SCARICA .TXT', 'DOWNLOAD .TXT', 'DESCARGAR .TXT')}</button>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-primary btn-sm" id="totp-rc-done">${L('LI HO SALVATI', 'I HAVE SAVED THEM', 'LOS HE GUARDADO')}</button>
+                </div>
+            </div>
+        `);
+
+        document.getElementById('totp-rc-done')?.addEventListener('click', closeModal);
+        document.getElementById('totp-rc-copy')?.addEventListener('click', async () => {
+            if (await copyTextSafe(list.join('\n'))) {
+                toast(L('Codici di recupero copiati', 'Recovery codes copied', 'Códigos de recuperación copiados'), 'ok');
+            }
+        });
+        document.getElementById('totp-rc-dl')?.addEventListener('click', () => {
+            const blob = new Blob([plainTxt], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `AVLedger_2FA_Recovery_Codes_${(user.username || 'user').replace(/[^a-zA-Z0-9._-]/g, '_')}.txt`;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 30000);
+        });
+    };
+
+    const open2FASetupWizard = async () => {
+        let setup;
+        try {
+            setup = await apiFetch('/api/auth/2fa/setup', { method: 'POST' });
+        } catch (err) {
+            toast(err.message || L('Errore avvio configurazione 2FA', 'Failed to start 2FA setup', 'Error al iniciar la configuración 2FA'), 'error');
+            return;
+        }
+
+        openModal(`
+            <div class="modal-card" style="max-width:520px;">
+                <div class="modal-header">
+                    <span class="panel-label text-label" style="margin:0;">🔐 ${L('CONFIGURA 2FA (AUTHENTICATOR)', 'SET UP 2FA (AUTHENTICATOR)', 'CONFIGURAR 2FA (AUTHENTICATOR)')}</span>
+                </div>
+                <form id="totp-enable-form">
+                    <div class="modal-body">
+                        <div class="dim-small" style="margin-bottom:10px; line-height:1.45;">
+                            ${L(
+                                '<strong>1.</strong> Scansiona il QR code con Google Authenticator, Apple Passwords, Bitwarden, 1Password, Aegis o Authy:',
+                                '<strong>1.</strong> Scan this QR code with Google Authenticator, Apple Passwords, Bitwarden, 1Password, Aegis, or Authy:',
+                                '<strong>1.</strong> Escanea este código QR con Google Authenticator, Apple Passwords, Bitwarden, 1Password, Aegis o Authy:'
+                            )}
+                        </div>
+                        <div class="totp-qr-wrap">
+                            <div class="totp-qr-frame" id="totp-qr-slot"></div>
+                        </div>
+                        <div class="totp-secret-box">
+                            <div class="dim-small" style="margin-bottom:4px;">${L('Oppure inserisci manualmente questa chiave (TOTP · SHA1 · 30s):', 'Or enter this key manually (TOTP · SHA1 · 30s):', 'O introduce esta clave manualmente (TOTP · SHA1 · 30s):')}</div>
+                            <div class="totp-secret-row">
+                                <code class="totp-secret-code mono">${esc(setup.formatted_secret || setup.secret)}</code>
+                                <button type="button" class="btn-ghost btn-sm" id="totp-copy-secret">${L('COPIA', 'COPY', 'COPIAR')}</button>
+                            </div>
+                        </div>
+                        <div class="field-group" style="margin-top:12px;">
+                            <label class="field-label" for="totp-enable-code">${L('2. INSERISCI IL CODICE A 6 CIFRE GENERATO DALL\'APP', '2. ENTER THE 6-DIGIT CODE FROM YOUR APP', '2. INTRODUCE EL CÓDIGO DE 6 DÍGITOS DE TU APP')}</label>
+                            <input type="text" id="totp-enable-code" class="field-input totp-code-input tabular" autocomplete="one-time-code" inputmode="numeric" maxlength="10" required placeholder="000 000">
+                        </div>
+                        <div id="totp-enable-err" class="error-msg"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn-ghost" id="totp-setup-cancel">${L('ANNULLA', 'CANCEL', 'CANCELAR')}</button>
+                        <button type="submit" class="btn-primary" id="totp-enable-submit">✓ ${L('VERIFICA E ATTIVA 2FA', 'VERIFY & ENABLE 2FA', 'VERIFICAR Y ACTIVAR 2FA')}</button>
+                    </div>
+                </form>
+            </div>
+        `);
+
+        const qrSlot = document.getElementById('totp-qr-slot');
+        if (qrSlot) qrSlot.innerHTML = setup.qr_svg || '';
+
+        document.getElementById('totp-setup-cancel')?.addEventListener('click', closeModal);
+        document.getElementById('totp-copy-secret')?.addEventListener('click', async () => {
+            if (await copyTextSafe(setup.secret || '')) {
+                toast(L('Chiave segreta copiata', 'Secret key copied', 'Clave secreta copiada'), 'ok');
+            }
+        });
+
+        const errEl = document.getElementById('totp-enable-err');
+        const subBtn = document.getElementById('totp-enable-submit');
+        document.getElementById('totp-enable-form')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            if (errEl) errEl.textContent = '';
+            const code = (document.getElementById('totp-enable-code')?.value || '').trim();
+            if (!code) return;
+            if (subBtn) subBtn.disabled = true;
+            try {
+                const res = await apiFetch('/api/auth/2fa/enable', {
+                    method: 'POST',
+                    body: JSON.stringify({ code }),
+                });
+                if (ctx.user) ctx.user.totp_enabled = true;
+                closeModal();
+                toast(L('Autenticazione 2FA attivata!', 'Two-factor authentication enabled!', '¡Autenticación 2FA activada!'), 'ok');
+                await load2FAStatus();
+                showRecoveryCodesModal(res.recovery_codes || [], false);
+            } catch (err) {
+                if (errEl) errEl.textContent = err.message;
+                if (subBtn) subBtn.disabled = false;
+            }
+        });
+
+        setTimeout(() => document.getElementById('totp-enable-code')?.focus(), 30);
+    };
+
+    const open2FAVerifyActionModal = (mode) => {
+        const isDisable = mode === 'disable';
+        openModal(`
+            <div class="modal-card" style="max-width:460px;">
+                <div class="modal-header">
+                    <span class="panel-label ${isDisable ? 'text-crit' : 'text-label'}" style="margin:0;">${isDisable
+                        ? `⚠ ${L('DISATTIVA 2FA', 'DISABLE 2FA', 'DESACTIVAR 2FA')}`
+                        : `↻ ${L('RIGENERA CODICI DI RECUPERO', 'REGENERATE RECOVERY CODES', 'REGENERAR CÓDIGOS DE RECUPERACIÓN')}`}</span>
+                </div>
+                <form id="totp-act-form">
+                    <div class="modal-body">
+                        <div class="dim-small" style="margin-bottom:12px; line-height:1.45;">
+                            ${isDisable
+                                ? L('Per sicurezza conferma con la password attuale e un codice 2FA (oppure uno dei tuoi codici di recupero).', 'For security, confirm with your current password and a 2FA code (or one of your recovery codes).', 'Por seguridad, confirma con tu contraseña actual y un código 2FA (o un código de recuperación).')
+                                : L('Verranno generati 8 nuovi codici monouso e tutti i codici di recupero precedenti saranno invalidati immediatamente.', '8 new single-use codes will be generated and all previous recovery codes will be invalidated immediately.', 'Se generarán 8 nuevos códigos de un solo uso y todos los anteriores quedarán invalidados de inmediato.')}
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="totp-act-pw">${L('PASSWORD ATTUALE', 'CURRENT PASSWORD', 'CONTRASEÑA ACTUAL')}</label>
+                            <input type="password" id="totp-act-pw" class="field-input" autocomplete="current-password" required placeholder="••••••••">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="totp-act-code">${isDisable
+                                ? L('CODICE 2FA O DI RECUPERO', '2FA OR RECOVERY CODE', 'CÓDIGO 2FA O DE RECUPERACIÓN')
+                                : L('CODICE 2FA (6 CIFRE)', '2FA CODE (6 DIGITS)', 'CÓDIGO 2FA (6 DÍGITOS)')}</label>
+                            <input type="text" id="totp-act-code" class="field-input totp-code-input tabular" autocomplete="one-time-code" inputmode="${isDisable ? 'text' : 'numeric'}" maxlength="16" required placeholder="000 000">
+                        </div>
+                        <div id="totp-act-err" class="error-msg"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn-ghost" id="totp-act-cancel">${L('ANNULLA', 'CANCEL', 'CANCELAR')}</button>
+                        <button type="submit" class="${isDisable ? 'btn-danger' : 'btn-primary'}" id="totp-act-submit">${isDisable
+                            ? L('DISATTIVA 2FA', 'DISABLE 2FA', 'DESACTIVAR 2FA')
+                            : L('GENERA NUOVI CODICI', 'GENERATE NEW CODES', 'GENERAR NUEVOS CÓDIGOS')}</button>
+                    </div>
+                </form>
+            </div>
+        `);
+
+        document.getElementById('totp-act-cancel')?.addEventListener('click', closeModal);
+
+        const errEl = document.getElementById('totp-act-err');
+        const subBtn = document.getElementById('totp-act-submit');
+        document.getElementById('totp-act-form')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            if (errEl) errEl.textContent = '';
+            const password = document.getElementById('totp-act-pw')?.value || '';
+            const code = (document.getElementById('totp-act-code')?.value || '').trim();
+            if (subBtn) subBtn.disabled = true;
+            try {
+                if (isDisable) {
+                    await apiFetch('/api/auth/2fa/disable', {
+                        method: 'POST',
+                        body: JSON.stringify({ password, code }),
+                    });
+                    if (ctx.user) ctx.user.totp_enabled = false;
+                    closeModal();
+                    toast(L('Autenticazione 2FA disattivata', 'Two-factor authentication disabled', 'Autenticación 2FA desactivada'), 'warn');
+                    await load2FAStatus();
+                } else {
+                    const res = await apiFetch('/api/auth/2fa/recovery-codes', {
+                        method: 'POST',
+                        body: JSON.stringify({ password, code }),
+                    });
+                    closeModal();
+                    await load2FAStatus();
+                    showRecoveryCodesModal(res.recovery_codes || [], true);
+                }
+            } catch (err) {
+                if (errEl) errEl.textContent = err.message;
+                if (subBtn) subBtn.disabled = false;
+            }
+        });
+        setTimeout(() => document.getElementById('totp-act-pw')?.focus(), 30);
+    };
+
+    async function load2FAStatus() {
+        if (!totpBodyEl) return;
+        try {
+            const st = await apiFetch('/api/auth/2fa/status');
+            const isDemo = Boolean(st.demo_restricted);
+            const enabled = Boolean(st.enabled);
+            const rem = Number(st.remaining_recovery_codes || 0);
+
+            if (totpBadgeEl) {
+                totpBadgeEl.className = `badge ${enabled ? 'badge-ok' : 'badge-dim'}`;
+                totpBadgeEl.textContent = isDemo
+                    ? L('DISABILITATA (DEMO)', 'DISABLED (DEMO)', 'DESHABILITADA (DEMO)')
+                    : (enabled
+                        ? `● ${L('ATTIVA', 'ENABLED', 'ACTIVA')}`
+                        : L('NON ATTIVA', 'DISABLED', 'INACTIVA'));
+            }
+
+            if (isDemo) {
+                totpBodyEl.innerHTML = `
+                    <div class="nt-att-demo-lock">
+                        🔒 ${L('L\'autenticazione 2FA è disabilitata sull\'account demo pubblico.', 'Two-factor authentication is disabled on the public demo account.', 'La autenticación 2FA está deshabilitada en la cuenta demo pública.')}
+                    </div>
+                `;
+                return;
+            }
+
+            if (!enabled) {
+                totpBodyEl.innerHTML = `
+                    <div class="totp-status-row">
+                        <div class="dim-small" style="line-height:1.5; max-width:680px;">
+                            ${L(
+                                'Aggiungi un secondo livello di sicurezza al tuo account con un\'app Authenticator (Google Authenticator, Apple Passwords, Bitwarden, 1Password, Aegis o Authy). Include 8 codici di recupero monouso.',
+                                'Add a second layer of security to your account using an Authenticator app (Google Authenticator, Apple Passwords, Bitwarden, 1Password, Aegis, or Authy). Includes 8 single-use recovery codes.',
+                                'Añade una segunda capa de seguridad a tu cuenta con una app Authenticator (Google Authenticator, Apple Passwords, Bitwarden, 1Password, Aegis o Authy). Incluye 8 códigos de recuperación de un solo uso.'
+                            )}
+                        </div>
+                        <div class="totp-status-actions">
+                            <button type="button" class="btn-primary btn-sm" id="prof-2fa-enable-btn">🔐 ${L('ATTIVA 2FA', 'ENABLE 2FA', 'ACTIVAR 2FA')}</button>
+                        </div>
+                    </div>
+                `;
+                document.getElementById('prof-2fa-enable-btn')?.addEventListener('click', open2FASetupWizard);
+                return;
+            }
+
+            const rcBadgeCls = rem <= 2 ? 'badge-warn' : 'badge-dim';
+            totpBodyEl.innerHTML = `
+                <div class="totp-status-row">
+                    <div style="display:flex; flex-direction:column; gap:6px; min-width:0;">
+                        <div class="dim-small" style="line-height:1.45;">
+                            ${L(
+                                'Il tuo account è protetto da autenticazione a due fattori (TOTP). Ad ogni nuovo accesso verrà richiesto un codice a 6 cifre.',
+                                'Your account is protected by two-factor authentication (TOTP). Each new sign-in requires a 6-digit code.',
+                                'Tu cuenta está protegida con autenticación en dos pasos (TOTP). Cada nuevo acceso requerirá un código de 6 dígitos.'
+                            )}
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span class="badge ${rcBadgeCls} tabular">${rem}/8 ${L('CODICI DI RECUPERO DISPONIBILI', 'RECOVERY CODES REMAINING', 'CÓDIGOS DE RECUPERACIÓN RESTANTES')}</span>
+                            ${rem <= 2 ? `<span class="dim-small text-warn">${L('Consigliato rigenerarli ora', 'Recommended to regenerate now', 'Recomendado regenerarlos ahora')}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="totp-status-actions">
+                        <button type="button" class="btn-ghost btn-sm" id="prof-2fa-regen-btn">↻ ${L('RIGENERA CODICI', 'REGENERATE CODES', 'REGENERAR CÓDIGOS')}</button>
+                        <button type="button" class="btn-danger btn-sm" id="prof-2fa-disable-btn">${L('DISATTIVA 2FA', 'DISABLE 2FA', 'DESACTIVAR 2FA')}</button>
+                    </div>
+                </div>
+            `;
+            document.getElementById('prof-2fa-regen-btn')?.addEventListener('click', () => open2FAVerifyActionModal('regen'));
+            document.getElementById('prof-2fa-disable-btn')?.addEventListener('click', () => open2FAVerifyActionModal('disable'));
+        } catch (err) {
+            totpBodyEl.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
+        }
+    }
+
+    load2FAStatus();
     loadActiveSessions();
 }

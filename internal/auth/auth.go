@@ -39,6 +39,7 @@ type User struct {
 	DefaultAircraft string `json:"default_aircraft"`
 	DefaultJobType  string `json:"default_job_type"`
 	Organization    string `json:"organization"`
+	TOTPEnabled     bool   `json:"totp_enabled"`
 	CreatedAt       string `json:"created_at"`
 }
 
@@ -66,6 +67,10 @@ type Service struct {
 	lastSeen   map[int64]time.Time
 	dbSeen     map[int64]time.Time
 	sessSeen   map[string]time.Time
+
+	totpMu           sync.Mutex
+	pendingTOTP      map[int64]pendingTOTPSetup
+	pending2FALogins map[string]pending2FALogin
 }
 
 func NewService(db *sql.DB, cookieSecure bool) *Service {
@@ -79,6 +84,8 @@ func NewService(db *sql.DB, cookieSecure bool) *Service {
 		lastSeen:         make(map[int64]time.Time),
 		dbSeen:           make(map[int64]time.Time),
 		sessSeen:         make(map[string]time.Time),
+		pendingTOTP:      make(map[int64]pendingTOTPSetup),
+		pending2FALogins: make(map[string]pending2FALogin),
 	}
 }
 
@@ -107,6 +114,7 @@ func (s *Service) clearPresence(userID int64) {
 	s.presenceMu.Lock()
 	delete(s.lastSeen, userID)
 	s.presenceMu.Unlock()
+	s.cleanExpiredPendingTOTP()
 }
 
 func (s *Service) presenceStatus(userID int64, storedLastSeen string) (bool, string) {
@@ -162,6 +170,7 @@ func (s *Service) CleanExpiredSessions() {
 		}
 	}
 	s.presenceMu.Unlock()
+	s.cleanExpiredPendingTOTP()
 }
 
 // StartSessionCleaner periodically purges expired session records (and their IP/UA metadata)
@@ -205,7 +214,7 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 	err = s.DB.QueryRow(`
 		SELECT u.id, u.username, u.is_admin, u.is_moderator, u.is_approved, u.must_change_pw,
 		       u.full_name, u.licence_number, u.default_category,
-		       u.default_aircraft, u.default_job_type, u.organization,
+		       u.default_aircraft, u.default_job_type, u.organization, u.totp_enabled,
 		       u.created_at, sess.expires_at, sess.id, sess.user_agent
 		FROM sessions sess
 		JOIN users u ON u.id = sess.user_id
@@ -214,7 +223,7 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 	).Scan(
 		&u.ID, &u.Username, &u.IsAdmin, &u.IsModerator, &u.IsApproved, &u.MustChangePW,
 		&u.FullName, &u.LicenceNumber, &u.DefaultCategory,
-		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization,
+		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.TOTPEnabled,
 		&u.CreatedAt, &expiresAt, &sessID, &sessUA,
 	)
 	if err != nil {

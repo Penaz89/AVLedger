@@ -55,7 +55,7 @@
 | 👥 | **Multi-Airline Organizations** | Guild-style teams for engineers across multiple airlines/stations to collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private. |
 | 🔎 | **Smart Multi-Word Global Search (`Ctrl+K`)** | Instant **multi-word AND** command palette across Logbook, Notes & Ref (including **attachment filenames**), Tooling, Certs, Roster, ATA 100 chapters, and Utilities — supports cross-field queries (e.g. `A320 torque`), `"quoted exact phrases"`, smart `ATA XX` chapter matching, and automatic multi-term highlighting when opening matched notes. |
 | 🌐 | **Trilingual (`EN` / `IT` / `ES`)** | 1-tap 3-flag switcher across every module, command palette, default Roster shift types, built-in Markdown guide, and Roster PDFs. |
-| 🛡️ | **Hardened ~19 MB Container, Sessions & GDPR-Ready** | Multi-arch (`amd64`/`arm64`) Alpine image, non-root `10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`, per-IP rate limiting, **4-mode self-registration** with GDPR consent, **Active Sessions & Remote Logout**, built-in trilingual **Privacy & Data Notice** (zero trackers/CDNs, single technical cookie), periodic expired-session cleanup, and **self-service Account Deletion** (Art. 17). |
+| 🛡️ | **Hardened Security, Optional 2FA & Zero-CDN GDPR** | Multi-arch (`amd64`/`arm64`) Alpine image (`10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`), **strict CSP (`script-src 'self'`)**, `Permissions-Policy`, `COOP`, conditional HSTS, **100% zero external CDNs** (self-hosted Inter & JetBrains Mono fonts + PDF.js), **optional pure-Go 2FA (TOTP Authenticator + SVG QR + 8 recovery codes)**, **Active Sessions & Remote Logout**, **4-mode self-registration** with GDPR consent, built-in trilingual **Privacy & Data Notice**, and **self-service Account Deletion** (Art. 17). |
 
 ---
 
@@ -157,7 +157,7 @@ Designed primarily for **one-handed smartphone use on the ramp** while scaling c
 ### `SYS` · ADMIN CONSOLE *(Admin Only)*
 - Visible exclusively to users with `is_admin` (hidden in sidebar, mobile drawer, Hub, and protected by both route guards and server-side `RequireAdmin` middleware).
 - **Live Server KPIs**: Total users (with live online count & role breakdown), organizations & shared notes/tools, cumulative Logbook tasks, SQLite DB size & backup count.
-- **Tabbed Management**: **Users & Roles** (live green/gray online presence dot + last seen, amber **Pending Approval Queue** with 1-click Approve/Reject, per-user organization membership badges, create users, 1-click `+ MOD` / `★ MOD` toggle, password reset, delete, **`↺ Reset Demo Now`**), **Registration Invites** (generate single/multi-use `AVL-XXXX-XXXX` codes with optional expiry, copy code or direct `/?invite=...` sign-up link, revoke), **Backup & Restore** (hot snapshots, live `.db` download, 1-click restore from snapshot or file upload), and **Organizations** overview.
+- **Tabbed Management**: **Users & Roles** (live green/gray online presence dot + last seen, amber **Pending Approval Queue** with 1-click Approve/Reject, `🔐 2FA` status badges, per-user organization membership badges, create users, 1-click `+ MOD` / `★ MOD` toggle, password reset, emergency **`RESET 2FA`** rescue, delete, **`↺ Reset Demo Now`**), **Registration Invites** (generate single/multi-use `AVL-XXXX-XXXX` codes with optional expiry, copy code or direct `/?invite=...` sign-up link, revoke), **Backup & Restore** (hot snapshots, live `.db` download, 1-click restore from snapshot or file upload), and **Organizations** overview.
 
 </details>
 
@@ -272,7 +272,7 @@ go test -race -count=1 ./...
 ├── Dockerfile                  # Hardened multi-stage Alpine static build (non-root 10001:10001)
 ├── docker-compose.yml          # Hardened Portainer-ready stack (read_only, tmpfs, cap_drop, backups, demo)
 ├── internal/
-│   ├── auth/                   # SQLite sessions, Active Sessions & remote logout, GDPR privacy & self-delete, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
+│   ├── auth/                   # SQLite sessions, Active Sessions & remote logout, pure-Go 2FA TOTP & SVG QR, GDPR privacy & self-delete, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
 │   ├── backup/                 # Automatic SQLite VACUUM INTO backups, retention & 1-click live restore
 │   ├── certs/                  # Certificates/deadlines CRUD + 6/24M recency engine
 │   ├── config/                 # Environment variable loader
@@ -290,8 +290,9 @@ go test -race -count=1 ./...
     ├── sw.js                   # Offline-ready PWA Service Worker (version-synced pre-cache & read-only API fallback)
     ├── css/                    # ECAM design tokens, shell & module styles
     ├── icons/                  # Favicon, Apple Touch Icon, PWA PNGs & wordmark
+    ├── vendor/fonts/           # Self-hosted Inter & JetBrains Mono variable WOFF2 fonts (SIL OFL 1.1, zero CDN)
     ├── vendor/pdfjs/           # Self-hosted PDF.js legacy bundle & worker (Apache-2.0, zero CDN)
-    └── js/                     # app, api, ata, i18n, markdown, pdf_viewer, privacy, search, tools_data & modules/ (hub..orgs, profile, admin)
+    └── js/                     # theme_init, app, api, ata, i18n, markdown, pdf_viewer, privacy, search, tools_data & modules/ (hub..orgs, profile, admin)
 ```
 
 **Adding a New Hub Module:**
@@ -313,7 +314,7 @@ Contributions, feedback, and real-world aviation ideas are very welcome!
 
 ## License & Disclaimer
 
-Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for details. Bundles self-hosted [PDF.js](web/vendor/pdfjs/LICENSE) (Apache-2.0) for in-app PDF rendering.
+Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for details. Bundles self-hosted [PDF.js](web/vendor/pdfjs/LICENSE) (Apache-2.0) for in-app PDF rendering and self-hosted [Inter & JetBrains Mono](web/vendor/fonts/OFL.txt) fonts (SIL OFL 1.1) with zero external CDN requests.
 
 > [!CAUTION]
 > **Aviation Disclaimer:** AVLedger is an unofficial personal support tool and is **not** certified aviation software. Always verify torque values, pressures, MEL/CDL intervals, and maintenance procedures against current approved aircraft documentation (AMM, FIM, IPC, and the operator's approved MEL).

@@ -94,6 +94,22 @@
                     <div class="disclaimer-note hidden" id="reg-approval-note" data-i18n="reg_approval_note" style="margin-bottom:10px;">Il tuo account verrà attivato dopo l'approvazione dell'amministratore.</div>
                     <button type="submit" class="btn-primary btn-block" id="reg-submit-btn" data-i18n="btn_register">CREA ACCOUNT</button>
                 </form>
+                <form id="totp-login-form" class="hidden">
+                    <div class="totp-login-head">
+                        <span class="badge badge-ok">🔐 2FA</span>
+                        <span class="mono" id="totp-login-user" style="font-size:12px; font-weight:600;"></span>
+                    </div>
+                    <p class="dim-small" id="totp-login-hint" data-i18n="totp_login_hint" style="margin:0 0 12px; line-height:1.45;">Inserisci il codice a 6 cifre generato dalla tua app Authenticator.</p>
+                    <div class="field-group">
+                        <label class="field-label" for="totp-login-code" id="totp-login-lbl" data-i18n="lbl_totp_code">CODICE 2FA (6 CIFRE)</label>
+                        <input type="text" id="totp-login-code" class="field-input totp-code-input tabular" autocomplete="one-time-code" inputmode="numeric" maxlength="16" required placeholder="000 000">
+                    </div>
+                    <button type="submit" class="btn-primary btn-block" id="totp-login-submit" data-i18n="btn_verify_2fa">VERIFICA E ACCEDI</button>
+                    <div class="totp-login-links">
+                        <button type="button" class="auth-privacy-link" id="totp-toggle-recovery" data-i18n="totp_use_recovery">Usa un codice di recupero</button>
+                        <button type="button" class="auth-privacy-link" id="totp-login-back" data-i18n="btn_back_login">← Torna al login</button>
+                    </div>
+                </form>
                 <div id="auth-error" class="error-msg"></div>
                 <div id="auth-success" class="success-msg"></div>
                 <div class="auth-disclaimer hidden" id="auth-demo-box">
