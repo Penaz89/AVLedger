@@ -965,7 +965,7 @@ function renderGrid() {
                 ${n.body ? `<div class="note-card-body md-content">${renderMarkdown(n.body, { interactiveChecklists: n.can_edit, noteId: n.id, noteIndex })}</div>` : ''}
 
                 <div class="note-card-foot">
-                    <span class="mono dim" style="font-size:9.5px;">
+                    <span class="mono dim note-card-ts" style="font-size:9.5px;">
                         ${isShared && n.author_name ? `<strong style="color:var(--text);">${esc(n.author_name)}</strong> · ` : ''}${formatShortTS(n.updated_at)}
                     </span>
                     <div class="note-card-actions">

@@ -4241,7 +4241,60 @@ html[data-theme="day"] .tool-card,
 html[data-theme="day"] .mob-task-card,
 html[data-theme="day"] .org-card {
     border-color: #AEBECD;
-    box-shadow: 0 2px 6px rgba(11, 22, 32, 0.08);
+    box-shadow: 0 1px 2px rgba(11, 22, 32, 0.08), 0 4px 12px rgba(11, 22, 32, 0.07);
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+html[data-theme="day"] .note-card:hover,
+html[data-theme="day"] .cert-card:hover,
+html[data-theme="day"] .tool-card:hover,
+html[data-theme="day"] .org-card:hover {
+    border-color: rgba(0, 107, 143, 0.55);
+    box-shadow: 0 2px 4px rgba(11, 22, 32, 0.09), 0 8px 20px rgba(11, 22, 32, 0.11);
+}
+
+/* Dayshift legibility: icon buttons, small mono metadata & badges */
+html[data-theme="day"] .main-content .btn-icon,
+html[data-theme="day"] .modal-overlay .btn-icon {
+    border-color: #8E9FAD;
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.55);
+}
+html[data-theme="day"] .main-content .btn-icon:hover,
+html[data-theme="day"] .modal-overlay .btn-icon:hover {
+    color: var(--label);
+    border-color: var(--label);
+    background: rgba(0, 107, 143, 0.10);
+}
+html[data-theme="day"] .main-content .btn-icon.danger:hover,
+html[data-theme="day"] .modal-overlay .btn-icon.danger:hover {
+    color: var(--crit);
+    border-color: var(--crit);
+    background: rgba(198, 34, 34, 0.09);
+}
+html[data-theme="day"] .main-content .btn-icon.pin-active {
+    color: var(--warn);
+    border-color: rgba(196, 89, 0, 0.6);
+    background: rgba(196, 89, 0, 0.11);
+}
+html[data-theme="day"] .main-content .badge,
+html[data-theme="day"] .modal-overlay .badge {
+    font-weight: 600;
+}
+html[data-theme="day"] .main-content .badge-org,
+html[data-theme="day"] .modal-overlay .badge-org {
+    color: var(--ok);
+}
+html[data-theme="day"] .main-content .badge-dim,
+html[data-theme="day"] .modal-overlay .badge-dim {
+    color: #1F3140;
+    background: #DCE5EC;
+}
+html[data-theme="day"] .note-card-ts,
+html[data-theme="day"] .main-content .dim-small {
+    font-weight: 600;
+}
+html[data-theme="day"] .note-card-ts {
+    color: #1F3140;
 }
 html[data-theme="day"] .app-card:hover {
     border-color: var(--label);
