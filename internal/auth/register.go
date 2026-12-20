@@ -288,6 +288,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		DefaultCategory: "B1.1",
 		DefaultJobType:  "Line",
 		Organization:    orgName,
+		DisabledModules: []string{},
 		CreatedAt:       time.Now().UTC().Format("2006-01-02 15:04:05"),
 	}
 
@@ -318,10 +319,11 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 	s.touchPresence(u.ID, true)
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"status":           "registered",
-		"pending_approval": false,
-		"user":             u,
-		"admin_email":      s.AdminEmail,
+		"status":                    "registered",
+		"pending_approval":          false,
+		"user":                      u,
+		"admin_email":               s.AdminEmail,
+		"instance_disabled_modules": s.InstanceDisabledModules(),
 	})
 }
 

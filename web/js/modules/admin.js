@@ -3,7 +3,7 @@ import { t, L, getLang } from '../i18n.js';
 import { openDeleteOrgModal } from './orgs.js?v=__APP_VERSION__';
 
 const state = {
-    activeTab: 'users', // 'users' | 'invites' | 'backups' | 'orgs'
+    activeTab: 'users', // 'users' | 'invites' | 'modules' | 'backups' | 'orgs'
 };
 
 export async function renderAdmin(root, ctx, params = {}) {
@@ -14,7 +14,7 @@ export async function renderAdmin(root, ctx, params = {}) {
         return;
     }
 
-    if (params && ['users', 'invites', 'backups', 'orgs'].includes(params.tab)) {
+    if (params && ['users', 'invites', 'modules', 'backups', 'orgs'].includes(params.tab)) {
         state.activeTab = params.tab;
     }
 
@@ -69,6 +69,10 @@ export async function renderAdmin(root, ctx, params = {}) {
             <button type="button" class="subtab-btn" data-adm-tab="invites">
                 <span>✉ ${L('INVITI', 'INVITES', 'INVITACIONES')}</span>
                 <span class="subtab-count" id="adm-tab-invites-count">0</span>
+            </button>
+            <button type="button" class="subtab-btn" data-adm-tab="modules">
+                <span>◈ ${L('MODULI ISTANZA', 'INSTANCE MODULES', 'MÓDULOS INSTANCIA')}</span>
+                <span class="subtab-count" id="adm-tab-mods-count">8/8</span>
             </button>
             <button type="button" class="subtab-btn" data-adm-tab="backups"><span>⛁ ${L('BACKUP & RESTORE', 'BACKUP & RESTORE', 'BACKUP Y RESTAURACIÓN')}</span></button>
             <button type="button" class="subtab-btn" data-adm-tab="orgs"><span>⬡ ${L('ORGANIZZAZIONI', 'ORGANIZATIONS', 'ORGANIZACIONES')}</span></button>
@@ -156,6 +160,27 @@ export async function renderAdmin(root, ctx, params = {}) {
             </div>
         </div>
 
+        <!-- TAB 1C: INSTANCE MODULES POLICY -->
+        <div id="adm-pane-modules" class="hidden">
+            <div class="panel">
+                <div class="panel-header sess-panel-head">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="panel-label text-warn">${L('POLICY MODULI ISTANZA (GLOBALE)', 'INSTANCE MODULES POLICY (GLOBAL)', 'POLÍTICA DE MÓDULOS DE INSTANCIA (GLOBAL)')}</span>
+                        <span class="badge badge-dim tabular" id="adm-mods-count-badge">—</span>
+                    </div>
+                    <button type="button" class="btn-ghost btn-sm hidden" id="adm-mods-enable-all">✓ ${L('CONSENTI TUTTI', 'ALLOW ALL', 'PERMITIR TODOS')}</button>
+                </div>
+                <div class="dim-small" style="margin-bottom:12px; line-height:1.5;">
+                    ${L(
+                        'Controlla quali moduli sono <strong>consentiti su questa istanza</strong>. I moduli disabilitati qui vengono bloccati (anche lato API) per tutti gli utenti; i moduli consentiti restano attivabili o nascondibili liberamente da ciascun utente nelle proprie Impostazioni. <strong>Nessun dato esistente viene eliminato.</strong>',
+                        'Control which modules are <strong>allowed on this instance</strong>. Modules disabled here are blocked (including API routes) for all users; allowed modules can still be toggled individually by each user in Settings. <strong>No existing data is deleted.</strong>',
+                        'Controla qué módulos están <strong>permitidos en esta instancia</strong>. Los módulos deshabilitados aquí quedan bloqueados (incluso en la API) para todos los usuarios; los permitidos pueden activarse o ocultarse individualmente en Ajustes. <strong>No se elimina ningún dato existente.</strong>'
+                    )}
+                </div>
+                <div id="admin-modules-grid" class="mod-toggle-grid"></div>
+            </div>
+        </div>
+
         <!-- TAB 2: BACKUP & RESTORE -->
         <div id="adm-pane-backups" class="hidden">
             <div class="panel">
@@ -187,14 +212,14 @@ export async function renderAdmin(root, ctx, params = {}) {
 
     applyTab();
     bindEvents(ctx);
-    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminBackups(), loadAdminOrgs(ctx)]);
+    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminModules(ctx), loadAdminBackups(), loadAdminOrgs(ctx)]);
 }
 
 function applyTab() {
     document.querySelectorAll('[data-adm-tab]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.admTab === state.activeTab);
     });
-    ['users', 'invites', 'backups', 'orgs'].forEach(id => {
+    ['users', 'invites', 'modules', 'backups', 'orgs'].forEach(id => {
         document.getElementById(`adm-pane-${id}`)?.classList.toggle('hidden', id !== state.activeTab);
     });
 }
@@ -672,9 +697,95 @@ async function loadAdminBackups() {
     }
 }
 
+async function loadAdminModules(ctx) {
+    const grid = document.getElementById('admin-modules-grid');
+    const badge = document.getElementById('adm-mods-count-badge');
+    const tabCnt = document.getElementById('adm-tab-mods-count');
+    const allowAllBtn = document.getElementById('adm-mods-enable-all');
+    if (!grid) return;
+
+    const catalog = ctx.moduleCatalog?.() || [];
+    const renderPolicy = (disabledList) => {
+        const disSet = new Set(disabledList || []);
+        const allowedCount = catalog.filter(m => !disSet.has(m.id)).length;
+        if (badge) badge.textContent = `${allowedCount}/${catalog.length} ${L('CONSENTITI', 'ALLOWED', 'PERMITIDOS')}`;
+        if (tabCnt) tabCnt.textContent = `${allowedCount}/${catalog.length}`;
+        allowAllBtn?.classList.toggle('hidden', disSet.size === 0);
+
+        grid.innerHTML = catalog.map(m => {
+            const allowed = !disSet.has(m.id);
+            return `
+                <label class="mod-toggle-card ${allowed ? 'is-on' : 'is-off'}">
+                    <div class="mod-toggle-icon">${m.icon}</div>
+                    <div class="mod-toggle-info">
+                        <div class="mod-toggle-head">
+                            <span class="mod-toggle-name">${esc(L(m.nameIT, m.nameEN, m.nameES))}</span>
+                            <span class="mod-toggle-code mono">${esc(m.code)}</span>
+                        </div>
+                        <div class="mod-toggle-desc">${esc(L(m.descIT, m.descEN, m.descES))}</div>
+                    </div>
+                    <span class="avl-switch">
+                        <input type="checkbox" data-adm-mod-toggle="${esc(m.id)}" ${allowed ? 'checked' : ''}>
+                        <span class="avl-switch-track"></span>
+                    </span>
+                </label>
+            `;
+        }).join('');
+
+        grid.querySelectorAll('input[data-adm-mod-toggle]').forEach(cb => {
+            cb.addEventListener('change', async () => {
+                const modId = cb.dataset.admModToggle;
+                const next = new Set(ctx.instanceDisabledModules?.() || []);
+                if (cb.checked) next.delete(modId);
+                else next.add(modId);
+                cb.disabled = true;
+                await saveAdminModules(Array.from(next));
+            });
+        });
+    };
+
+    const saveAdminModules = async (nextDisabled) => {
+        try {
+            const res = await apiFetch('/api/admin/modules', {
+                method: 'PUT',
+                body: JSON.stringify({ disabled_modules: nextDisabled }),
+            });
+            const updated = res.disabled_modules || nextDisabled;
+            ctx.setInstanceDisabledModules?.(updated);
+            renderPolicy(updated);
+            loadAdminOrgs(ctx);
+            toast(L('Policy moduli istanza aggiornata', 'Instance module policy updated', 'Política de módulos actualizada'), 'ok');
+        } catch (err) {
+            toast(err.message || L('Errore salvataggio policy moduli', 'Failed to update module policy', 'Error al guardar política de módulos'), 'error');
+            renderPolicy(ctx.instanceDisabledModules?.() || []);
+        }
+    };
+
+    if (allowAllBtn) {
+        allowAllBtn.onclick = () => saveAdminModules([]);
+    }
+
+    try {
+        const res = await apiFetch('/api/admin/modules');
+        const list = res.disabled_modules || [];
+        ctx.setInstanceDisabledModules?.(list);
+        renderPolicy(list);
+    } catch (err) {
+        grid.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
+    }
+}
+
 async function loadAdminOrgs(ctx) {
     const list = document.getElementById('admin-orgs-list');
     if (!list) return;
+    if (ctx.isModuleAllowed && !ctx.isModuleAllowed('orgs')) {
+        const oEl = document.getElementById('adm-kpi-orgs');
+        const onEl = document.getElementById('adm-kpi-org-notes');
+        if (oEl) oEl.textContent = 'OFF';
+        if (onEl) onEl.textContent = L('Modulo disabilitato', 'Module disabled', 'Módulo deshabilitado');
+        list.innerHTML = `<div class="empty-state">${L('Il modulo Org / Team è attualmente disabilitato a livello istanza. Riattivalo nel tab Moduli Istanza per gestire le organizzazioni.', 'The Org / Team module is currently disabled instance-wide. Re-enable it in the Instance Modules tab to manage organizations.', 'El módulo Org / Team está deshabilitado a nivel de instancia. Reactívalo en la pestaña Módulos Instancia para gestionar organizaciones.')}</div>`;
+        return;
+    }
     try {
         const res = await apiFetch('/api/orgs');
         const orgs = res.orgs || [];

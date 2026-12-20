@@ -1,4 +1,4 @@
-import { apiFetch, toast, closeModal } from './api.js';
+import { apiFetch, esc, toast, closeModal } from './api.js';
 import { applyStaticI18n, setLang, toggleLang, getLang, t, L } from './i18n.js';
 import { openGlobalSearch } from './search.js?v=__APP_VERSION__';
 import { openPrivacyModal, fetchPrivacyInfo } from './privacy.js?v=__APP_VERSION__';
@@ -86,23 +86,154 @@ const MODULES = {
     admin: { title: 'ADMIN CONSOLE', render: renderAdmin, adminOnly: true },
 };
 
+// Canonical catalog of the 8 toggleable Hub modules (Instance Admin policy + Per-user preferences)
+const MODULE_CATALOG = [
+    { id: 'logbook', code: 'MOD-01', icon: '▤', short: 'LOG', nameIT: 'Logbook (Part-66)', nameEN: 'Logbook (Part-66)', nameES: 'Logbook (Part-66)', descIT: 'Registro esperienza Part-66, flotta, assessors, AMOS/CSV e PDF', descEN: 'Part-66 experience record, fleet, assessors, AMOS/CSV & PDF', descES: 'Registro Part-66, flota, assessors, AMOS/CSV y PDF' },
+    { id: 'tools', code: 'MOD-02', icon: '⚙', short: 'TOOLS', nameIT: 'Utilities', nameEN: 'Utilities', nameES: 'Utilities', descIT: 'Torque/Crowfoot, conversioni, Refuel Uplift, N₂, AN/NAS, AWG', descEN: 'Torque/Crowfoot, converters, Refuel Uplift, N₂, AN/NAS, AWG', descES: 'Torque/Crowfoot, conversores, Refuel Uplift, N₂, AN/NAS, AWG' },
+    { id: 'mel', code: 'MOD-03', icon: '◷', short: 'MEL', nameIT: 'MEL & DD', nameEN: 'MEL & DD', nameES: 'MEL & DD', descIT: 'Calcolatore scadenze MEL Cat A/B/C/D e Deferred Defects UTC', descEN: 'MEL Cat A/B/C/D & Deferred Defects UTC expiry calculator', descES: 'Calculadora de vencimientos MEL Cat A/B/C/D y Deferred Defects UTC' },
+    { id: 'notes', code: 'MOD-04', icon: '✎', short: 'NOTES', nameIT: 'Notes & Ref', nameEN: 'Notes & Ref', nameES: 'Notes & Ref', descIT: 'Appunti Markdown, allegati foto/PDF, link tra note, AMM e P/N', descEN: 'Markdown notes, photo/PDF attachments, note links, AMM & P/Ns', descES: 'Notas Markdown, adjuntos foto/PDF, enlaces entre notas, AMM y P/N' },
+    { id: 'certs', code: 'MOD-05', icon: '✦', short: 'CERTS', nameIT: 'Certs & Currency', nameEN: 'Certs & Currency', nameES: 'Certs & Currency', descIT: 'Scadenze licenze AML, corsi EWIS/HF/FTS e recency 6/24 mesi', descEN: 'AML licence deadlines, EWIS/HF/FTS courses & 6/24M recency', descES: 'Vencimientos AML, cursos EWIS/HF/FTS y recency 6/24 meses' },
+    { id: 'tooling', code: 'MOD-06', icon: '⚒', short: 'TOOLING', nameIT: 'Tooling', nameEN: 'Tooling', nameES: 'Tooling', descIT: 'Registro strumenti calibrati, scadenze taratura e copia WO', descEN: 'Calibrated tools inventory, cal due alerts & Work Order copy', descES: 'Inventario de herramientas calibradas, alertas y copia WO' },
+    { id: 'roster', code: 'MOD-07', icon: '▦', short: 'ROSTER', nameIT: 'Roster', nameEN: 'Roster', nameES: 'Roster', descIT: 'Calendario turni, rotazioni, straordinari, PDF mensile e .ics', descEN: 'Shift calendar, rotations, overtime, monthly PDF & .ics export', descES: 'Calendario de turnos, rotaciones, horas extra, PDF mensual y .ics' },
+    { id: 'orgs', code: 'MOD-08', icon: '⬡', short: 'ORG', nameIT: 'Org / Team', nameEN: 'Org / Team', nameES: 'Org / Team', descIT: 'Organizzazioni multi-compagnia per condividere Note e Tooling', descEN: 'Multi-airline organizations for shared Notes & calibrated Tooling', descES: 'Organizaciones multiaerolínea para compartir Notas y Tooling' },
+];
+const TOGGLEABLE_MODULE_IDS = new Set(MODULE_CATALOG.map(m => m.id));
+const MOB_SLOT_PRIORITY = ['logbook', 'notes', 'mel', 'roster', 'tools', 'certs', 'tooling', 'orgs'];
+const DEMO_MODS_STORAGE_KEY = 'avledger_demo_disabled_modules';
+
 const appState = {
     user: null,
     route: 'hub',
     certsAlert: 0,   // 0=ok, 1=warn, 2=crit
     toolingAlert: 0, // 0=ok, 1=warn, 2=crit
     pending2FA: null, // { token, username, recoveryMode }
+    instanceDisabledModules: [],
+    mobBottomRoutes: new Set(['logbook', 'notes', 'mel']),
 };
 
-const MORE_SHEET_ROUTES = new Set(['tools', 'certs', 'tooling', 'roster', 'orgs', 'profile', 'admin']);
+function isDemoAccount() {
+    return String(appState.user?.username || '').toLowerCase() === 'demo';
+}
+
+function getDemoLocalDisabledModules() {
+    try {
+        const raw = sessionStorage.getItem(DEMO_MODS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed.filter(id => TOGGLEABLE_MODULE_IDS.has(id)) : [];
+    } catch {
+        return [];
+    }
+}
+
+function setDemoLocalDisabledModules(list) {
+    try {
+        const clean = (Array.isArray(list) ? list : []).filter(id => TOGGLEABLE_MODULE_IDS.has(id));
+        sessionStorage.setItem(DEMO_MODS_STORAGE_KEY, JSON.stringify(clean));
+    } catch {
+        // ignore storage restrictions
+    }
+}
+
+function getInstanceDisabledSet() {
+    return new Set((appState.instanceDisabledModules || []).filter(id => TOGGLEABLE_MODULE_IDS.has(id)));
+}
+
+function getUserDisabledSet() {
+    if (isDemoAccount()) {
+        return new Set(getDemoLocalDisabledModules());
+    }
+    return new Set((appState.user?.disabled_modules || []).filter(id => TOGGLEABLE_MODULE_IDS.has(id)));
+}
+
+function isModuleAllowed(id) {
+    if (!TOGGLEABLE_MODULE_IDS.has(id)) return true;
+    return !getInstanceDisabledSet().has(id);
+}
+
+function isModuleEnabled(id) {
+    if (!TOGGLEABLE_MODULE_IDS.has(id)) return true;
+    return isModuleAllowed(id) && !getUserDisabledSet().has(id);
+}
 
 function syncMoreDot() {
     const dot = document.getElementById('mob-more-dot');
     if (!dot) return;
-    const lvl = Math.max(appState.certsAlert, appState.toolingAlert);
+    const cLvl = isModuleEnabled('certs') ? appState.certsAlert : 0;
+    const tLvl = isModuleEnabled('tooling') ? appState.toolingAlert : 0;
+    const lvl = Math.max(cLvl, tLvl);
     dot.classList.remove('warn', 'crit');
     if (lvl === 2) dot.classList.add('crit');
     else if (lvl === 1) dot.classList.add('warn');
+}
+
+function syncModuleVisibilityUI() {
+    const byId = Object.fromEntries(MODULE_CATALOG.map(m => [m.id, m]));
+
+    // 1. Desktop sidebar nav items
+    document.querySelectorAll('.sidebar .nav-item[data-route]').forEach(btn => {
+        const r = btn.dataset.route;
+        if (TOGGLEABLE_MODULE_IDS.has(r)) {
+            btn.classList.toggle('hidden', !isModuleEnabled(r));
+        }
+    });
+
+    // 2. Adaptive mobile bottom nav (3 quick slots between HUB and ALTRO)
+    const activeQuick = MOB_SLOT_PRIORITY.filter(id => isModuleEnabled(id)).slice(0, 3);
+    appState.mobBottomRoutes = new Set(activeQuick);
+    for (let idx = 0; idx < 3; idx++) {
+        const slotBtn = document.querySelector(`.mobile-bottom-nav [data-mob-slot="${idx}"]`);
+        if (!slotBtn) continue;
+        const modId = activeQuick[idx];
+        if (modId && byId[modId]) {
+            slotBtn.dataset.route = modId;
+            slotBtn.classList.remove('hidden');
+            const ico = slotBtn.querySelector('.mob-nav-icon');
+            const lbl = slotBtn.querySelector('span:last-child');
+            if (ico) ico.textContent = byId[modId].icon;
+            if (lbl) lbl.textContent = byId[modId].short;
+        } else {
+            slotBtn.dataset.route = '';
+            slotBtn.classList.add('hidden');
+        }
+    }
+
+    // 3. Mobile quick drawer tiles (show enabled modules NOT already pinned in bottom bar)
+    document.querySelectorAll('#mob-more-sheet .mob-sheet-tile[data-route]').forEach(tile => {
+        const r = tile.dataset.route;
+        if (TOGGLEABLE_MODULE_IDS.has(r)) {
+            const visibleInDrawer = isModuleEnabled(r) && !appState.mobBottomRoutes.has(r);
+            tile.classList.toggle('hidden', !visibleInDrawer);
+        }
+    });
+
+    // 4. Mobile topbar '+' quick-add button adapts to Logbook -> Notes -> hidden
+    const quickAdd = document.getElementById('mob-quick-add');
+    if (quickAdd) {
+        const canLB = isModuleEnabled('logbook');
+        const canNotes = isModuleEnabled('notes');
+        quickAdd.classList.toggle('hidden', !canLB && !canNotes);
+        quickAdd.title = canLB
+            ? L('Nuova Task Logbook', 'New Logbook Task', 'Nueva Tarea Logbook')
+            : L('Nuova Nota', 'New Note', 'Nueva Nota');
+    }
+
+    // 4b. UTC clocks only behave as MEL shortcut when MEL module is active
+    const melOn = isModuleEnabled('mel');
+    ['sidebar-utc-clock', 'mobile-utc-clock'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.cursor = melOn ? 'pointer' : 'default';
+        el.title = melOn ? t('ttl_open_mel') : 'UTC / ZULU';
+    });
+
+    // 5. Re-highlight active nav items & alert dot
+    document.querySelectorAll('[data-route]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.route === appState.route);
+    });
+    const inDrawer = appState.route !== 'hub' && !appState.mobBottomRoutes.has(appState.route);
+    document.getElementById('mob-more-btn')?.classList.toggle('active', inDrawer);
+    syncMoreDot();
 }
 
 function setMoreSheetOpen(open) {
@@ -119,13 +250,36 @@ const ctx = {
     demoEnabled() { return appState.demoEnabled !== false; },
     registrationMode() { return appState.registrationMode || 'closed'; },
     adminEmail() { return appState.adminEmail || ''; },
+    moduleCatalog() { return MODULE_CATALOG; },
+    instanceDisabledModules() { return Array.from(getInstanceDisabledSet()); },
+    userDisabledModules() { return Array.from(getUserDisabledSet()); },
+    isModuleAllowed(id) { return isModuleAllowed(id); },
+    isModuleEnabled(id) { return isModuleEnabled(id); },
+    setInstanceDisabledModules(list) {
+        appState.instanceDisabledModules = Array.isArray(list) ? list.filter(id => TOGGLEABLE_MODULE_IDS.has(id)) : [];
+        clearOfflineAPICache();
+        syncModuleVisibilityUI();
+    },
+    setUserDisabledModules(list) {
+        const clean = Array.isArray(list) ? list.filter(id => TOGGLEABLE_MODULE_IDS.has(id)) : [];
+        if (isDemoAccount()) {
+            setDemoLocalDisabledModules(clean);
+        } else if (appState.user) {
+            appState.user.disabled_modules = clean;
+        }
+        clearOfflineAPICache();
+        syncModuleVisibilityUI();
+    },
     setUser(u) {
         appState.user = u;
         updateSidebarUser();
+        syncModuleVisibilityUI();
     },
     updateLogbookBadge(count) {
-        const badge = document.getElementById('nav-logbook-badge');
-        if (badge) badge.textContent = String(count);
+        ['nav-logbook-badge', 'mob-sheet-logbook-badge'].forEach(id => {
+            const badge = document.getElementById(id);
+            if (badge) badge.textContent = String(count);
+        });
     },
     updateNotesBadge(count) {
         ['nav-notes-badge', 'mob-sheet-notes-badge'].forEach(id => {
@@ -197,6 +351,7 @@ const ctx = {
         setLang(lang);
         applyStaticI18n();
         syncThemeUI(getTheme());
+        syncModuleVisibilityUI();
         if (appState.user && !appState.user.must_change_pw) {
             navigateTo(appState.route, {}, false);
         }
@@ -205,6 +360,7 @@ const ctx = {
         toggleLang();
         applyStaticI18n();
         syncThemeUI(getTheme());
+        syncModuleVisibilityUI();
         if (appState.user && !appState.user.must_change_pw) {
             navigateTo(appState.route, {}, false);
         }
@@ -294,12 +450,66 @@ async function navigateTo(route, params = {}, pushHistory = true) {
     document.querySelectorAll('[data-route]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.route === route);
     });
-    document.getElementById('mob-more-btn')?.classList.toggle('active', MORE_SHEET_ROUTES.has(route));
+    const inDrawer = route !== 'hub' && !appState.mobBottomRoutes.has(route);
+    document.getElementById('mob-more-btn')?.classList.toggle('active', inDrawer);
 
     const mobTitle = document.getElementById('mobile-page-title');
     if (mobTitle) mobTitle.textContent = route === 'profile' ? t('nav_profile') : MODULES[route].title;
 
     const root = document.getElementById('module-root');
+    if (TOGGLEABLE_MODULE_IDS.has(route) && !isModuleEnabled(route)) {
+        const byAdmin = !isModuleAllowed(route);
+        const modMeta = MODULE_CATALOG.find(m => m.id === route);
+        const modLabel = modMeta ? L(modMeta.nameIT, modMeta.nameEN, modMeta.nameES) : MODULES[route].title;
+        root.innerHTML = `
+            <div class="panel" style="max-width:560px; margin:28px auto; text-align:center; padding:26px 20px;">
+                <div style="font-size:28px; margin-bottom:8px; opacity:0.85;">${modMeta?.icon || '◈'}</div>
+                <div class="header-title" style="font-size:17px; margin-bottom:6px;">${esc(modLabel)}</div>
+                <div class="dim-small" style="line-height:1.55; margin-bottom:16px;">
+                    ${byAdmin
+                        ? L(
+                            'Questo modulo è attualmente disabilitato dall\'amministratore di questa istanza.',
+                            'This module is currently disabled by the administrator of this instance.',
+                            'Este módulo está actualmente deshabilitado por el administrador de esta instancia.'
+                        )
+                        : L(
+                            'Hai nascosto questo modulo dal tuo Hub (i tuoi dati sono al sicuro e non sono stati eliminati).',
+                            'You have hidden this module from your Hub (your data is safe and has not been deleted).',
+                            'Has ocultado este módulo de tu Hub (tus datos siguen intactos y no se han eliminado).'
+                        )}
+                </div>
+                <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+                    ${!byAdmin ? `<button type="button" class="btn-primary btn-sm" id="mod-reenable-btn">✓ ${L('RIATTIVA MODULO', 'RE-ENABLE MODULE', 'REACTIVAR MÓDULO')}</button>` : ''}
+                    ${byAdmin && appState.user?.is_admin ? `<button type="button" class="btn-amber btn-sm" id="mod-open-admin-btn">⛨ ${L('GESTISCI IN ADMIN CONSOLE', 'MANAGE IN ADMIN CONSOLE', 'GESTIONAR EN ADMIN')}</button>` : ''}
+                    <button type="button" class="btn-ghost btn-sm" id="mod-back-hub-btn">← ${L('TORNA ALL\'HUB', 'BACK TO HUB', 'VOLVER AL HUB')}</button>
+                </div>
+            </div>
+        `;
+        document.getElementById('mod-back-hub-btn')?.addEventListener('click', () => navigateTo('hub'));
+        document.getElementById('mod-open-admin-btn')?.addEventListener('click', () => navigateTo('admin', { tab: 'modules' }));
+        document.getElementById('mod-reenable-btn')?.addEventListener('click', async () => {
+            const next = ctx.userDisabledModules().filter(id => id !== route);
+            if (isDemoAccount()) {
+                ctx.setUserDisabledModules(next);
+                toast(L('Modulo riattivato (sessione demo)', 'Module re-enabled (demo session)', 'Módulo reactivado (sesión demo)'), 'ok');
+                navigateTo(route, params, false);
+                return;
+            }
+            try {
+                const res = await apiFetch('/api/auth/modules', {
+                    method: 'PUT',
+                    body: JSON.stringify({ disabled_modules: next }),
+                });
+                ctx.setUserDisabledModules(res.disabled_modules || next);
+                toast(L('Modulo riattivato', 'Module re-enabled', 'Módulo reactivado'), 'ok');
+                navigateTo(route, params, false);
+            } catch (err) {
+                toast(err.message, 'error');
+            }
+        });
+        return;
+    }
+
     await MODULES[route].render(root, ctx, params);
     enhanceHorizontalScrollBars(root);
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -615,6 +825,7 @@ function bindEvents() {
             }
             appState.user = res.user;
             appState.adminEmail = res.admin_email || '';
+            appState.instanceDisabledModules = res.instance_disabled_modules || [];
             if (res.user.must_change_pw) {
                 document.getElementById('force-old-pw').value = password;
                 showView('changepw-view');
@@ -663,6 +874,7 @@ function bindEvents() {
             document.getElementById('totp-login-form')?.classList.add('hidden');
             appState.user = res.user;
             appState.adminEmail = res.admin_email || '';
+            appState.instanceDisabledModules = res.instance_disabled_modules || [];
             if (res.used_recovery_code) {
                 const rem = Number(res.remaining_recovery_codes || 0);
                 toast(L(
@@ -746,6 +958,7 @@ function bindEvents() {
             } else {
                 appState.user = res.user;
                 appState.adminEmail = res.admin_email || '';
+                appState.instanceDisabledModules = res.instance_disabled_modules || [];
                 // Clean any ?invite= query from URL after successful registration
                 if (window.location.search.includes('invite=')) {
                     history.replaceState({}, '', '/');
@@ -811,8 +1024,12 @@ function bindEvents() {
     });
     document.getElementById('sidebar-brand-home')?.addEventListener('click', () => navigateTo('hub'));
     document.getElementById('mobile-brand-home')?.addEventListener('click', () => navigateTo('hub'));
-    document.getElementById('sidebar-utc-clock')?.addEventListener('click', () => navigateTo('mel', { tab: 'mel' }));
-    document.getElementById('mobile-utc-clock')?.addEventListener('click', () => navigateTo('mel', { tab: 'mel' }));
+    document.getElementById('sidebar-utc-clock')?.addEventListener('click', () => {
+        if (isModuleEnabled('mel')) navigateTo('mel', { tab: 'mel' });
+    });
+    document.getElementById('mobile-utc-clock')?.addEventListener('click', () => {
+        if (isModuleEnabled('mel')) navigateTo('mel', { tab: 'mel' });
+    });
 
     // Global Search buttons & Ctrl+K / Cmd+K shortcut
     document.getElementById('sidebar-search-btn')?.addEventListener('click', () => openGlobalSearch(ctx));
@@ -822,12 +1039,16 @@ function bindEvents() {
         openGlobalSearch(ctx);
     });
 
-    // Mobile quick '+' task button
+    // Mobile quick '+' button (Logbook task or Note fallback)
     document.getElementById('mob-quick-add')?.addEventListener('click', () => {
-        if (appState.route === 'logbook') {
-            triggerQuickNewTask(ctx);
-        } else {
-            navigateTo('logbook', { action: 'new' });
+        if (isModuleEnabled('logbook')) {
+            if (appState.route === 'logbook') {
+                triggerQuickNewTask(ctx);
+            } else {
+                navigateTo('logbook', { action: 'new' });
+            }
+        } else if (isModuleEnabled('notes')) {
+            navigateTo('notes', { action: 'new' });
         }
     });
 
@@ -891,6 +1112,7 @@ function bindEvents() {
 
 function enterShell() {
     updateSidebarUser();
+    syncModuleVisibilityUI();
     showView('shell-view');
     navigateTo(parseRouteFromPath(), {}, false);
 }
@@ -973,6 +1195,7 @@ async function bootstrap() {
         const res = await apiFetch('/api/auth/me');
         appState.user = res.user;
         appState.adminEmail = res.admin_email || '';
+        appState.instanceDisabledModules = res.instance_disabled_modules || [];
         await flagsPromise;
         if (res.user.must_change_pw) {
             showView('changepw-view');

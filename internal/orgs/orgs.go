@@ -72,17 +72,17 @@ func NewService(db *sql.DB, authSvc *auth.Service) *Service {
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/orgs", s.Auth.RequireAuth(s.handleListOrgs))
-	mux.HandleFunc("POST /api/orgs", s.Auth.RequireAuth(s.handleCreateOrg))
-	mux.HandleFunc("PUT /api/orgs/{id}", s.Auth.RequireAuth(s.handleUpdateOrg))
-	mux.HandleFunc("DELETE /api/orgs/{id}", s.Auth.RequireAuth(s.handleDeleteOrg))
-	mux.HandleFunc("POST /api/orgs/{id}/regenerate-code", s.Auth.RequireAuth(s.handleRegenerateInvite))
-	mux.HandleFunc("POST /api/orgs/join", s.Auth.RequireAuth(s.handleJoinByCode))
-	mux.HandleFunc("GET /api/orgs/candidates", s.Auth.RequireAuth(s.handleCandidates))
-	mux.HandleFunc("GET /api/orgs/{id}/members", s.Auth.RequireAuth(s.handleListMembers))
-	mux.HandleFunc("POST /api/orgs/{id}/members", s.Auth.RequireAuth(s.handleAddMember))
-	mux.HandleFunc("PUT /api/orgs/{id}/members/{uid}", s.Auth.RequireAuth(s.handleUpdateMemberRole))
-	mux.HandleFunc("DELETE /api/orgs/{id}/members/{uid}", s.Auth.RequireAuth(s.handleRemoveMember))
+	mux.HandleFunc("GET /api/orgs", s.Auth.RequireAuthModule("orgs", s.handleListOrgs))
+	mux.HandleFunc("POST /api/orgs", s.Auth.RequireAuthModule("orgs", s.handleCreateOrg))
+	mux.HandleFunc("PUT /api/orgs/{id}", s.Auth.RequireAuthModule("orgs", s.handleUpdateOrg))
+	mux.HandleFunc("DELETE /api/orgs/{id}", s.Auth.RequireAuthModule("orgs", s.handleDeleteOrg))
+	mux.HandleFunc("POST /api/orgs/{id}/regenerate-code", s.Auth.RequireAuthModule("orgs", s.handleRegenerateInvite))
+	mux.HandleFunc("POST /api/orgs/join", s.Auth.RequireAuthModule("orgs", s.handleJoinByCode))
+	mux.HandleFunc("GET /api/orgs/candidates", s.Auth.RequireAuthModule("orgs", s.handleCandidates))
+	mux.HandleFunc("GET /api/orgs/{id}/members", s.Auth.RequireAuthModule("orgs", s.handleListMembers))
+	mux.HandleFunc("POST /api/orgs/{id}/members", s.Auth.RequireAuthModule("orgs", s.handleAddMember))
+	mux.HandleFunc("PUT /api/orgs/{id}/members/{uid}", s.Auth.RequireAuthModule("orgs", s.handleUpdateMemberRole))
+	mux.HandleFunc("DELETE /api/orgs/{id}/members/{uid}", s.Auth.RequireAuthModule("orgs", s.handleRemoveMember))
 }
 
 func isDemoUser(u *auth.User) bool {

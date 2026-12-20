@@ -308,21 +308,21 @@
                 <div class="page-wrap" id="module-root"></div>
             </main>
 
-            <!-- Mobile Bottom Navigation (5 large touch targets) -->
+            <!-- Mobile Bottom Navigation (5 large touch targets, adapts to active modules) -->
             <nav class="mobile-bottom-nav" aria-label="Primary Navigation">
                 <button type="button" class="mob-nav-btn" data-route="hub">
                     <span class="mob-nav-icon">◈</span>
                     <span>HUB</span>
                 </button>
-                <button type="button" class="mob-nav-btn" data-route="logbook">
+                <button type="button" class="mob-nav-btn" data-route="logbook" data-mob-slot="0">
                     <span class="mob-nav-icon">▤</span>
                     <span>LOG</span>
                 </button>
-                <button type="button" class="mob-nav-btn" data-route="notes">
+                <button type="button" class="mob-nav-btn" data-route="notes" data-mob-slot="1">
                     <span class="mob-nav-icon">✎</span>
                     <span>NOTES</span>
                 </button>
-                <button type="button" class="mob-nav-btn" data-route="mel">
+                <button type="button" class="mob-nav-btn" data-route="mel" data-mob-slot="2">
                     <span class="mob-nav-icon">◷</span>
                     <span>MEL</span>
                 </button>
@@ -348,6 +348,27 @@
                     <span data-i18n="btn_global_search">CERCA...</span>
                 </button>
                 <div class="mob-sheet-grid">
+                    <button type="button" class="mob-sheet-tile hidden" data-route="logbook">
+                        <div class="mob-sheet-tile-top">
+                            <span class="mob-sheet-tile-icon">▤</span>
+                            <span class="nav-item-badge" id="mob-sheet-logbook-badge">0</span>
+                        </div>
+                        <span class="mob-sheet-tile-name" data-i18n="nav_logbook">LOGBOOK</span>
+                    </button>
+                    <button type="button" class="mob-sheet-tile hidden" data-route="notes">
+                        <div class="mob-sheet-tile-top">
+                            <span class="mob-sheet-tile-icon">✎</span>
+                            <span class="nav-item-badge" id="mob-sheet-notes-badge">0</span>
+                        </div>
+                        <span class="mob-sheet-tile-name" data-i18n="nav_notes">NOTES &amp; REF</span>
+                    </button>
+                    <button type="button" class="mob-sheet-tile hidden" data-route="mel">
+                        <div class="mob-sheet-tile-top">
+                            <span class="mob-sheet-tile-icon">◷</span>
+                            <span class="mob-sheet-tile-sub">UTC</span>
+                        </div>
+                        <span class="mob-sheet-tile-name" data-i18n="nav_mel">MEL &amp; DD</span>
+                    </button>
                     <button type="button" class="mob-sheet-tile" data-route="tools">
                         <div class="mob-sheet-tile-top">
                             <span class="mob-sheet-tile-icon">⚙</span>

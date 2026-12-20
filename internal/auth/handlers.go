@@ -60,6 +60,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/change-password", s.RequireAuth(s.handleChangePassword))
 	mux.HandleFunc("POST /api/auth/delete-account", s.RequireAuth(s.handleDeleteOwnAccount))
 	mux.HandleFunc("PUT /api/auth/profile", s.RequireAuth(s.handleUpdateProfile))
+	mux.HandleFunc("PUT /api/auth/modules", s.RequireAuth(s.handleUpdateUserModules))
 	mux.HandleFunc("GET /api/auth/2fa/status", s.RequireAuth(s.handleTOTPStatus))
 	mux.HandleFunc("POST /api/auth/2fa/setup", s.RequireAuth(s.handleTOTPSetup))
 	mux.HandleFunc("POST /api/auth/2fa/enable", s.RequireAuth(s.handleTOTPEnable))
@@ -84,6 +85,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/invites", s.RequireAdmin(s.handleAdminListInvites))
 	mux.HandleFunc("POST /api/admin/invites", s.RequireAdmin(s.handleAdminCreateInvite))
 	mux.HandleFunc("DELETE /api/admin/invites/{id}", s.RequireAdmin(s.handleAdminDeleteInvite))
+
+	mux.HandleFunc("GET /api/admin/modules", s.RequireAdmin(s.handleAdminGetModules))
+	mux.HandleFunc("PUT /api/admin/modules", s.RequireAdmin(s.handleAdminUpdateModules))
 }
 
 func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -116,17 +120,19 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var u User
-	var hash string
+	var hash, disabledModsRaw string
 	err := s.DB.QueryRow(`
 		SELECT id, username, password, is_admin, is_moderator, is_approved, must_change_pw,
 		       full_name, licence_number, default_category,
-		       default_aircraft, default_job_type, organization, totp_enabled, created_at
+		       default_aircraft, default_job_type, organization, totp_enabled,
+		       COALESCE(disabled_modules, '[]'), created_at
 		FROM users WHERE username = ?`,
 		req.Username,
 	).Scan(
 		&u.ID, &u.Username, &hash, &u.IsAdmin, &u.IsModerator, &u.IsApproved, &u.MustChangePW,
 		&u.FullName, &u.LicenceNumber, &u.DefaultCategory,
-		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.TOTPEnabled, &u.CreatedAt,
+		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.TOTPEnabled,
+		&disabledModsRaw, &u.CreatedAt,
 	)
 	if err != nil {
 		if s.loginLimiter != nil {
@@ -135,6 +141,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusUnauthorized, "Credenziali non valide")
 		return
 	}
+	u.DisabledModules = ParseDisabledModules(disabledModsRaw)
 
 	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
 		if s.loginLimiter != nil {
@@ -194,8 +201,9 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	s.touchPresence(u.ID, true)
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":        u,
-		"admin_email": s.AdminEmail,
+		"user":                      u,
+		"admin_email":               s.AdminEmail,
+		"instance_disabled_modules": s.InstanceDisabledModules(),
 	})
 }
 
@@ -228,8 +236,9 @@ func (s *Service) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":        u,
-		"admin_email": s.AdminEmail,
+		"user":                      u,
+		"admin_email":               s.AdminEmail,
+		"instance_disabled_modules": s.InstanceDisabledModules(),
 	})
 }
 
@@ -335,8 +344,9 @@ func (s *Service) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
 	u.Organization = org
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":        u,
-		"admin_email": s.AdminEmail,
+		"user":                      u,
+		"admin_email":               s.AdminEmail,
+		"instance_disabled_modules": s.InstanceDisabledModules(),
 	})
 }
 

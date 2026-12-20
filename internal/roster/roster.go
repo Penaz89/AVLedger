@@ -109,21 +109,21 @@ func NewService(db *sql.DB, authSvc *auth.Service) *Service {
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/roster/types", s.Auth.RequireAuth(s.handleListTypes))
-	mux.HandleFunc("POST /api/roster/types", s.Auth.RequireAuth(s.handleCreateType))
-	mux.HandleFunc("PUT /api/roster/types/{id}", s.Auth.RequireAuth(s.handleUpdateType))
-	mux.HandleFunc("DELETE /api/roster/types/{id}", s.Auth.RequireAuth(s.handleDeleteType))
+	mux.HandleFunc("GET /api/roster/types", s.Auth.RequireAuthModule("roster", s.handleListTypes))
+	mux.HandleFunc("POST /api/roster/types", s.Auth.RequireAuthModule("roster", s.handleCreateType))
+	mux.HandleFunc("PUT /api/roster/types/{id}", s.Auth.RequireAuthModule("roster", s.handleUpdateType))
+	mux.HandleFunc("DELETE /api/roster/types/{id}", s.Auth.RequireAuthModule("roster", s.handleDeleteType))
 
-	mux.HandleFunc("GET /api/roster/days", s.Auth.RequireAuth(s.handleListDays))
-	mux.HandleFunc("POST /api/roster/days/{date}", s.Auth.RequireAuth(s.handleAddDayEntry))
-	mux.HandleFunc("PUT /api/roster/days/{date}", s.Auth.RequireAuth(s.handleUpsertDay))
-	mux.HandleFunc("DELETE /api/roster/days/{date}", s.Auth.RequireAuth(s.handleDeleteDay))
-	mux.HandleFunc("PUT /api/roster/entries/{id}", s.Auth.RequireAuth(s.handleUpdateEntry))
-	mux.HandleFunc("DELETE /api/roster/entries/{id}", s.Auth.RequireAuth(s.handleDeleteEntry))
-	mux.HandleFunc("POST /api/roster/apply-pattern", s.Auth.RequireAuth(s.handleApplyPattern))
-	mux.HandleFunc("POST /api/roster/clear-range", s.Auth.RequireAuth(s.handleClearRange))
-	mux.HandleFunc("GET /api/roster/export/ics", s.Auth.RequireAuth(s.handleExportICS))
-	mux.HandleFunc("GET /api/roster/export/pdf", s.Auth.RequireAuth(s.handleExportPDF))
+	mux.HandleFunc("GET /api/roster/days", s.Auth.RequireAuthModule("roster", s.handleListDays))
+	mux.HandleFunc("POST /api/roster/days/{date}", s.Auth.RequireAuthModule("roster", s.handleAddDayEntry))
+	mux.HandleFunc("PUT /api/roster/days/{date}", s.Auth.RequireAuthModule("roster", s.handleUpsertDay))
+	mux.HandleFunc("DELETE /api/roster/days/{date}", s.Auth.RequireAuthModule("roster", s.handleDeleteDay))
+	mux.HandleFunc("PUT /api/roster/entries/{id}", s.Auth.RequireAuthModule("roster", s.handleUpdateEntry))
+	mux.HandleFunc("DELETE /api/roster/entries/{id}", s.Auth.RequireAuthModule("roster", s.handleDeleteEntry))
+	mux.HandleFunc("POST /api/roster/apply-pattern", s.Auth.RequireAuthModule("roster", s.handleApplyPattern))
+	mux.HandleFunc("POST /api/roster/clear-range", s.Auth.RequireAuthModule("roster", s.handleClearRange))
+	mux.HandleFunc("GET /api/roster/export/ics", s.Auth.RequireAuthModule("roster", s.handleExportICS))
+	mux.HandleFunc("GET /api/roster/export/pdf", s.Auth.RequireAuthModule("roster", s.handleExportPDF))
 }
 
 func normalizeCategory(cat string) string {

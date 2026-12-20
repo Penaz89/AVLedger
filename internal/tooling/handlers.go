@@ -24,11 +24,11 @@ func NewService(db *sql.DB, authSvc *auth.Service) *Service {
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/tooling", s.Auth.RequireAuth(s.handleList))
-	mux.HandleFunc("POST /api/tooling", s.Auth.RequireAuth(s.handleCreate))
-	mux.HandleFunc("PUT /api/tooling/{id}", s.Auth.RequireAuth(s.handleUpdate))
-	mux.HandleFunc("POST /api/tooling/{id}/calibrate", s.Auth.RequireAuth(s.handleCalibrate))
-	mux.HandleFunc("DELETE /api/tooling/{id}", s.Auth.RequireAuth(s.handleDelete))
+	mux.HandleFunc("GET /api/tooling", s.Auth.RequireAuthModule("tooling", s.handleList))
+	mux.HandleFunc("POST /api/tooling", s.Auth.RequireAuthModule("tooling", s.handleCreate))
+	mux.HandleFunc("PUT /api/tooling/{id}", s.Auth.RequireAuthModule("tooling", s.handleUpdate))
+	mux.HandleFunc("POST /api/tooling/{id}/calibrate", s.Auth.RequireAuthModule("tooling", s.handleCalibrate))
+	mux.HandleFunc("DELETE /api/tooling/{id}", s.Auth.RequireAuthModule("tooling", s.handleDelete))
 }
 
 func todayMidnightUTC() time.Time {

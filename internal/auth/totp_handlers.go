@@ -253,21 +253,25 @@ func (s *Service) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	s.totpMu.Unlock()
 
 	var u User
+	var disabledModsRaw string
 	err := s.DB.QueryRow(`
 		SELECT id, username, is_admin, is_moderator, is_approved, must_change_pw,
 		       full_name, licence_number, default_category,
-		       default_aircraft, default_job_type, organization, totp_enabled, created_at
+		       default_aircraft, default_job_type, organization, totp_enabled,
+		       COALESCE(disabled_modules, '[]'), created_at
 		FROM users WHERE id = ?`,
 		entry.UserID,
 	).Scan(
 		&u.ID, &u.Username, &u.IsAdmin, &u.IsModerator, &u.IsApproved, &u.MustChangePW,
 		&u.FullName, &u.LicenceNumber, &u.DefaultCategory,
-		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.TOTPEnabled, &u.CreatedAt,
+		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.TOTPEnabled,
+		&disabledModsRaw, &u.CreatedAt,
 	)
 	if err != nil || !u.IsApproved {
 		writeJSONError(w, http.StatusUnauthorized, "Account non disponibile")
 		return
 	}
+	u.DisabledModules = ParseDisabledModules(disabledModsRaw)
 
 	if s.loginLimiter != nil {
 		s.loginLimiter.reset(ip)
@@ -293,10 +297,11 @@ func (s *Service) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	s.touchPresence(u.ID, true)
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"user":                     u,
-		"admin_email":              s.AdminEmail,
-		"used_recovery_code":       usedRecovery,
-		"remaining_recovery_codes": s.countRemainingRecoveryCodes(u.ID),
+		"user":                      u,
+		"admin_email":               s.AdminEmail,
+		"instance_disabled_modules": s.InstanceDisabledModules(),
+		"used_recovery_code":        usedRecovery,
+		"remaining_recovery_codes":  s.countRemainingRecoveryCodes(u.ID),
 	})
 }
 

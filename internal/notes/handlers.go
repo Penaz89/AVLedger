@@ -29,14 +29,14 @@ func NewService(db *sql.DB, authSvc *auth.Service) *Service {
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/notes", s.Auth.RequireAuth(s.handleList))
-	mux.HandleFunc("POST /api/notes", s.Auth.RequireAuth(s.handleCreate))
-	mux.HandleFunc("PUT /api/notes/{id}", s.Auth.RequireAuth(s.handleUpdate))
-	mux.HandleFunc("POST /api/notes/{id}/pin", s.Auth.RequireAuth(s.handleTogglePin))
-	mux.HandleFunc("DELETE /api/notes/{id}", s.Auth.RequireAuth(s.handleDelete))
-	mux.HandleFunc("POST /api/notes/{id}/attachments", s.Auth.RequireAuth(s.handleUploadAttachment))
-	mux.HandleFunc("GET /api/notes/attachments/{attId}", s.Auth.RequireAuth(s.handleServeAttachment))
-	mux.HandleFunc("DELETE /api/notes/attachments/{attId}", s.Auth.RequireAuth(s.handleDeleteAttachment))
+	mux.HandleFunc("GET /api/notes", s.Auth.RequireAuthModule("notes", s.handleList))
+	mux.HandleFunc("POST /api/notes", s.Auth.RequireAuthModule("notes", s.handleCreate))
+	mux.HandleFunc("PUT /api/notes/{id}", s.Auth.RequireAuthModule("notes", s.handleUpdate))
+	mux.HandleFunc("POST /api/notes/{id}/pin", s.Auth.RequireAuthModule("notes", s.handleTogglePin))
+	mux.HandleFunc("DELETE /api/notes/{id}", s.Auth.RequireAuthModule("notes", s.handleDelete))
+	mux.HandleFunc("POST /api/notes/{id}/attachments", s.Auth.RequireAuthModule("notes", s.handleUploadAttachment))
+	mux.HandleFunc("GET /api/notes/attachments/{attId}", s.Auth.RequireAuthModule("notes", s.handleServeAttachment))
+	mux.HandleFunc("DELETE /api/notes/attachments/{attId}", s.Auth.RequireAuthModule("notes", s.handleDeleteAttachment))
 }
 
 func normalizeNote(n *Note) error {

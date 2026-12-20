@@ -162,20 +162,28 @@ export function openGlobalSearch(ctx) {
         ctx.navigate(act.route, act.params || {});
     };
 
+    const modEnabled = (r) => !r || !ctx?.isModuleEnabled || ctx.isModuleEnabled(r);
+
     const renderEmptyHints = () => {
         flatActions = [];
         activeIdx = -1;
         if (countEl) countEl.textContent = '';
 
-        const quickChips = ['ATA 32', 'Torque', 'MEL', 'AMM', 'EWIS'];
-        const cmds = QUICK_COMMANDS.slice(0, 6);
-        let html = `
+        const quickChips = [
+            { txt: 'ATA 32', mod: 'logbook' },
+            { txt: 'Torque', mod: 'tools' },
+            { txt: 'MEL', mod: 'mel' },
+            { txt: 'AMM', mod: 'notes' },
+            { txt: 'EWIS', mod: 'certs' },
+        ].filter(c => modEnabled(c.mod)).map(c => c.txt);
+        const cmds = QUICK_COMMANDS.filter(c => modEnabled(c.route)).slice(0, 6);
+        let html = quickChips.length > 0 ? `
             <div class="gsearch-hints">
                 <span class="dim-small">${L('RICERCHE RAPIDE:', 'QUICK SEARCHES:', 'BÚSQUEDAS RÁPIDAS:')}</span>
                 ${quickChips.map(c => `<button type="button" class="ata-chip" data-gs-fill="${esc(c)}">${esc(c)}</button>`).join('')}
             </div>
             <div class="gsearch-sec-lbl">${L('ACCESSO RAPIDO MODULI', 'QUICK MODULE JUMP', 'ACCESO RÁPIDO A MÓDULOS')}</div>
-        `;
+        ` : `<div class="gsearch-sec-lbl">${L('ACCESSO RAPIDO MODULI', 'QUICK MODULE JUMP', 'ACCESO RÁPIDO A MÓDULOS')}</div>`;
         html += cmds.map((c) => {
             const idx = flatActions.length;
             flatActions.push({ route: c.route, params: c.params, run: c.run });
@@ -316,10 +324,12 @@ export function openGlobalSearch(ctx) {
             `;
         }));
 
-        // 6. Local ATA 100 chapters (works offline too!)
-        const ataHits = ATA_CHAPTERS.filter(a =>
-            matchesSearchTokens(tokens, a.code, `ATA ${a.code}`, a.title, a.group || '')
-        ).slice(0, 5);
+        // 6. Local ATA 100 chapters (works offline too, shown when Logbook is active)
+        const ataHits = modEnabled('logbook')
+            ? ATA_CHAPTERS.filter(a =>
+                matchesSearchTokens(tokens, a.code, `ATA ${a.code}`, a.title, a.group || '')
+            ).slice(0, 5)
+            : [];
         pushSection(`◈ ATA 100 REF (${ataHits.length})`, ataHits.map(a => {
             const idx = flatActions.length;
             flatActions.push({ route: 'logbook', params: { ata: a.code } });
@@ -335,8 +345,9 @@ export function openGlobalSearch(ctx) {
             `;
         }));
 
-        // 7. Quick Module / Utility commands (works offline too!)
+        // 7. Quick Module / Utility commands (works offline too, filtered by active modules)
         const cmdHits = QUICK_COMMANDS.filter(c =>
+            modEnabled(c.route) &&
             matchesSearchTokens(tokens, '', c.titleIT, c.titleEN, c.titleES, c.sub, c.kw)
         ).slice(0, 4);
         pushSection(`⚡ ${L('STRUMENTI & AZIONI', 'TOOLS & ACTIONS', 'HERRAMIENTAS Y ACCIONES')} (${cmdHits.length})`, cmdHits.map(c => {

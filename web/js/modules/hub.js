@@ -12,6 +12,18 @@ export async function renderHub(root, ctx) {
         return;
     }
 
+    if (Array.isArray(data.instance_disabled_modules) && ctx.setInstanceDisabledModules) {
+        const cur = ctx.instanceDisabledModules?.() || [];
+        if (cur.join(',') !== data.instance_disabled_modules.join(',')) {
+            ctx.setInstanceDisabledModules(data.instance_disabled_modules);
+        }
+    }
+
+    const modOn = (id) => (ctx.isModuleEnabled ? ctx.isModuleEnabled(id) : true);
+    const catalog = ctx.moduleCatalog?.() || [];
+    const allowedCount = catalog.length ? catalog.filter(m => !ctx.isModuleAllowed || ctx.isModuleAllowed(m.id)).length : 8;
+    const enabledCount = catalog.filter(m => modOn(m.id)).length;
+
     const st = data.logbook || {};
     const nst = data.notes || { total: 0, pinned: 0, drafts: 0 };
     const cst = data.certs || { total: 0, ok: 0, warn: 0, expired: 0, recency_months: 0 };
@@ -23,8 +35,8 @@ export async function renderHub(root, ctx) {
     const recent = data.recent || [];
     ctx.updateLogbookBadge(st.total_entries || 0);
     ctx.updateNotesBadge(nst.total || 0);
-    ctx.updateCertsBadge(cst);
-    ctx.updateToolingBadge(tst);
+    ctx.updateCertsBadge(modOn('certs') ? cst : { total: 0, warn: 0, expired: 0 });
+    ctx.updateToolingBadge(modOn('tooling') ? tst : { total: 0, warn: 0, expired: 0 });
     ctx.updateRosterBadge(todayShifts.length ? todayShifts.map(s => s.shift_code).join('+') : '—');
     ctx.updateOrgsBadge?.(ost.org_count || 0);
 
@@ -35,7 +47,7 @@ export async function renderHub(root, ctx) {
         user.organization || null,
     ].filter(Boolean).join(' · ');
 
-    const missingProfileHint = (!user.full_name || !user.licence_number)
+    const missingProfileHint = (modOn('logbook') && (!user.full_name || !user.licence_number))
         ? `<div class="panel" style="margin-bottom:14px; border-color: rgba(255,165,31,0.45); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
                 <div class="memo warn">
                     <span>▸</span>
@@ -49,7 +61,7 @@ export async function renderHub(root, ctx) {
            </div>`
         : '';
 
-    const certAlertBanner = (cst.expired > 0 || cst.warn > 0)
+    const certAlertBanner = (modOn('certs') && (cst.expired > 0 || cst.warn > 0))
         ? `<div class="panel" style="margin-bottom:14px; border-color: ${cst.expired > 0 ? 'rgba(255,77,61,0.6)' : 'rgba(255,165,31,0.5)'}; border-left: 3px solid ${cst.expired > 0 ? 'var(--crit)' : 'var(--warn)'}; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
                 <div class="memo" style="color:${cst.expired > 0 ? 'var(--crit)' : 'var(--warn)'};">
                     <span>⚠</span>
@@ -65,7 +77,7 @@ export async function renderHub(root, ctx) {
            </div>`
         : '';
 
-    const toolingAlertBanner = (tst.expired > 0 || tst.warn > 0)
+    const toolingAlertBanner = (modOn('tooling') && (tst.expired > 0 || tst.warn > 0))
         ? `<div class="panel" style="margin-bottom:14px; border-color: ${tst.expired > 0 ? 'rgba(255,77,61,0.6)' : 'rgba(255,165,31,0.5)'}; border-left: 3px solid ${tst.expired > 0 ? 'var(--crit)' : 'var(--warn)'}; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
                 <div class="memo" style="color:${tst.expired > 0 ? 'var(--crit)' : 'var(--warn)'};">
                     <span>⚒</span>
@@ -133,7 +145,7 @@ export async function renderHub(root, ctx) {
         `;
     };
 
-    const rosterStrip = (todayShifts.length > 0 || tomorrowShifts.length > 0)
+    const rosterStrip = (modOn('roster') && (todayShifts.length > 0 || tomorrowShifts.length > 0))
         ? `<div class="hub-roster-strip">
                 ${renderShiftBox(L('TURNO OGGI', 'TODAY SHIFT', 'TURNO HOY'), todayShifts)}
                 ${renderShiftBox(L('TURNO DOMANI', 'TOMORROW SHIFT', 'TURNO MAÑANA'), tomorrowShifts)}
@@ -147,8 +159,10 @@ export async function renderHub(root, ctx) {
                 <div class="header-sub">${esc(engineerBadge || t('hub_sub'))}</div>
             </div>
             <div class="header-actions">
-                <button type="button" class="btn-primary" id="hub-quick-new">${esc(t('lb_new_task'))}</button>
-                <button type="button" class="btn-amber" id="hub-quick-pdf">${esc(t('lb_export_pdf'))}</button>
+                ${modOn('logbook') ? `
+                    <button type="button" class="btn-primary" id="hub-quick-new">${esc(t('lb_new_task'))}</button>
+                    <button type="button" class="btn-amber" id="hub-quick-pdf">${esc(t('lb_export_pdf'))}</button>
+                ` : (modOn('notes') ? `<button type="button" class="btn-primary" id="hub-quick-note">${L('+ NUOVA NOTA', '+ NEW NOTE', '+ NUEVA NOTA')}</button>` : '')}
             </div>
         </div>
 
@@ -157,6 +171,7 @@ export async function renderHub(root, ctx) {
         ${toolingAlertBanner}
         ${missingProfileHint}
 
+        ${modOn('logbook') ? `
         <div class="kpi-grid">
             <div class="kpi-card">
                 <div class="kpi-label">${esc(t('kpi_tasks'))}</div>
@@ -179,13 +194,18 @@ export async function renderHub(root, ctx) {
                 <div class="kpi-sub">${L('TIPI / MARCHE REG.', 'TYPES / REGISTRATIONS', 'TIPOS / MATRÍCULAS')}</div>
             </div>
         </div>
+        ` : ''}
 
         <div class="panel-header" style="margin-top:6px;">
             <span class="panel-label">${esc(t('hub_apps_lbl'))}</span>
-            <span class="dim-small">${L('8 ATTIVI · HUB MODULARE', '8 ACTIVE · MODULAR HUB', '8 ACTIVOS · HUB MODULAR')}</span>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span class="dim-small tabular">${enabledCount}/${allowedCount} ${L('ATTIVI · HUB MODULARE', 'ACTIVE · MODULAR HUB', 'ACTIVOS · HUB MODULAR')}</span>
+                <button type="button" class="btn-ghost btn-sm" id="hub-customize-mods" style="padding:3px 8px; font-size:10px;">⚙ ${L('MODULI', 'MODULES', 'MÓDULOS')}</button>
+            </div>
         </div>
 
         <div class="hub-grid">
+            ${modOn('logbook') ? `
             <div class="app-card" data-launch="logbook">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-01 · PART-66</span>
@@ -204,7 +224,9 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
 
+            ${modOn('tools') ? `
             <div class="app-card" data-launch="tools">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-02 · FIELD UTILITIES</span>
@@ -223,7 +245,9 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
 
+            ${modOn('mel') ? `
             <div class="app-card" data-launch="mel">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-03 · MEL / DD</span>
@@ -242,7 +266,9 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
 
+            ${modOn('notes') ? `
             <div class="app-card" data-launch="notes">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-04 · SHIFT / REF</span>
@@ -261,7 +287,9 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
 
+            ${modOn('certs') ? `
             <div class="app-card" data-launch="certs">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-05 · COMPLIANCE</span>
@@ -282,7 +310,9 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
 
+            ${modOn('tooling') ? `
             <div class="app-card" data-launch="tooling">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-06 · CALIBRATION</span>
@@ -303,7 +333,9 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
 
+            ${modOn('roster') ? `
             <div class="app-card" data-launch="roster">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-07 · SHIFTS / ROTA</span>
@@ -322,7 +354,9 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
 
+            ${modOn('orgs') ? `
             <div class="app-card" data-launch="orgs">
                 <div class="app-card-top">
                     <span class="app-card-code">MOD-08 · TEAM / ORG</span>
@@ -341,6 +375,14 @@ export async function renderHub(root, ctx) {
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
+            ` : ''}
+
+            ${enabledCount === 0 ? `
+                <div class="panel" style="grid-column: 1 / -1; text-align:center; padding:22px;">
+                    <div class="dim-small" style="margin-bottom:10px;">${L('Nessun modulo attivo nel tuo Hub.', 'No active modules in your Hub.', 'No hay módulos activos en tu Hub.')}</div>
+                    <button type="button" class="btn-primary btn-sm" id="hub-enable-any-mods">⚙ ${L('ATTIVA MODULI IN IMPOSTAZIONI', 'ENABLE MODULES IN SETTINGS', 'ACTIVAR MÓDULOS EN AJUSTES')}</button>
+                </div>
+            ` : ''}
 
             ${user.is_admin ? `
                 <div class="app-card" data-launch="admin" style="border-color:rgba(255,165,31,0.45);">
@@ -364,6 +406,7 @@ export async function renderHub(root, ctx) {
             ` : ''}
         </div>
 
+        ${modOn('logbook') ? `
         <div class="panel">
             <div class="panel-header">
                 <span class="panel-label">${esc(t('hub_recent_lbl'))}</span>
@@ -391,6 +434,7 @@ export async function renderHub(root, ctx) {
                    </div>`
             }
         </div>
+        ` : ''}
     `;
 
     root.querySelectorAll('[data-launch]').forEach(el => {
@@ -398,12 +442,15 @@ export async function renderHub(root, ctx) {
     });
     const profBtn = document.getElementById('hub-go-profile');
     if (profBtn) profBtn.addEventListener('click', () => ctx.navigate('profile'));
+    document.getElementById('hub-customize-mods')?.addEventListener('click', () => ctx.navigate('profile', { section: 'modules' }));
+    document.getElementById('hub-enable-any-mods')?.addEventListener('click', () => ctx.navigate('profile', { section: 'modules' }));
     document.getElementById('hub-go-certs-alerts')?.addEventListener('click', () => ctx.navigate('certs', { alertsOnly: true }));
     document.getElementById('hub-go-tooling-alerts')?.addEventListener('click', () => ctx.navigate('tooling', { alertsOnly: true }));
 
     document.getElementById('hub-view-all-lb')?.addEventListener('click', () => ctx.navigate('logbook'));
     document.getElementById('hub-quick-new')?.addEventListener('click', () => ctx.navigate('logbook', { action: 'new' }));
     document.getElementById('hub-quick-pdf')?.addEventListener('click', () => ctx.navigate('logbook', { action: 'pdf' }));
+    document.getElementById('hub-quick-note')?.addEventListener('click', () => ctx.navigate('notes', { action: 'new' }));
 
     root.querySelectorAll('[data-open-entry]').forEach(el => {
         el.addEventListener('click', () => ctx.navigate('logbook', { editId: Number(el.dataset.openEntry) }));

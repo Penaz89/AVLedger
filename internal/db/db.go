@@ -67,7 +67,14 @@ func migrate(conn *sql.DB) error {
 		totp_secret TEXT NOT NULL DEFAULT '',
 		totp_enabled INTEGER NOT NULL DEFAULT 0,
 		totp_last_step INTEGER NOT NULL DEFAULT 0,
+		disabled_modules TEXT NOT NULL DEFAULT '[]',
 		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+	);
+
+	CREATE TABLE IF NOT EXISTS app_settings (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 	);
 
 	CREATE TABLE IF NOT EXISTS user_recovery_codes (
@@ -335,6 +342,9 @@ func migrate(conn *sql.DB) error {
 		return err
 	}
 	if err := ensureColumn(conn, "users", "totp_last_step", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := ensureColumn(conn, "users", "disabled_modules", "TEXT NOT NULL DEFAULT '[]'"); err != nil {
 		return err
 	}
 	if err := ensureColumn(conn, "user_notes", "org_id", "INTEGER"); err != nil {

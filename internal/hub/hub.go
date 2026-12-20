@@ -50,41 +50,51 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 
 func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) {
 	u := auth.CurrentUser(r)
-
-	stats, err := s.Logbook.ComputeStats(u.ID)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Errore caricamento hub"})
-		return
-	}
-
-	// Recent 5 logbook entries for Hub live feed
-	rows, err := s.DB.Query(`
-		SELECT id, user_id, entry_date, aircraft_type, reg_marks, task_detail,
-		       category, job_type, ata, work_order, duration, verified_by,
-		       task_type, privilege, station, notes, created_at, updated_at
-		FROM logbook_entries
-		WHERE user_id = ?
-		ORDER BY entry_date DESC, id DESC
-		LIMIT 5`, u.ID)
-
-	recent := []logbook.Entry{}
-	if err == nil {
-		for rows.Next() {
-			var e logbook.Entry
-			if rows.Scan(
-				&e.ID, &e.UserID, &e.Date, &e.AircraftType, &e.RegMarks, &e.TaskDetail,
-				&e.Category, &e.JobType, &e.ATA, &e.WorkOrder, &e.Duration, &e.VerifiedBy,
-				&e.TaskType, &e.Privilege, &e.Station, &e.Notes, &e.CreatedAt, &e.UpdatedAt,
-			) == nil {
-				recent = append(recent, e)
-			}
+	modOn := func(id string) bool {
+		if s.Auth == nil {
+			return true
 		}
-		rows.Close()
+		return s.Auth.IsModuleEnabledForUser(u, id)
 	}
 
-	modules := []AppModule{
+	var stats logbook.Stats
+	recent := []logbook.Entry{}
+	if modOn("logbook") {
+		var err error
+		stats, err = s.Logbook.ComputeStats(u.ID)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "Errore caricamento hub"})
+			return
+		}
+
+		// Recent 5 logbook entries for Hub live feed
+		rows, err := s.DB.Query(`
+			SELECT id, user_id, entry_date, aircraft_type, reg_marks, task_detail,
+			       category, job_type, ata, work_order, duration, verified_by,
+			       task_type, privilege, station, notes, created_at, updated_at
+			FROM logbook_entries
+			WHERE user_id = ?
+			ORDER BY entry_date DESC, id DESC
+			LIMIT 5`, u.ID)
+
+		if err == nil {
+			for rows.Next() {
+				var e logbook.Entry
+				if rows.Scan(
+					&e.ID, &e.UserID, &e.Date, &e.AircraftType, &e.RegMarks, &e.TaskDetail,
+					&e.Category, &e.JobType, &e.ATA, &e.WorkOrder, &e.Duration, &e.VerifiedBy,
+					&e.TaskType, &e.Privilege, &e.Station, &e.Notes, &e.CreatedAt, &e.UpdatedAt,
+				) == nil {
+					recent = append(recent, e)
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	allModules := []AppModule{
 		{
 			ID:          "logbook",
 			Code:        "MOD-01",
@@ -159,37 +169,51 @@ func (s *Service) handleOverview(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
+	modules := make([]AppModule, 0, len(allModules))
+	for _, m := range allModules {
+		if modOn(m.ID) {
+			modules = append(modules, m)
+		}
+	}
+
 	var notesStats notes.Stats
-	if s.Notes != nil {
+	if s.Notes != nil && modOn("notes") {
 		notesStats, _ = s.Notes.ComputeStats(u.ID)
 	}
 	var certsSummary certs.Summary
-	if s.Certs != nil {
+	if s.Certs != nil && modOn("certs") {
 		certsSummary, _, _ = s.Certs.ComputeSummary(u.ID)
 	}
 	var toolingSummary tooling.Summary
-	if s.Tooling != nil {
+	if s.Tooling != nil && modOn("tooling") {
 		toolingSummary, _, _ = s.Tooling.ComputeSummary(u.ID)
 	}
 	var rosterSummary roster.HubSummary
-	if s.Roster != nil {
+	if s.Roster != nil && modOn("roster") {
 		rosterSummary, _ = s.Roster.ComputeHubSummary(u.ID)
 	}
 	var orgsSummary orgs.HubSummary
-	if s.Orgs != nil {
+	if s.Orgs != nil && modOn("orgs") {
 		orgsSummary, _ = s.Orgs.ComputeSummary(u.ID)
+	}
+
+	instDisabled := []string{}
+	if s.Auth != nil {
+		instDisabled = s.Auth.InstanceDisabledModules()
 	}
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"modules": modules,
-		"logbook": stats,
-		"notes":   notesStats,
-		"certs":   certsSummary,
-		"tooling": toolingSummary,
-		"roster":  rosterSummary,
-		"orgs":    orgsSummary,
-		"recent":  recent,
+		"modules":                   modules,
+		"instance_disabled_modules": instDisabled,
+		"user_disabled_modules":     u.DisabledModules,
+		"logbook":                   stats,
+		"notes":                     notesStats,
+		"certs":                     certsSummary,
+		"tooling":                   toolingSummary,
+		"roster":                    rosterSummary,
+		"orgs":                      orgsSummary,
+		"recent":                    recent,
 	})
 }
 
@@ -262,151 +286,168 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 	certItems := []searchCertItem{}
 	rosterItems := []searchRosterItem{}
 
+	modOn := func(id string) bool {
+		if s.Auth == nil {
+			return true
+		}
+		return s.Auth.IsModuleEnabledForUser(u, id)
+	}
+
 	if tokens := search.Parse(q); len(tokens) > 0 {
 		// 1. Logbook entries (user-owned)
-		lbWhere, lbArgs := search.BuildSQLWhere(tokens, []string{
-			"task_detail", "reg_marks", "aircraft_type", "work_order", "verified_by", "station", "notes",
-		}, "ata")
-		lbParams := append([]any{u.ID}, lbArgs...)
-		if rows, err := s.DB.Query(`
-			SELECT id, entry_date, aircraft_type, reg_marks, ata, work_order, task_detail, category, duration
-			FROM logbook_entries
-			WHERE user_id = ?
-			  AND `+lbWhere+`
-			ORDER BY entry_date DESC, id DESC
-			LIMIT 6`,
-			lbParams...,
-		); err == nil {
-			for rows.Next() {
-				var it searchLogbookItem
-				if rows.Scan(&it.ID, &it.Date, &it.AircraftType, &it.RegMarks, &it.ATA, &it.WorkOrder, &it.TaskDetail, &it.Category, &it.Duration) == nil {
-					lbItems = append(lbItems, it)
+		if modOn("logbook") {
+			lbWhere, lbArgs := search.BuildSQLWhere(tokens, []string{
+				"task_detail", "reg_marks", "aircraft_type", "work_order", "verified_by", "station", "notes",
+			}, "ata")
+			lbParams := append([]any{u.ID}, lbArgs...)
+			if rows, err := s.DB.Query(`
+				SELECT id, entry_date, aircraft_type, reg_marks, ata, work_order, task_detail, category, duration
+				FROM logbook_entries
+				WHERE user_id = ?
+				  AND `+lbWhere+`
+				ORDER BY entry_date DESC, id DESC
+				LIMIT 6`,
+				lbParams...,
+			); err == nil {
+				for rows.Next() {
+					var it searchLogbookItem
+					if rows.Scan(&it.ID, &it.Date, &it.AircraftType, &it.RegMarks, &it.ATA, &it.WorkOrder, &it.TaskDetail, &it.Category, &it.Duration) == nil {
+						lbItems = append(lbItems, it)
+					}
 				}
+				rows.Close()
 			}
-			rows.Close()
 		}
 
 		// 2. Notes & Ref (personal + accessible orgs, including attachment filenames)
-		attAnyWhere, attAnyArgs := search.BuildAnyTokenSQL(tokens, "na.orig_name")
-		attAllWhere, attAllArgs := search.BuildSQLWhere(tokens, []string{"na.orig_name"}, "")
-		noteWhere, noteArgs := search.BuildSQLWhere(tokens, []string{
-			"n.title", "n.body", "n.reference_code", "n.reg_marks", "n.aircraft_type",
-			"COALESCE(o.name, '')", "COALESCE(o.code, '')",
-		}, "n.ata", `EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ? ESCAPE '\')`)
-		noteParams := make([]any, 0, len(attAnyArgs)+len(attAllArgs)+2+len(noteArgs))
-		noteParams = append(noteParams, attAnyArgs...)
-		noteParams = append(noteParams, attAllArgs...)
-		noteParams = append(noteParams, u.ID, u.ID)
-		noteParams = append(noteParams, noteArgs...)
-		if rows, err := s.DB.Query(`
-			SELECT n.id, n.kind, n.title, n.reference_code, n.ata, n.reg_marks,
-			       n.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''), n.pinned,
-			       COALESCE((
-			           SELECT na.orig_name
-			           FROM note_attachments na
-			           WHERE na.note_id = n.id AND `+attAnyWhere+`
-			           ORDER BY CASE WHEN `+attAllWhere+` THEN 0 ELSE 1 END, na.id ASC
-			           LIMIT 1
-			       ), '')
-			FROM user_notes n
-			LEFT JOIN organizations o ON o.id = n.org_id
-			LEFT JOIN organization_members mym ON mym.org_id = n.org_id AND mym.user_id = ?
-			WHERE ((n.org_id IS NULL AND n.user_id = ?) OR (n.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
-			  AND `+noteWhere+`
-			ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC
-			LIMIT 6`,
-			noteParams...,
-		); err == nil {
-			for rows.Next() {
-				var it searchNoteItem
-				var orgID sql.NullInt64
-				if rows.Scan(&it.ID, &it.Kind, &it.Title, &it.ReferenceCode, &it.ATA, &it.RegMarks, &orgID, &it.OrgCode, &it.OrgName, &it.Pinned, &it.MatchedAttachment) == nil {
-					if orgID.Valid {
-						v := orgID.Int64
-						it.OrgID = &v
+		if modOn("notes") {
+			attAnyWhere, attAnyArgs := search.BuildAnyTokenSQL(tokens, "na.orig_name")
+			attAllWhere, attAllArgs := search.BuildSQLWhere(tokens, []string{"na.orig_name"}, "")
+			noteWhere, noteArgs := search.BuildSQLWhere(tokens, []string{
+				"n.title", "n.body", "n.reference_code", "n.reg_marks", "n.aircraft_type",
+				"COALESCE(o.name, '')", "COALESCE(o.code, '')",
+			}, "n.ata", `EXISTS (SELECT 1 FROM note_attachments na WHERE na.note_id = n.id AND na.orig_name LIKE ? ESCAPE '\')`)
+			noteParams := make([]any, 0, len(attAnyArgs)+len(attAllArgs)+2+len(noteArgs))
+			noteParams = append(noteParams, attAnyArgs...)
+			noteParams = append(noteParams, attAllArgs...)
+			noteParams = append(noteParams, u.ID, u.ID)
+			noteParams = append(noteParams, noteArgs...)
+			if rows, err := s.DB.Query(`
+				SELECT n.id, n.kind, n.title, n.reference_code, n.ata, n.reg_marks,
+				       n.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''), n.pinned,
+				       COALESCE((
+				           SELECT na.orig_name
+				           FROM note_attachments na
+				           WHERE na.note_id = n.id AND `+attAnyWhere+`
+				           ORDER BY CASE WHEN `+attAllWhere+` THEN 0 ELSE 1 END, na.id ASC
+				           LIMIT 1
+				       ), '')
+				FROM user_notes n
+				LEFT JOIN organizations o ON o.id = n.org_id
+				LEFT JOIN organization_members mym ON mym.org_id = n.org_id AND mym.user_id = ?
+				WHERE ((n.org_id IS NULL AND n.user_id = ?) OR (n.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
+				  AND `+noteWhere+`
+				ORDER BY n.pinned DESC, n.updated_at DESC, n.id DESC
+				LIMIT 6`,
+				noteParams...,
+			); err == nil {
+				for rows.Next() {
+					var it searchNoteItem
+					var orgID sql.NullInt64
+					if rows.Scan(&it.ID, &it.Kind, &it.Title, &it.ReferenceCode, &it.ATA, &it.RegMarks, &orgID, &it.OrgCode, &it.OrgName, &it.Pinned, &it.MatchedAttachment) == nil {
+						if orgID.Valid {
+							v := orgID.Int64
+							it.OrgID = &v
+						}
+						noteItems = append(noteItems, it)
 					}
-					noteItems = append(noteItems, it)
 				}
+				rows.Close()
 			}
-			rows.Close()
 		}
 
 		// 3. Tooling (personal + accessible orgs)
-		toolWhere, toolArgs := search.BuildSQLWhere(tokens, []string{
-			"t.name", "t.part_number", "t.serial_number", "t.tool_id", "t.location", "t.measure_range", "t.notes",
-			"COALESCE(o.name, '')", "COALESCE(o.code, '')",
-		}, "")
-		toolParams := append([]any{u.ID, u.ID}, toolArgs...)
-		if rows, err := s.DB.Query(`
-			SELECT t.id, t.category, t.name, t.part_number, t.serial_number, t.tool_id, t.cal_due, t.location,
-			       t.org_id, COALESCE(o.code, ''), COALESCE(o.name, '')
-			FROM user_tools t
-			LEFT JOIN organizations o ON o.id = t.org_id
-			LEFT JOIN organization_members mym ON mym.org_id = t.org_id AND mym.user_id = ?
-			WHERE ((t.org_id IS NULL AND t.user_id = ?) OR (t.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
-			  AND `+toolWhere+`
-			ORDER BY t.cal_due ASC, t.name ASC
-			LIMIT 6`,
-			toolParams...,
-		); err == nil {
-			for rows.Next() {
-				var it searchToolItem
-				var orgID sql.NullInt64
-				if rows.Scan(&it.ID, &it.Category, &it.Name, &it.PartNumber, &it.SerialNumber, &it.ToolID, &it.CalDue, &it.Location, &orgID, &it.OrgCode, &it.OrgName) == nil {
-					if orgID.Valid {
-						v := orgID.Int64
-						it.OrgID = &v
+		if modOn("tooling") {
+			toolWhere, toolArgs := search.BuildSQLWhere(tokens, []string{
+				"t.name", "t.part_number", "t.serial_number", "t.tool_id", "t.location", "t.measure_range", "t.notes",
+				"COALESCE(o.name, '')", "COALESCE(o.code, '')",
+			}, "")
+			toolParams := append([]any{u.ID, u.ID}, toolArgs...)
+			if rows, err := s.DB.Query(`
+				SELECT t.id, t.category, t.name, t.part_number, t.serial_number, t.tool_id, t.cal_due, t.location,
+				       t.org_id, COALESCE(o.code, ''), COALESCE(o.name, '')
+				FROM user_tools t
+				LEFT JOIN organizations o ON o.id = t.org_id
+				LEFT JOIN organization_members mym ON mym.org_id = t.org_id AND mym.user_id = ?
+				WHERE ((t.org_id IS NULL AND t.user_id = ?) OR (t.org_id IS NOT NULL AND mym.user_id IS NOT NULL))
+				  AND `+toolWhere+`
+				ORDER BY t.cal_due ASC, t.name ASC
+				LIMIT 6`,
+				toolParams...,
+			); err == nil {
+				for rows.Next() {
+					var it searchToolItem
+					var orgID sql.NullInt64
+					if rows.Scan(&it.ID, &it.Category, &it.Name, &it.PartNumber, &it.SerialNumber, &it.ToolID, &it.CalDue, &it.Location, &orgID, &it.OrgCode, &it.OrgName) == nil {
+						if orgID.Valid {
+							v := orgID.Int64
+							it.OrgID = &v
+						}
+						toolItems = append(toolItems, it)
 					}
-					toolItems = append(toolItems, it)
 				}
+				rows.Close()
 			}
-			rows.Close()
 		}
 
 		// 4. Certs & Currency (user-owned)
-		certWhere, certArgs := search.BuildSQLWhere(tokens, []string{
-			"name", "cert_number", "issuer", "category", "notes",
-		}, "")
-		certParams := append([]any{u.ID}, certArgs...)
-		if rows, err := s.DB.Query(`
-			SELECT id, category, name, cert_number, issuer, expiry_date
-			FROM user_certs
-			WHERE user_id = ?
-			  AND `+certWhere+`
-			ORDER BY expiry_date ASC, name ASC
-			LIMIT 6`,
-			certParams...,
-		); err == nil {
-			for rows.Next() {
-				var it searchCertItem
-				if rows.Scan(&it.ID, &it.Category, &it.Name, &it.CertNumber, &it.Issuer, &it.ExpiryDate) == nil {
-					certItems = append(certItems, it)
+		if modOn("certs") {
+			certWhere, certArgs := search.BuildSQLWhere(tokens, []string{
+				"name", "cert_number", "issuer", "category", "notes",
+			}, "")
+			certParams := append([]any{u.ID}, certArgs...)
+			if rows, err := s.DB.Query(`
+				SELECT id, category, name, cert_number, issuer, expiry_date
+				FROM user_certs
+				WHERE user_id = ?
+				  AND `+certWhere+`
+				ORDER BY expiry_date ASC, name ASC
+				LIMIT 6`,
+				certParams...,
+			); err == nil {
+				for rows.Next() {
+					var it searchCertItem
+					if rows.Scan(&it.ID, &it.Category, &it.Name, &it.CertNumber, &it.Issuer, &it.ExpiryDate) == nil {
+						certItems = append(certItems, it)
+					}
 				}
+				rows.Close()
 			}
-			rows.Close()
 		}
 
 		// 5. Roster shifts (user-owned)
-		rosWhere, rosArgs := search.BuildSQLWhere(tokens, []string{
-			"shift_code", "shift_name", "notes", "shift_date",
-		}, "")
-		rosParams := append([]any{u.ID}, rosArgs...)
-		if rows, err := s.DB.Query(`
-			SELECT id, shift_date, shift_code, shift_name, color, hours, notes
-			FROM user_roster_days
-			WHERE user_id = ?
-			  AND `+rosWhere+`
-			ORDER BY shift_date DESC, slot ASC, id DESC
-			LIMIT 6`,
-			rosParams...,
-		); err == nil {
-			for rows.Next() {
-				var it searchRosterItem
-				if rows.Scan(&it.ID, &it.ShiftDate, &it.ShiftCode, &it.ShiftName, &it.Color, &it.Hours, &it.Notes) == nil {
-					rosterItems = append(rosterItems, it)
+		if modOn("roster") {
+			rosWhere, rosArgs := search.BuildSQLWhere(tokens, []string{
+				"shift_code", "shift_name", "notes", "shift_date",
+			}, "")
+			rosParams := append([]any{u.ID}, rosArgs...)
+			if rows, err := s.DB.Query(`
+				SELECT id, shift_date, shift_code, shift_name, color, hours, notes
+				FROM user_roster_days
+				WHERE user_id = ?
+				  AND `+rosWhere+`
+				ORDER BY shift_date DESC, slot ASC, id DESC
+				LIMIT 6`,
+				rosParams...,
+			); err == nil {
+				for rows.Next() {
+					var it searchRosterItem
+					if rows.Scan(&it.ID, &it.ShiftDate, &it.ShiftCode, &it.ShiftName, &it.Color, &it.Hours, &it.Notes) == nil {
+						rosterItems = append(rosterItems, it)
+					}
 				}
+				rows.Close()
 			}
-			rows.Close()
 		}
 	}
 

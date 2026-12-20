@@ -38,9 +38,10 @@ type User struct {
 	DefaultCategory string `json:"default_category"`
 	DefaultAircraft string `json:"default_aircraft"`
 	DefaultJobType  string `json:"default_job_type"`
-	Organization    string `json:"organization"`
-	TOTPEnabled     bool   `json:"totp_enabled"`
-	CreatedAt       string `json:"created_at"`
+	Organization    string   `json:"organization"`
+	TOTPEnabled     bool     `json:"totp_enabled"`
+	DisabledModules []string `json:"disabled_modules"`
+	CreatedAt       string   `json:"created_at"`
 }
 
 type Service struct {
@@ -71,6 +72,10 @@ type Service struct {
 	totpMu           sync.Mutex
 	pendingTOTP      map[int64]pendingTOTPSetup
 	pending2FALogins map[string]pending2FALogin
+
+	modMu            sync.RWMutex
+	modLoaded        bool
+	instanceDisabled map[string]bool
 }
 
 func NewService(db *sql.DB, cookieSecure bool) *Service {
@@ -210,11 +215,12 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 
 	var u User
 	var expiresAt int64
-	var sessID, sessUA string
+	var sessID, sessUA, disabledModsRaw string
 	err = s.DB.QueryRow(`
 		SELECT u.id, u.username, u.is_admin, u.is_moderator, u.is_approved, u.must_change_pw,
 		       u.full_name, u.licence_number, u.default_category,
 		       u.default_aircraft, u.default_job_type, u.organization, u.totp_enabled,
+		       COALESCE(u.disabled_modules, '[]'),
 		       u.created_at, sess.expires_at, sess.id, sess.user_agent
 		FROM sessions sess
 		JOIN users u ON u.id = sess.user_id
@@ -224,11 +230,13 @@ func (s *Service) GetUserBySession(r *http.Request) (*User, bool) {
 		&u.ID, &u.Username, &u.IsAdmin, &u.IsModerator, &u.IsApproved, &u.MustChangePW,
 		&u.FullName, &u.LicenceNumber, &u.DefaultCategory,
 		&u.DefaultAircraft, &u.DefaultJobType, &u.Organization, &u.TOTPEnabled,
+		&disabledModsRaw,
 		&u.CreatedAt, &expiresAt, &sessID, &sessUA,
 	)
 	if err != nil {
 		return nil, false
 	}
+	u.DisabledModules = ParseDisabledModules(disabledModsRaw)
 
 	if time.Now().Unix() > expiresAt {
 		_, _ = s.DB.Exec("DELETE FROM sessions WHERE token = ?", cookie.Value)

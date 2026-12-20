@@ -3,14 +3,16 @@ import { COMMON_AIRCRAFT, EASA_CATEGORIES, JOB_TYPES } from '../ata.js';
 import { t, L, langPickerHTML } from '../i18n.js';
 import { openPrivacyModal, openDeleteAccountModal } from '../privacy.js?v=__APP_VERSION__';
 
-export async function renderProfile(root, ctx) {
+export async function renderProfile(root, ctx, params = {}) {
     const user = ctx.user || {};
     let savedAircraft = [];
-    try {
-        const res = await apiFetch('/api/logbook/aircraft');
-        savedAircraft = (res.aircraft || []).map(a => a.label);
-    } catch {
-        // ignore
+    if (!ctx.isModuleEnabled || ctx.isModuleEnabled('logbook')) {
+        try {
+            const res = await apiFetch('/api/logbook/aircraft');
+            savedAircraft = (res.aircraft || []).map(a => a.label);
+        } catch {
+            // ignore
+        }
     }
     const aircraftHints = Array.from(new Set([...savedAircraft, ...COMMON_AIRCRAFT]));
 
@@ -144,6 +146,29 @@ export async function renderProfile(root, ctx) {
             </div>
         </div>
 
+        <div class="panel" id="prof-modules-panel" style="margin-top:14px;">
+            <div class="panel-header sess-panel-head">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="panel-label text-label">${L('MODULI ATTIVI (HUB MODULARE)', 'ACTIVE MODULES (MODULAR HUB)', 'MÓDULOS ACTIVOS (HUB MODULAR)')}</span>
+                    <span class="badge badge-dim tabular" id="prof-mods-count">—</span>
+                </div>
+                <button type="button" class="btn-ghost btn-sm hidden" id="prof-mods-enable-all">✓ ${L('ATTIVA TUTTI', 'ENABLE ALL', 'ACTIVAR TODOS')}</button>
+            </div>
+            <div class="dim-small" style="margin-bottom:10px; line-height:1.45;">
+                ${L(
+                    'Scegli quali moduli mostrare nella tua barra laterale, nell\'Hub, nel Global Search e nel menu mobile. Disattivare un modulo lo nasconde soltanto: <strong>nessun dato viene eliminato</strong>.',
+                    'Choose which modules appear in your sidebar, Hub, Global Search, and mobile navigation. Disabling a module only hides it: <strong>no data is deleted</strong>.',
+                    'Elige qué módulos mostrar en la barra lateral, el Hub, el Global Search y el menú móvil. Desactivar un módulo solo lo oculta: <strong>no se elimina ningún dato</strong>.'
+                )}
+            </div>
+            ${String(user.username || '').toLowerCase() === 'demo' ? `
+                <div class="nt-att-demo-lock" style="margin-bottom:10px;">
+                    ℹ ${L('Account demo pubblico: le modifiche ai moduli sono attive solo per la tua sessione browser attuale.', 'Public demo account: module toggles apply only to your current browser session.', 'Cuenta demo pública: los cambios de módulos solo se aplican a tu sesión actual del navegador.')}
+                </div>
+            ` : ''}
+            <div id="prof-mods-grid" class="mod-toggle-grid"></div>
+        </div>
+
         <div class="panel" style="margin-top:14px;">
             <div class="panel-header sess-panel-head">
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -208,7 +233,7 @@ export async function renderProfile(root, ctx) {
                     <div class="mig-btn-row">
                         <button type="button" class="btn-primary btn-sm" id="prof-export-zip-btn">↓ ${L('PACCHETTO MIGRAZIONE (.ZIP)', 'MIGRATION BUNDLE (.ZIP)', 'PAQUETE MIGRACIÓN (.ZIP)')}</button>
                         <button type="button" class="btn-ghost btn-sm" id="prof-export-json-btn">↓ ${L('SOLO DATI (.JSON)', 'DATA ONLY (.JSON)', 'SOLO DATOS (.JSON)')}</button>
-                        <button type="button" class="btn-ghost btn-sm" id="prof-export-csv-btn">↓ ${L('LOGBOOK (.CSV)', 'LOGBOOK (.CSV)', 'LOGBOOK (.CSV)')}</button>
+                        ${(!ctx.isModuleAllowed || ctx.isModuleAllowed('logbook')) ? `<button type="button" class="btn-ghost btn-sm" id="prof-export-csv-btn">↓ ${L('LOGBOOK (.CSV)', 'LOGBOOK (.CSV)', 'LOGBOOK (.CSV)')}</button>` : ''}
                     </div>
                 </div>
 
@@ -1096,6 +1121,92 @@ export async function renderProfile(root, ctx) {
         } catch (err) {
             totpBodyEl.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
         }
+    }
+
+    // Per-user Active Modules toggle panel (respecting Admin instance policy)
+    const modsGridEl = document.getElementById('prof-mods-grid');
+    const modsCountEl = document.getElementById('prof-mods-count');
+    const modsEnableAllBtn = document.getElementById('prof-mods-enable-all');
+    const isDemoUser = String(user.username || '').toLowerCase() === 'demo';
+
+    const saveUserDisabledModules = async (nextDisabled) => {
+        if (isDemoUser) {
+            ctx.setUserDisabledModules?.(nextDisabled);
+            renderUserModulesPanel();
+            return;
+        }
+        try {
+            const res = await apiFetch('/api/auth/modules', {
+                method: 'PUT',
+                body: JSON.stringify({ disabled_modules: nextDisabled }),
+            });
+            ctx.setUserDisabledModules?.(res.disabled_modules || nextDisabled);
+            if (Array.isArray(res.instance_disabled_modules)) {
+                ctx.setInstanceDisabledModules?.(res.instance_disabled_modules);
+            }
+            renderUserModulesPanel();
+            toast(L('Preferenze moduli aggiornate', 'Module preferences updated', 'Preferencias de módulos actualizadas'), 'ok');
+        } catch (err) {
+            toast(err.message || L('Errore salvataggio moduli', 'Failed to save modules', 'Error al guardar módulos'), 'error');
+            renderUserModulesPanel();
+        }
+    };
+
+    const renderUserModulesPanel = () => {
+        if (!modsGridEl) return;
+        const catalog = ctx.moduleCatalog?.() || [];
+        const instDis = new Set(ctx.instanceDisabledModules?.() || []);
+        const userDis = new Set(ctx.userDisabledModules?.() || []);
+        const allowedList = catalog.filter(m => !instDis.has(m.id));
+        const enabledCount = allowedList.filter(m => !userDis.has(m.id)).length;
+        const anyUserHidden = allowedList.some(m => userDis.has(m.id));
+
+        if (modsCountEl) {
+            modsCountEl.textContent = `${enabledCount}/${allowedList.length} ${L('ATTIVI', 'ACTIVE', 'ACTIVOS')}`;
+        }
+        modsEnableAllBtn?.classList.toggle('hidden', !anyUserHidden);
+
+        modsGridEl.innerHTML = catalog.map(m => {
+            const lockedByAdmin = instDis.has(m.id);
+            const active = !lockedByAdmin && !userDis.has(m.id);
+            return `
+                <label class="mod-toggle-card ${active ? 'is-on' : 'is-off'} ${lockedByAdmin ? 'is-locked' : ''}">
+                    <div class="mod-toggle-icon">${m.icon}</div>
+                    <div class="mod-toggle-info">
+                        <div class="mod-toggle-head">
+                            <span class="mod-toggle-name">${esc(L(m.nameIT, m.nameEN, m.nameES))}</span>
+                            <span class="mod-toggle-code mono">${esc(m.code)}</span>
+                        </div>
+                        <div class="mod-toggle-desc">${esc(L(m.descIT, m.descEN, m.descES))}</div>
+                        ${lockedByAdmin ? `<div class="mod-toggle-lock mono">🔒 ${L('DISABILITATO DALL\'ADMIN', 'DISABLED BY ADMIN', 'DESHABILITADO POR ADMIN')}</div>` : ''}
+                    </div>
+                    <span class="avl-switch">
+                        <input type="checkbox" data-user-mod="${esc(m.id)}" ${active ? 'checked' : ''} ${lockedByAdmin ? 'disabled' : ''}>
+                        <span class="avl-switch-track"></span>
+                    </span>
+                </label>
+            `;
+        }).join('');
+
+        modsGridEl.querySelectorAll('input[data-user-mod]').forEach(cb => {
+            cb.addEventListener('change', async () => {
+                const modId = cb.dataset.userMod;
+                const next = new Set(ctx.userDisabledModules?.() || []);
+                if (cb.checked) next.delete(modId);
+                else next.add(modId);
+                cb.disabled = true;
+                await saveUserDisabledModules(Array.from(next));
+            });
+        });
+    };
+
+    modsEnableAllBtn?.addEventListener('click', () => saveUserDisabledModules([]));
+    renderUserModulesPanel();
+
+    if (params?.section === 'modules') {
+        requestAnimationFrame(() => {
+            document.getElementById('prof-modules-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
     }
 
     load2FAStatus();

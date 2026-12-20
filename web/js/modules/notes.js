@@ -733,6 +733,10 @@ export async function renderNotes(root, ctx, params = {}) {
 }
 
 async function fetchAircraftHints() {
+    if (currentCtx?.isModuleEnabled && !currentCtx.isModuleEnabled('logbook')) {
+        state.savedAircraft = [];
+        return;
+    }
     try {
         const res = await apiFetch('/api/logbook/aircraft');
         state.savedAircraft = (res.aircraft || []).map(a => a.label);
@@ -970,7 +974,7 @@ function renderGrid() {
                     </span>
                     <div class="note-card-actions">
                         <button type="button" class="btn-icon" data-nt-view="${n.id}" title="${L('Espandi nota', 'Expand note', 'Expandir nota')}">⤢</button>
-                        <button type="button" class="btn-ghost btn-sm" data-nt-tolog="${n.id}" title="${L('Crea task nel Logbook da questa nota', 'Create Logbook task from this note', 'Crear tarea en el Logbook desde esta nota')}">→ LOGBOOK</button>
+                        ${!currentCtx?.isModuleEnabled || currentCtx.isModuleEnabled('logbook') ? `<button type="button" class="btn-ghost btn-sm" data-nt-tolog="${n.id}" title="${L('Crea task nel Logbook da questa nota', 'Create Logbook task from this note', 'Crear tarea en el Logbook desde esta nota')}">→ LOGBOOK</button>` : ''}
                         ${n.can_edit ? `<button type="button" class="btn-icon" data-nt-edit="${n.id}" title="${L('Modifica', 'Edit', 'Editar')}">✎</button>` : ''}
                         ${n.can_manage ? `<button type="button" class="btn-icon danger" data-nt-del="${n.id}" title="${L('Elimina', 'Delete', 'Eliminar')}">✕</button>` : ''}
                     </div>
@@ -1248,7 +1252,7 @@ function openNoteViewModal(rawNote, initialQuery = '', initialFilter = false, na
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn-ghost" id="nt-v-tolog">→ LOGBOOK</button>
+                ${!currentCtx?.isModuleEnabled || currentCtx.isModuleEnabled('logbook') ? `<button type="button" class="btn-ghost" id="nt-v-tolog">→ LOGBOOK</button>` : ''}
                 ${note.can_edit ? `<button type="button" class="btn-amber" id="nt-v-edit">✎ ${L('MODIFICA', 'EDIT', 'EDITAR')}</button>` : ''}
                 <button type="button" class="btn-primary" id="nt-v-done">${L('CHIUDI', 'CLOSE', 'CERRAR')}</button>
             </div>

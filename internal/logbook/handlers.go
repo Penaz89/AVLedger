@@ -27,28 +27,28 @@ func NewService(db *sql.DB, authSvc *auth.Service) *Service {
 }
 
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/logbook/entries", s.Auth.RequireAuth(s.handleList))
-	mux.HandleFunc("POST /api/logbook/entries", s.Auth.RequireAuth(s.handleCreate))
-	mux.HandleFunc("PUT /api/logbook/entries/{id}", s.Auth.RequireAuth(s.handleUpdate))
-	mux.HandleFunc("DELETE /api/logbook/entries/{id}", s.Auth.RequireAuth(s.handleDelete))
-	mux.HandleFunc("POST /api/logbook/entries/bulk-delete", s.Auth.RequireAuth(s.handleBulkDelete))
-	mux.HandleFunc("GET /api/logbook/stats", s.Auth.RequireAuth(s.handleStats))
-	mux.HandleFunc("GET /api/logbook/summary", s.Auth.RequireAuth(s.handleSummary))
-	mux.HandleFunc("GET /api/logbook/export/pdf", s.Auth.RequireAuth(s.handleExportPDF))
-	mux.HandleFunc("GET /api/logbook/export/summary-pdf", s.Auth.RequireAuth(s.handleExportSummaryPDF))
-	mux.HandleFunc("GET /api/logbook/export/csv", s.Auth.RequireAuth(s.handleExportCSV))
-	mux.HandleFunc("POST /api/logbook/import/preview", s.Auth.RequireAuth(s.handleImportPreview))
-	mux.HandleFunc("POST /api/logbook/import/csv", s.Auth.RequireAuth(s.handleImportCSV))
+	mux.HandleFunc("GET /api/logbook/entries", s.Auth.RequireAuthModule("logbook", s.handleList))
+	mux.HandleFunc("POST /api/logbook/entries", s.Auth.RequireAuthModule("logbook", s.handleCreate))
+	mux.HandleFunc("PUT /api/logbook/entries/{id}", s.Auth.RequireAuthModule("logbook", s.handleUpdate))
+	mux.HandleFunc("DELETE /api/logbook/entries/{id}", s.Auth.RequireAuthModule("logbook", s.handleDelete))
+	mux.HandleFunc("POST /api/logbook/entries/bulk-delete", s.Auth.RequireAuthModule("logbook", s.handleBulkDelete))
+	mux.HandleFunc("GET /api/logbook/stats", s.Auth.RequireAuthModule("logbook", s.handleStats))
+	mux.HandleFunc("GET /api/logbook/summary", s.Auth.RequireAuthModule("logbook", s.handleSummary))
+	mux.HandleFunc("GET /api/logbook/export/pdf", s.Auth.RequireAuthModule("logbook", s.handleExportPDF))
+	mux.HandleFunc("GET /api/logbook/export/summary-pdf", s.Auth.RequireAuthModule("logbook", s.handleExportSummaryPDF))
+	mux.HandleFunc("GET /api/logbook/export/csv", s.Auth.RequireAuthModule("logbook", s.handleExportCSV))
+	mux.HandleFunc("POST /api/logbook/import/preview", s.Auth.RequireAuthModule("logbook", s.handleImportPreview))
+	mux.HandleFunc("POST /api/logbook/import/csv", s.Auth.RequireAuthModule("logbook", s.handleImportCSV))
 
-	mux.HandleFunc("GET /api/logbook/aircraft", s.Auth.RequireAuth(s.handleListAircraft))
-	mux.HandleFunc("POST /api/logbook/aircraft", s.Auth.RequireAuth(s.handleCreateAircraft))
-	mux.HandleFunc("PUT /api/logbook/aircraft/{id}", s.Auth.RequireAuth(s.handleUpdateAircraft))
-	mux.HandleFunc("DELETE /api/logbook/aircraft/{id}", s.Auth.RequireAuth(s.handleDeleteAircraft))
+	mux.HandleFunc("GET /api/logbook/aircraft", s.Auth.RequireAuthModule("logbook", s.handleListAircraft))
+	mux.HandleFunc("POST /api/logbook/aircraft", s.Auth.RequireAuthModule("logbook", s.handleCreateAircraft))
+	mux.HandleFunc("PUT /api/logbook/aircraft/{id}", s.Auth.RequireAuthModule("logbook", s.handleUpdateAircraft))
+	mux.HandleFunc("DELETE /api/logbook/aircraft/{id}", s.Auth.RequireAuthModule("logbook", s.handleDeleteAircraft))
 
-	mux.HandleFunc("GET /api/logbook/assessors", s.Auth.RequireAuth(s.handleListAssessors))
-	mux.HandleFunc("POST /api/logbook/assessors", s.Auth.RequireAuth(s.handleCreateAssessor))
-	mux.HandleFunc("PUT /api/logbook/assessors/{id}", s.Auth.RequireAuth(s.handleUpdateAssessor))
-	mux.HandleFunc("DELETE /api/logbook/assessors/{id}", s.Auth.RequireAuth(s.handleDeleteAssessor))
+	mux.HandleFunc("GET /api/logbook/assessors", s.Auth.RequireAuthModule("logbook", s.handleListAssessors))
+	mux.HandleFunc("POST /api/logbook/assessors", s.Auth.RequireAuthModule("logbook", s.handleCreateAssessor))
+	mux.HandleFunc("PUT /api/logbook/assessors/{id}", s.Auth.RequireAuthModule("logbook", s.handleUpdateAssessor))
+	mux.HandleFunc("DELETE /api/logbook/assessors/{id}", s.Auth.RequireAuthModule("logbook", s.handleDeleteAssessor))
 }
 
 type filterParams struct {
