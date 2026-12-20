@@ -33,7 +33,7 @@
 
 <br />
 
-<img src="docs/screenshots/AVL_Hub.webp" alt="AVLedger Operations Hub — ECAM Dark UI" width="100%" />
+<img src="docs/screenshots/AVL_Hub.webp" alt="AVLedger Operations Hub — ECAM Dark UI" width="84%" />
 
 </div>
 
@@ -62,24 +62,28 @@
 
 ## Screenshots
 
-### Mobile-First PWA
+### Mobile-First PWA (Nightshift &amp; Split-Cockpit Dayshift)
 
-Designed primarily for **one-handed smartphone use on the ramp** while scaling cleanly to desktop.
+Designed primarily for **one-handed smartphone use on the ramp** — switch between **Nightshift ECAM** and high-contrast **Split-Cockpit Dayshift** in one tap.
 
-| Operations Hub | Part-66 Logbook | Roster Calendar | Notes & Ref |
-| :---: | :---: | :---: | :---: |
-| <img src="docs/screenshots/AVL_Hub_Mobile.webp" alt="AVLedger Mobile Hub" width="210" /> | <img src="docs/screenshots/AVL_Logbook_Mobile.webp" alt="AVLedger Mobile Logbook" width="210" /> | <img src="docs/screenshots/AVL_Roster_Mobile.webp" alt="AVLedger Mobile Roster" width="210" /> | <img src="docs/screenshots/AVL_Notes_Mobile.webp" alt="AVLedger Mobile Notes & Ref" width="210" /> |
+| Operations Hub | Part-66 Summary | Notes &amp; Attachments | Split-Cockpit Dayshift | Quick Drawer &amp; UTC |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/AVL_Hub_Mobile.webp" alt="AVLedger Mobile Hub" width="175" /> | <img src="docs/screenshots/AVL_Logbook_Mobile.webp" alt="AVLedger Mobile Part-66 Summary" width="175" /> | <img src="docs/screenshots/AVL_Notes_Mobile.webp" alt="AVLedger Mobile Notes &amp; Attachments" width="175" /> | <img src="docs/screenshots/AVL_Dayshift_Mobile.webp" alt="AVLedger Mobile Split-Cockpit Dayshift" width="175" /> | <img src="docs/screenshots/AVL_Drawer_Mobile.webp" alt="AVLedger Mobile Quick Drawer" width="175" /> |
 
 ### Desktop Modules
 
-| Part-66 Logbook & Telemetry | Multi-Shift Roster & Earnings |
+| Part-66 Logbook &amp; Telemetry | Part-66 Summary &amp; PDF Cover Sheets |
 | :---: | :---: |
-| <img src="docs/screenshots/AVL_Logbook.webp" alt="AVLedger Logbook Desktop" width="100%" /> | <img src="docs/screenshots/AVL_Roster.webp" alt="AVLedger Roster Desktop" width="100%" /> |
+| <img src="docs/screenshots/AVL_Logbook.webp" alt="AVLedger Logbook Desktop" width="100%" /> | <img src="docs/screenshots/AVL_Summary.webp" alt="AVLedger Part-66 Summary Desktop" width="100%" /> |
+
+| Notes, Attachments &amp; Inter-Note Links | Certs &amp; EASA 6/24M Recency Monitor |
+| :---: | :---: |
+| <img src="docs/screenshots/AVL_Notes.webp" alt="AVLedger Notes &amp; Ref Desktop" width="100%" /> | <img src="docs/screenshots/AVL_Certs.webp" alt="AVLedger Certs &amp; Currency Desktop" width="100%" /> |
 
 <div align="center">
-  <img src="docs/screenshots/AVL_Notes.webp" alt="AVLedger Notes & Ref Desktop" width="76%" />
+  <img src="docs/screenshots/AVL_Roster.webp" alt="AVLedger Roster Desktop" width="74%" />
   <br />
-  <sub><strong>Notes &amp; Ref</strong> — Personal &amp; team-shared Markdown notes, AMM/FIM/IPC references, P/N quick-copy &amp; Logbook draft conversion</sub>
+  <sub><strong>Multi-Shift Roster &amp; Earnings</strong> — Supershift-style calendar, overtime stacking, daily/weekly/monthly earnings, monthly PDF timesheet &amp; <code>.ics</code> export</sub>
 </div>
 
 ---
