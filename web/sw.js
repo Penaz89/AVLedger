@@ -30,6 +30,7 @@ const PRECACHE_ASSETS = [
     '/js/tools_data.js',
     `/js/markdown.js?v=${APP_VERSION}`,
     `/js/pdf_viewer.js?v=${APP_VERSION}`,
+    `/js/attachments.js?v=${APP_VERSION}`,
     `/js/modules/hub.js?v=${APP_VERSION}`,
     `/js/modules/logbook.js?v=${APP_VERSION}`,
     `/js/modules/tools.js?v=${APP_VERSION}`,
@@ -62,7 +63,7 @@ const CACHEABLE_API_PREFIXES = [
 ];
 
 function isCacheableAPI(pathname) {
-    if (pathname.startsWith('/api/admin/') || pathname.includes('/export/') || pathname.startsWith('/api/notes/attachments/')) {
+    if (pathname.startsWith('/api/admin/') || pathname.includes('/export/') || pathname.includes('/attachments/')) {
         return false;
     }
     return CACHEABLE_API_PREFIXES.some(p => pathname === p || pathname.startsWith(p + '/'));

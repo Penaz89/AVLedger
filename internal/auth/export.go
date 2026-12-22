@@ -39,7 +39,9 @@ type personalExportCounts struct {
 	Notes            int `json:"notes"`
 	NoteAttachments  int `json:"note_attachments"`
 	Certs            int `json:"certs"`
+	CertAttachments  int `json:"cert_attachments"`
 	Tooling          int `json:"tooling"`
+	ToolAttachments  int `json:"tool_attachments"`
 	RosterShiftTypes int `json:"roster_shift_types"`
 	RosterDays       int `json:"roster_days"`
 	Organizations    int `json:"organizations"`
@@ -136,38 +138,40 @@ type exportNote struct {
 }
 
 type exportCert struct {
-	ID         int64  `json:"id"`
-	Category   string `json:"category"`
-	Name       string `json:"name"`
-	CertNumber string `json:"cert_number"`
-	Issuer     string `json:"issuer"`
-	IssueDate  string `json:"issue_date"`
-	ExpiryDate string `json:"expiry_date"`
-	WarnDays   int    `json:"warn_days"`
-	Notes      string `json:"notes"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	ID          int64                  `json:"id"`
+	Category    string                 `json:"category"`
+	Name        string                 `json:"name"`
+	CertNumber  string                 `json:"cert_number"`
+	Issuer      string                 `json:"issuer"`
+	IssueDate   string                 `json:"issue_date"`
+	ExpiryDate  string                 `json:"expiry_date"`
+	WarnDays    int                    `json:"warn_days"`
+	Notes       string                 `json:"notes"`
+	Attachments []exportNoteAttachment `json:"attachments,omitempty"`
+	CreatedAt   string                 `json:"created_at"`
+	UpdatedAt   string                 `json:"updated_at"`
 }
 
 type exportTool struct {
-	ID           int64  `json:"id"`
-	Scope        string `json:"scope"` // "personal" | "shared"
-	OrgCode      string `json:"org_code,omitempty"`
-	OrgName      string `json:"org_name,omitempty"`
-	Author       string `json:"author,omitempty"`
-	Category     string `json:"category"`
-	Name         string `json:"name"`
-	PartNumber   string `json:"part_number"`
-	SerialNumber string `json:"serial_number"`
-	ToolID       string `json:"tool_id"`
-	MeasureRange string `json:"measure_range"`
-	CalDate      string `json:"cal_date"`
-	CalDue       string `json:"cal_due"`
-	WarnDays     int    `json:"warn_days"`
-	Location     string `json:"location"`
-	Notes        string `json:"notes"`
-	CreatedAt    string `json:"created_at"`
-	UpdatedAt    string `json:"updated_at"`
+	ID           int64                  `json:"id"`
+	Scope        string                 `json:"scope"` // "personal" | "shared"
+	OrgCode      string                 `json:"org_code,omitempty"`
+	OrgName      string                 `json:"org_name,omitempty"`
+	Author       string                 `json:"author,omitempty"`
+	Category     string                 `json:"category"`
+	Name         string                 `json:"name"`
+	PartNumber   string                 `json:"part_number"`
+	SerialNumber string                 `json:"serial_number"`
+	ToolID       string                 `json:"tool_id"`
+	MeasureRange string                 `json:"measure_range"`
+	CalDate      string                 `json:"cal_date"`
+	CalDue       string                 `json:"cal_due"`
+	WarnDays     int                    `json:"warn_days"`
+	Location     string                 `json:"location"`
+	Notes        string                 `json:"notes"`
+	Attachments  []exportNoteAttachment `json:"attachments,omitempty"`
+	CreatedAt    string                 `json:"created_at"`
+	UpdatedAt    string                 `json:"updated_at"`
 }
 
 type exportRosterBlock struct {
@@ -432,6 +436,7 @@ func (s *Service) buildPersonalExport(u *User, includeShared bool, withBundlePat
 	}
 
 	// 6. Certs & Currency
+	certIDs := []int64{}
 	if rows, err := s.DB.Query(`
 		SELECT id, category, name, cert_number, issuer, issue_date, expiry_date, warn_days, notes,
 		       created_at, updated_at
@@ -448,9 +453,54 @@ func (s *Service) buildPersonalExport(u *User, includeShared bool, withBundlePat
 				&c.CreatedAt, &c.UpdatedAt,
 			); err == nil {
 				payload.Certs = append(payload.Certs, c)
+				certIDs = append(certIDs, c.ID)
 			}
 		}
 		rows.Close()
+	}
+
+	// 6b. Cert Attachments metadata (+ binary file map for ZIP bundle)
+	totalCertAtts := 0
+	if len(certIDs) > 0 {
+		placeholders := make([]string, len(certIDs))
+		attArgs := make([]any, len(certIDs))
+		for i, id := range certIDs {
+			placeholders[i] = "?"
+			attArgs[i] = id
+		}
+		attQuery := fmt.Sprintf(`
+			SELECT id, cert_id, orig_name, stored_name, mime_type, size_bytes, created_at
+			FROM cert_attachments
+			WHERE cert_id IN (%s)
+			ORDER BY id ASC`, strings.Join(placeholders, ","))
+		if rows, err := s.DB.Query(attQuery, attArgs...); err == nil {
+			byCert := map[int64][]exportNoteAttachment{}
+			for rows.Next() {
+				var a exportNoteAttachment
+				var certID int64
+				var storedName string
+				if rows.Scan(&a.ID, &certID, &a.OrigName, &storedName, &a.MimeType, &a.SizeBytes, &a.CreatedAt) == nil {
+					if withBundlePaths && s.AttachmentsDir != "" && storedName != "" && filepath.Base(storedName) == storedName {
+						diskPath := filepath.Join(s.AttachmentsDir, storedName)
+						if st, err := os.Stat(diskPath); err == nil && !st.IsDir() {
+							a.BundlePath = fmt.Sprintf("attachments/cert_%d_%s", a.ID, sanitizeBundleFilePart(a.OrigName))
+							bundledFiles = append(bundledFiles, bundledAttachmentFile{
+								BundlePath: a.BundlePath,
+								DiskPath:   diskPath,
+							})
+						}
+					}
+					byCert[certID] = append(byCert[certID], a)
+					totalCertAtts++
+				}
+			}
+			rows.Close()
+			for i := range payload.Certs {
+				if list, ok := byCert[payload.Certs[i].ID]; ok {
+					payload.Certs[i].Attachments = list
+				}
+			}
+		}
 	}
 
 	// 7. Tooling (personal + user's own contributions; optionally all org-shared tools)
@@ -460,6 +510,7 @@ func (s *Service) buildPersonalExport(u *User, includeShared bool, withBundlePat
 		toolsWhere = "(t.user_id = ? OR t.org_id IN (SELECT org_id FROM organization_members WHERE user_id = ?))"
 		toolsArgs = append(toolsArgs, u.ID)
 	}
+	toolIDs := []int64{}
 	if rows, err := s.DB.Query(`
 		SELECT t.id, t.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''),
 		       COALESCE(NULLIF(au.full_name, ''), au.username, ''),
@@ -487,9 +538,54 @@ func (s *Service) buildPersonalExport(u *User, includeShared bool, withBundlePat
 					tl.Author = ""
 				}
 				payload.Tooling = append(payload.Tooling, tl)
+				toolIDs = append(toolIDs, tl.ID)
 			}
 		}
 		rows.Close()
+	}
+
+	// 7b. Tool Attachments metadata (+ binary file map for ZIP bundle)
+	totalToolAtts := 0
+	if len(toolIDs) > 0 {
+		placeholders := make([]string, len(toolIDs))
+		attArgs := make([]any, len(toolIDs))
+		for i, id := range toolIDs {
+			placeholders[i] = "?"
+			attArgs[i] = id
+		}
+		attQuery := fmt.Sprintf(`
+			SELECT id, tool_id, orig_name, stored_name, mime_type, size_bytes, created_at
+			FROM tool_attachments
+			WHERE tool_id IN (%s)
+			ORDER BY id ASC`, strings.Join(placeholders, ","))
+		if rows, err := s.DB.Query(attQuery, attArgs...); err == nil {
+			byTool := map[int64][]exportNoteAttachment{}
+			for rows.Next() {
+				var a exportNoteAttachment
+				var toolID int64
+				var storedName string
+				if rows.Scan(&a.ID, &toolID, &a.OrigName, &storedName, &a.MimeType, &a.SizeBytes, &a.CreatedAt) == nil {
+					if withBundlePaths && s.AttachmentsDir != "" && storedName != "" && filepath.Base(storedName) == storedName {
+						diskPath := filepath.Join(s.AttachmentsDir, storedName)
+						if st, err := os.Stat(diskPath); err == nil && !st.IsDir() {
+							a.BundlePath = fmt.Sprintf("attachments/tool_%d_%s", a.ID, sanitizeBundleFilePart(a.OrigName))
+							bundledFiles = append(bundledFiles, bundledAttachmentFile{
+								BundlePath: a.BundlePath,
+								DiskPath:   diskPath,
+							})
+						}
+					}
+					byTool[toolID] = append(byTool[toolID], a)
+					totalToolAtts++
+				}
+			}
+			rows.Close()
+			for i := range payload.Tooling {
+				if list, ok := byTool[payload.Tooling[i].ID]; ok {
+					payload.Tooling[i].Attachments = list
+				}
+			}
+		}
 	}
 
 	// 8. Roster shift types & scheduled days
@@ -539,7 +635,9 @@ func (s *Service) buildPersonalExport(u *User, includeShared bool, withBundlePat
 		Notes:            len(payload.Notes),
 		NoteAttachments:  totalAtts,
 		Certs:            len(payload.Certs),
+		CertAttachments:  totalCertAtts,
 		Tooling:          len(payload.Tooling),
+		ToolAttachments:  totalToolAtts,
 		RosterShiftTypes: len(payload.Roster.ShiftTypes),
 		RosterDays:       len(payload.Roster.Days),
 		Organizations:    len(payload.Organizations),

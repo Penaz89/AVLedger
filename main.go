@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"avledger/internal/attach"
 	"avledger/internal/auth"
 	"avledger/internal/backup"
 	"avledger/internal/certs"
@@ -31,7 +32,7 @@ import (
 
 // AppVersion is the single source of truth for UI labels, cache-busting, SW cache version, and /api/health.
 // Can also be overridden at build time via: go build -ldflags="-X main.AppVersion=x.y.z"
-var AppVersion = "4.1.0"
+var AppVersion = "4.1.1"
 
 //go:embed all:web
 var webFS embed.FS
@@ -68,13 +69,18 @@ func main() {
 	notesSvc := notes.NewService(conn, authSvc)
 	notesSvc.AttachmentsDir = cfg.AttachmentsDir
 	notesSvc.MaxAttachmentBytes = int64(cfg.MaxAttachmentMB) << 20
-	notesSvc.PruneOrphanFiles()
-	authSvc.OnUserDeleted = notesSvc.PruneOrphanFiles
 	certsSvc := certs.NewService(conn, authSvc)
+	certsSvc.AttachmentsDir = cfg.AttachmentsDir
+	certsSvc.MaxAttachmentBytes = int64(cfg.MaxAttachmentMB) << 20
 	toolingSvc := tooling.NewService(conn, authSvc)
+	toolingSvc.AttachmentsDir = cfg.AttachmentsDir
+	toolingSvc.MaxAttachmentBytes = int64(cfg.MaxAttachmentMB) << 20
+	pruneOrphans := func() { attach.PruneOrphanFiles(conn, cfg.AttachmentsDir) }
+	pruneOrphans()
+	authSvc.OnUserDeleted = pruneOrphans
 	rosterSvc := roster.NewService(conn, authSvc)
 	orgsSvc := orgs.NewService(conn, authSvc)
-	orgsSvc.OnOrgDeleted = notesSvc.PruneOrphanFiles
+	orgsSvc.OnOrgDeleted = pruneOrphans
 	hubSvc := hub.NewService(conn, authSvc, logbookSvc, notesSvc, certsSvc, toolingSvc, rosterSvc, orgsSvc)
 	backupSvc := backup.NewService(conn, authSvc, backup.Options{
 		DBPath:        cfg.DBPath,

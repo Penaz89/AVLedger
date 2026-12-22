@@ -10,13 +10,16 @@ import (
 	"strings"
 	"time"
 
+	"avledger/internal/attach"
 	"avledger/internal/auth"
 	"avledger/internal/search"
 )
 
 type Service struct {
-	DB   *sql.DB
-	Auth *auth.Service
+	DB                 *sql.DB
+	Auth               *auth.Service
+	AttachmentsDir     string
+	MaxAttachmentBytes int64
 }
 
 func NewService(db *sql.DB, authSvc *auth.Service) *Service {
@@ -29,6 +32,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/tooling/{id}", s.Auth.RequireAuthModule("tooling", s.handleUpdate))
 	mux.HandleFunc("POST /api/tooling/{id}/calibrate", s.Auth.RequireAuthModule("tooling", s.handleCalibrate))
 	mux.HandleFunc("DELETE /api/tooling/{id}", s.Auth.RequireAuthModule("tooling", s.handleDelete))
+	mux.HandleFunc("POST /api/tooling/{id}/attachments", s.Auth.RequireAuthModule("tooling", s.handleUploadAttachment))
+	mux.HandleFunc("GET /api/tooling/attachments/{attId}", s.Auth.RequireAuthModule("tooling", s.handleServeAttachment))
+	mux.HandleFunc("DELETE /api/tooling/attachments/{attId}", s.Auth.RequireAuthModule("tooling", s.handleDeleteAttachment))
 }
 
 func todayMidnightUTC() time.Time {
@@ -224,6 +230,22 @@ func (s *Service) queryVisibleTools(userID int64, isAdmin bool) ([]Tool, error) 
 		t.DaysLeft, t.Status = computeStatus(t.CalDue, t.WarnDays)
 		list = append(list, t)
 	}
+	rows.Close()
+
+	if len(list) > 0 {
+		ids := make([]int64, len(list))
+		for i := range list {
+			ids[i] = list[i].ID
+		}
+		attMap := s.loadAttachmentsByToolIDs(ids)
+		for i := range list {
+			if atts := attMap[list[i].ID]; atts != nil {
+				list[i].Attachments = atts
+			} else {
+				list[i].Attachments = []Attachment{}
+			}
+		}
+	}
 	return list, nil
 }
 
@@ -293,10 +315,15 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if len(searchTokens) > 0 {
-			if !search.MatchFields(searchTokens, "",
+			fields := make([]string, 0, 11+len(t.Attachments))
+			fields = append(fields,
 				t.Name, t.PartNumber, t.SerialNumber, t.ToolID, t.MeasureRange, t.Location, t.Notes,
 				t.OrgName, t.OrgCode, t.AuthorName, t.Category,
-			) {
+			)
+			for _, a := range t.Attachments {
+				fields = append(fields, a.OrigName)
+			}
+			if !search.MatchFields(searchTokens, "", fields...) {
 				continue
 			}
 		}
@@ -304,10 +331,12 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tools":           filtered,
-		"summary":         scopeSum,
-		"overall_summary": overallSum,
-		"orgs":            s.listUserOrgs(u.ID),
+		"tools":                    filtered,
+		"summary":                  scopeSum,
+		"overall_summary":          overallSum,
+		"orgs":                     s.listUserOrgs(u.ID),
+		"max_attachment_mb":        attach.EffectiveMaxMB(s.MaxAttachmentBytes),
+		"max_attachments_per_tool": attach.MaxAttachmentsPerItem,
 	})
 }
 
@@ -358,6 +387,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 	in.CanEdit = true
 	in.CanManage = true
 	in.DaysLeft, in.Status = computeStatus(in.CalDue, in.WarnDays)
+	in.Attachments = []Attachment{}
 	in.CreatedAt = now
 	in.UpdatedAt = now
 	writeJSON(w, http.StatusCreated, map[string]any{"tool": in})
@@ -432,6 +462,11 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	in.CanEdit = true
 	in.CanManage = true
 	in.DaysLeft, in.Status = computeStatus(in.CalDue, in.WarnDays)
+	if atts := s.loadAttachmentsByToolIDs([]int64{id})[id]; atts != nil {
+		in.Attachments = atts
+	} else {
+		in.Attachments = []Attachment{}
+	}
 	in.UpdatedAt = now
 	writeJSON(w, http.StatusOK, map[string]any{"tool": in})
 }
@@ -515,6 +550,7 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	files := s.collectToolAttachmentFiles(id)
 	res, err := s.DB.Exec(`DELETE FROM user_tools WHERE id = ?`, id)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore eliminazione strumento")
@@ -525,6 +561,7 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	attach.RemoveStoredFiles(s.AttachmentsDir, files)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 

@@ -252,18 +252,20 @@ type searchToolItem struct {
 	ToolID       string `json:"tool_id"`
 	CalDue       string `json:"cal_due"`
 	Location     string `json:"location"`
-	OrgID        *int64 `json:"org_id"`
-	OrgCode      string `json:"org_code,omitempty"`
-	OrgName      string `json:"org_name,omitempty"`
+	OrgID             *int64 `json:"org_id"`
+	OrgCode           string `json:"org_code,omitempty"`
+	OrgName           string `json:"org_name,omitempty"`
+	MatchedAttachment string `json:"matched_attachment,omitempty"`
 }
 
 type searchCertItem struct {
-	ID         int64  `json:"id"`
-	Category   string `json:"category"`
-	Name       string `json:"name"`
-	CertNumber string `json:"cert_number"`
-	Issuer     string `json:"issuer"`
-	ExpiryDate string `json:"expiry_date"`
+	ID                int64  `json:"id"`
+	Category          string `json:"category"`
+	Name              string `json:"name"`
+	CertNumber        string `json:"cert_number"`
+	Issuer            string `json:"issuer"`
+	ExpiryDate        string `json:"expiry_date"`
+	MatchedAttachment string `json:"matched_attachment,omitempty"`
 }
 
 type searchRosterItem struct {
@@ -366,16 +368,29 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		// 3. Tooling (personal + accessible orgs)
+		// 3. Tooling (personal + accessible orgs, including attachment filenames)
 		if modOn("tooling") {
+			tAttAnyWhere, tAttAnyArgs := search.BuildAnyTokenSQL(tokens, "ta.orig_name")
+			tAttAllWhere, tAttAllArgs := search.BuildSQLWhere(tokens, []string{"ta.orig_name"}, "")
 			toolWhere, toolArgs := search.BuildSQLWhere(tokens, []string{
 				"t.name", "t.part_number", "t.serial_number", "t.tool_id", "t.location", "t.measure_range", "t.notes",
 				"COALESCE(o.name, '')", "COALESCE(o.code, '')",
-			}, "")
-			toolParams := append([]any{u.ID, u.ID}, toolArgs...)
+			}, "", `EXISTS (SELECT 1 FROM tool_attachments ta WHERE ta.tool_id = t.id AND ta.orig_name LIKE ? ESCAPE '\')`)
+			toolParams := make([]any, 0, len(tAttAnyArgs)+len(tAttAllArgs)+2+len(toolArgs))
+			toolParams = append(toolParams, tAttAnyArgs...)
+			toolParams = append(toolParams, tAttAllArgs...)
+			toolParams = append(toolParams, u.ID, u.ID)
+			toolParams = append(toolParams, toolArgs...)
 			if rows, err := s.DB.Query(`
 				SELECT t.id, t.category, t.name, t.part_number, t.serial_number, t.tool_id, t.cal_due, t.location,
-				       t.org_id, COALESCE(o.code, ''), COALESCE(o.name, '')
+				       t.org_id, COALESCE(o.code, ''), COALESCE(o.name, ''),
+				       COALESCE((
+				           SELECT ta.orig_name
+				           FROM tool_attachments ta
+				           WHERE ta.tool_id = t.id AND `+tAttAnyWhere+`
+				           ORDER BY CASE WHEN `+tAttAllWhere+` THEN 0 ELSE 1 END, ta.id ASC
+				           LIMIT 1
+				       ), '')
 				FROM user_tools t
 				LEFT JOIN organizations o ON o.id = t.org_id
 				LEFT JOIN organization_members mym ON mym.org_id = t.org_id AND mym.user_id = ?
@@ -388,7 +403,7 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 				for rows.Next() {
 					var it searchToolItem
 					var orgID sql.NullInt64
-					if rows.Scan(&it.ID, &it.Category, &it.Name, &it.PartNumber, &it.SerialNumber, &it.ToolID, &it.CalDue, &it.Location, &orgID, &it.OrgCode, &it.OrgName) == nil {
+					if rows.Scan(&it.ID, &it.Category, &it.Name, &it.PartNumber, &it.SerialNumber, &it.ToolID, &it.CalDue, &it.Location, &orgID, &it.OrgCode, &it.OrgName, &it.MatchedAttachment) == nil {
 						if orgID.Valid {
 							v := orgID.Int64
 							it.OrgID = &v
@@ -400,24 +415,37 @@ func (s *Service) handleSearch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		// 4. Certs & Currency (user-owned)
+		// 4. Certs & Currency (user-owned, including attachment filenames)
 		if modOn("certs") {
+			cAttAnyWhere, cAttAnyArgs := search.BuildAnyTokenSQL(tokens, "ca.orig_name")
+			cAttAllWhere, cAttAllArgs := search.BuildSQLWhere(tokens, []string{"ca.orig_name"}, "")
 			certWhere, certArgs := search.BuildSQLWhere(tokens, []string{
-				"name", "cert_number", "issuer", "category", "notes",
-			}, "")
-			certParams := append([]any{u.ID}, certArgs...)
+				"c.name", "c.cert_number", "c.issuer", "c.category", "c.notes",
+			}, "", `EXISTS (SELECT 1 FROM cert_attachments ca WHERE ca.cert_id = c.id AND ca.orig_name LIKE ? ESCAPE '\')`)
+			certParams := make([]any, 0, len(cAttAnyArgs)+len(cAttAllArgs)+1+len(certArgs))
+			certParams = append(certParams, cAttAnyArgs...)
+			certParams = append(certParams, cAttAllArgs...)
+			certParams = append(certParams, u.ID)
+			certParams = append(certParams, certArgs...)
 			if rows, err := s.DB.Query(`
-				SELECT id, category, name, cert_number, issuer, expiry_date
-				FROM user_certs
-				WHERE user_id = ?
+				SELECT c.id, c.category, c.name, c.cert_number, c.issuer, c.expiry_date,
+				       COALESCE((
+				           SELECT ca.orig_name
+				           FROM cert_attachments ca
+				           WHERE ca.cert_id = c.id AND `+cAttAnyWhere+`
+				           ORDER BY CASE WHEN `+cAttAllWhere+` THEN 0 ELSE 1 END, ca.id ASC
+				           LIMIT 1
+				       ), '')
+				FROM user_certs c
+				WHERE c.user_id = ?
 				  AND `+certWhere+`
-				ORDER BY expiry_date ASC, name ASC
+				ORDER BY c.expiry_date ASC, c.name ASC
 				LIMIT 6`,
 				certParams...,
 			); err == nil {
 				for rows.Next() {
 					var it searchCertItem
-					if rows.Scan(&it.ID, &it.Category, &it.Name, &it.CertNumber, &it.Issuer, &it.ExpiryDate) == nil {
+					if rows.Scan(&it.ID, &it.Category, &it.Name, &it.CertNumber, &it.Issuer, &it.ExpiryDate, &it.MatchedAttachment) == nil {
 						certItems = append(certItems, it)
 					}
 				}

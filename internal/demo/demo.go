@@ -168,18 +168,20 @@ func (s *Service) Reset() error {
 	// Collect existing physical attachment filenames owned by demo so we can delete them cleanly after commit
 	var oldAttachmentFiles []string
 	if s.Opts.AttachmentsDir != "" {
-		if rows, err := tx.Query(`
-			SELECT na.stored_name
-			FROM note_attachments na
-			JOIN user_notes n ON n.id = na.note_id
-			WHERE n.user_id = ?`, demoID); err == nil {
-			for rows.Next() {
-				var name string
-				if rows.Scan(&name) == nil && name != "" {
-					oldAttachmentFiles = append(oldAttachmentFiles, name)
+		for _, q := range []string{
+			`SELECT na.stored_name FROM note_attachments na JOIN user_notes n ON n.id = na.note_id WHERE n.user_id = ?`,
+			`SELECT ca.stored_name FROM cert_attachments ca JOIN user_certs c ON c.id = ca.cert_id WHERE c.user_id = ?`,
+			`SELECT ta.stored_name FROM tool_attachments ta JOIN user_tools t ON t.id = ta.tool_id WHERE t.user_id = ?`,
+		} {
+			if rows, err := tx.Query(q, demoID); err == nil {
+				for rows.Next() {
+					var name string
+					if rows.Scan(&name) == nil && name != "" {
+						oldAttachmentFiles = append(oldAttachmentFiles, name)
+					}
 				}
+				rows.Close()
 			}
-			rows.Close()
 		}
 	}
 
@@ -436,13 +438,44 @@ func (s *Service) Reset() error {
 		{"TRAINING", "EWIS Group 1 & 2 Recurrent", "EWIS-2024-091", "Part-145 Training", dDaysFromNow(-705), dDaysFromNow(25), 60},
 		{"BADGE", "Airport Airside Badge", "FCO-AIR-0821", "ADR Security", dDaysFromNow(-180), dDaysFromNow(185), 45},
 	}
-	for _, c := range certs {
-		if _, err := tx.Exec(`
+	var firstCertID int64
+	for i, c := range certs {
+		res, err := tx.Exec(`
 			INSERT INTO user_certs (user_id, category, name, cert_number, issuer, issue_date, expiry_date, warn_days, notes)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, '')`,
 			demoID, c.cat, c.name, c.num, c.issuer, c.issue, c.exp, c.warn,
-		); err != nil {
+		)
+		if err != nil {
 			return err
+		}
+		if i == 0 {
+			firstCertID, _ = res.LastInsertId()
+		}
+	}
+
+	if s.Opts.AttachmentsDir != "" && firstCertID > 0 {
+		if err := os.MkdirAll(s.Opts.AttachmentsDir, 0o750); err != nil {
+			return fmt.Errorf("create demo attachments dir: %w", err)
+		}
+		certPDF := buildDemoCertPDF()
+		stored := fmt.Sprintf("demo_c%d_%s.pdf", firstCertID, demoRandHex(8))
+		finalPath := filepath.Join(s.Opts.AttachmentsDir, stored)
+		tmpPath := finalPath + ".tmp"
+		if err := os.WriteFile(tmpPath, certPDF, 0o640); err != nil {
+			return fmt.Errorf("write demo cert attachment: %w", err)
+		}
+		if err := os.Rename(tmpPath, finalPath); err != nil {
+			_ = os.Remove(tmpPath)
+			return fmt.Errorf("finalize demo cert attachment: %w", err)
+		}
+		newWrittenFiles = append(newWrittenFiles, finalPath)
+		nowTS := now.Format("2006-01-02 15:04:05")
+		if _, err := tx.Exec(`
+			INSERT INTO cert_attachments (cert_id, user_id, orig_name, stored_name, mime_type, size_bytes, created_at)
+			VALUES (?, ?, ?, ?, 'application/pdf', ?, ?)`,
+			firstCertID, demoID, "EASA_Part66_AML_Sample_DEMO.pdf", stored, int64(len(certPDF)), nowTS,
+		); err != nil {
+			return fmt.Errorf("insert demo cert attachment: %w", err)
 		}
 	}
 
@@ -456,13 +489,44 @@ func (s *Service) Reset() error {
 		{"ELECTRICAL", "Fluke 87V Industrial Multimeter", "FLUKE-87V", "SN-44901", "DMM-007", "0–1000V / 10A", dDaysFromNow(-90), dDaysFromNow(275), 30, "Avionics Box"},
 		{"PRESSURE", "Digital Tire Pressure Gauge", "TPG-300D", "SN-19204", "PG-021", "0–300 PSI", dDaysFromNow(-347), dDaysFromNow(18), 30, "Line Van #2"},
 	}
-	for _, tl := range tools {
-		if _, err := tx.Exec(`
+	var firstToolID int64
+	for i, tl := range tools {
+		res, err := tx.Exec(`
 			INSERT INTO user_tools (user_id, category, name, part_number, serial_number, tool_id, measure_range, cal_date, cal_due, warn_days, location, notes)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')`,
 			demoID, tl.cat, tl.name, tl.pn, tl.sn, tl.tid, tl.rng, tl.cdate, tl.cdue, tl.warn, tl.loc,
-		); err != nil {
+		)
+		if err != nil {
 			return err
+		}
+		if i == 0 {
+			firstToolID, _ = res.LastInsertId()
+		}
+	}
+
+	if s.Opts.AttachmentsDir != "" && firstToolID > 0 {
+		if err := os.MkdirAll(s.Opts.AttachmentsDir, 0o750); err != nil {
+			return fmt.Errorf("create demo attachments dir: %w", err)
+		}
+		calPDF := buildDemoCalCertPDF()
+		stored := fmt.Sprintf("demo_t%d_%s.pdf", firstToolID, demoRandHex(8))
+		finalPath := filepath.Join(s.Opts.AttachmentsDir, stored)
+		tmpPath := finalPath + ".tmp"
+		if err := os.WriteFile(tmpPath, calPDF, 0o640); err != nil {
+			return fmt.Errorf("write demo tool attachment: %w", err)
+		}
+		if err := os.Rename(tmpPath, finalPath); err != nil {
+			_ = os.Remove(tmpPath)
+			return fmt.Errorf("finalize demo tool attachment: %w", err)
+		}
+		newWrittenFiles = append(newWrittenFiles, finalPath)
+		nowTS := now.Format("2006-01-02 15:04:05")
+		if _, err := tx.Exec(`
+			INSERT INTO tool_attachments (tool_id, user_id, orig_name, stored_name, mime_type, size_bytes, created_at)
+			VALUES (?, ?, ?, ?, 'application/pdf', ?, ?)`,
+			firstToolID, demoID, "Stahlwille_730N20_CalCert_DEMO.pdf", stored, int64(len(calPDF)), nowTS,
+		); err != nil {
+			return fmt.Errorf("insert demo tool attachment: %w", err)
 		}
 	}
 

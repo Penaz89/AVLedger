@@ -173,6 +173,47 @@ func TestGlobalSearchAcrossModulesAndIsolation(t *testing.T) {
 		t.Fatalf("expected only shared attachment match for tech2, got %+v", attRes2.Notes)
 	}
 
+	// Global search also matches Cert & Tool attachment filenames with strict isolation
+	var certID, sharedToolID int64
+	_ = conn.QueryRow(`SELECT id FROM user_certs WHERE name = 'EC-MTD Ramp Auth'`).Scan(&certID)
+	_ = conn.QueryRow(`SELECT id FROM user_tools WHERE name = 'EC-MTD Axle Wrench'`).Scan(&sharedToolID)
+	_, _ = conn.Exec(`INSERT INTO cert_attachments (cert_id, user_id, orig_name, stored_name, mime_type, size_bytes) VALUES (?, ?, 'AML_ENAC_Private.pdf', 'c1.pdf', 'application/pdf', 120)`, certID, adminID)
+	_, _ = conn.Exec(`INSERT INTO tool_attachments (tool_id, user_id, orig_name, stored_name, mime_type, size_bytes) VALUES (?, ?, 'CalCert_ISO9001_Shared.pdf', 't1.pdf', 'application/pdf', 120)`, sharedToolID, adminID)
+
+	r = do(adminCk, "GET", "/api/hub/search?q=AML_ENAC", "")
+	var certAttRes struct {
+		Certs []struct {
+			ID                int64  `json:"id"`
+			MatchedAttachment string `json:"matched_attachment"`
+		} `json:"certs"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&certAttRes)
+	r.Body.Close()
+	if len(certAttRes.Certs) != 1 || certAttRes.Certs[0].MatchedAttachment != "AML_ENAC_Private.pdf" {
+		t.Fatalf("expected cert attachment match for admin, got %+v", certAttRes.Certs)
+	}
+
+	r = do(tech2Ck, "GET", "/api/hub/search?q=AML_ENAC", "")
+	certAttRes.Certs = nil
+	_ = json.NewDecoder(r.Body).Decode(&certAttRes)
+	r.Body.Close()
+	if len(certAttRes.Certs) != 0 {
+		t.Fatalf("expected strict isolation on private cert attachment for tech2, got %+v", certAttRes.Certs)
+	}
+
+	r = do(tech2Ck, "GET", "/api/hub/search?q=CalCert_ISO9001", "")
+	var toolAttRes struct {
+		Tooling []struct {
+			ID                int64  `json:"id"`
+			MatchedAttachment string `json:"matched_attachment"`
+		} `json:"tooling"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&toolAttRes)
+	r.Body.Close()
+	if len(toolAttRes.Tooling) != 1 || toolAttRes.Tooling[0].ID != sharedToolID || toolAttRes.Tooling[0].MatchedAttachment != "CalCert_ISO9001_Shared.pdf" {
+		t.Fatalf("expected shared tool attachment match for tech2, got %+v", toolAttRes.Tooling)
+	}
+
 	// Add a decoy ATA 27 logbook entry containing "320 psi" to ensure smart "ATA 32" does not false-match it
 	r = do(adminCk, "POST", "/api/logbook/entries", `{"date":"2026-12-09","reg_marks":"EC-MTD","aircraft_type":"A320","ata":"27","task_detail":"Flight control pressure 320 psi check"}`)
 	r.Body.Close()

@@ -1,20 +1,31 @@
 package certs
 
+type Attachment struct {
+	ID        int64  `json:"id"`
+	CertID    int64  `json:"cert_id"`
+	OrigName  string `json:"orig_name"`
+	MimeType  string `json:"mime_type"`
+	SizeBytes int64  `json:"size_bytes"`
+	IsImage   bool   `json:"is_image"`
+	CreatedAt string `json:"created_at"`
+}
+
 type Cert struct {
-	ID         int64  `json:"id"`
-	UserID     int64  `json:"user_id"`
-	Category   string `json:"category"` // LICENCE | AUTH | TRAINING | AIRSIDE | MEDICAL | OTHER
-	Name       string `json:"name"`
-	CertNumber string `json:"cert_number"`
-	Issuer     string `json:"issuer"`
-	IssueDate  string `json:"issue_date"`  // YYYY-MM-DD (optional)
-	ExpiryDate string `json:"expiry_date"` // YYYY-MM-DD (required)
-	WarnDays   int    `json:"warn_days"`
-	Notes      string `json:"notes"`
-	DaysLeft   int    `json:"days_left"`
-	Status     string `json:"status"` // OK | WARN | EXPIRED
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	ID          int64        `json:"id"`
+	UserID      int64        `json:"user_id"`
+	Category    string       `json:"category"` // LICENCE | AUTH | TRAINING | AIRSIDE | MEDICAL | OTHER
+	Name        string       `json:"name"`
+	CertNumber  string       `json:"cert_number"`
+	Issuer      string       `json:"issuer"`
+	IssueDate   string       `json:"issue_date"`  // YYYY-MM-DD (optional)
+	ExpiryDate  string       `json:"expiry_date"` // YYYY-MM-DD (required)
+	WarnDays    int          `json:"warn_days"`
+	Notes       string       `json:"notes"`
+	DaysLeft    int          `json:"days_left"`
+	Status      string       `json:"status"` // OK | WARN | EXPIRED
+	Attachments []Attachment `json:"attachments"`
+	CreatedAt   string       `json:"created_at"`
+	UpdatedAt   string       `json:"updated_at"`
 }
 
 type Summary struct {

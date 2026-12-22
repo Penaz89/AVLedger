@@ -54,7 +54,7 @@
 | 📥 | **AMOS & Universal CSV Import** | Native 2-step dry-run importer tailored for **Swiss-AS AMOS Experience Reports** (auto-skipping banners/footers, parsing `HH:MM`, sub-ATA, `AC`/`AC Type`) plus custom column mapping. |
 | 📄 | **Pure-Go Vector PDFs & In-App Viewer** | Built-in PDF 1.4 generator for **Part-66 Maintenance Experience Record** (A4 Landscape, standard 11-col or 10-col personal layout), **3 self-declared Personal Experience Cover Sheets** (standalone or prepended as Page 1 in `EN`/`IT`/`ES`), and **trilingual Monthly Roster Timesheets**, paired with an embedded self-hosted **PDF.js multi-page lightbox** (native pinch-to-zoom, double-tap, 90° schematic rotation, 1-tap download) so PDFs never kick you out of the PWA. |
 | 👥 | **Multi-Airline Organizations** | Guild-style teams for engineers across multiple airlines/stations to collaborate on shared **Notes & Ref** boards and **Tooling** cribs while keeping personal items private. |
-| 🔎 | **Smart Multi-Word Global Search (`Ctrl+K`)** | Instant **multi-word AND** command palette across Logbook, Notes & Ref (including **attachment filenames**), Tooling, Certs, Roster, ATA 100 chapters, and Utilities — supports cross-field queries (e.g. `A320 torque`), `"quoted exact phrases"`, smart `ATA XX` chapter matching, and automatic multi-term highlighting when opening matched notes. |
+| 🔎 | **Smart Multi-Word Global Search (`Ctrl+K`)** | Instant **multi-word AND** command palette across Logbook, Notes & Ref, Tooling, Certs (including **attachment filenames** across all three), Roster, ATA 100 chapters, and Utilities — supports cross-field queries (e.g. `A320 torque`), `"quoted exact phrases"`, smart `ATA XX` chapter matching, and automatic multi-term highlighting when opening matched notes. |
 | 🌐 | **Trilingual (`EN` / `IT` / `ES`)** | 1-tap 3-flag switcher across every module, command palette, default Roster shift types, built-in Markdown guide, and Roster PDFs. |
 | 🛡️ | **Hardened Security, Optional 2FA & Zero-CDN GDPR** | Multi-arch (`amd64`/`arm64`) Alpine image (`10001:10001`, `read_only` rootfs, `cap_drop: [ALL]`), **strict CSP (`script-src 'self'`)**, `Permissions-Policy`, `COOP`, conditional HSTS, **100% zero external CDNs** (self-hosted Inter & JetBrains Mono fonts + PDF.js), **optional pure-Go 2FA (TOTP Authenticator + SVG QR + 8 recovery codes)**, **Active Sessions & Remote Logout**, **4-mode self-registration** with GDPR consent, built-in trilingual **Privacy & Data Notice**, and **self-service Account Deletion** (Art. 17). |
 
@@ -97,8 +97,8 @@ Designed primarily for **one-handed smartphone use on the ramp** — switch betw
 | **`MOD-02`** | **UTILITIES** | `/tools` | Torque & Crowfoot (`+ Drag`), converters & **Refuel Uplift Check**, N₂ tire compensation (`Loaded/Unloaded ±4%`), Hardware/Drill/Socket (`AN/NAS`) & Avionics (`AWG`, Ohm, `M39029`) |
 | **`MOD-03`** | **MEL & DD** | `/mel` | MEL rectification expiry calculator (Cat A/B/C/D) & Deferred Defects expiry calculator (60-day standard / custom) with dual UTC/Local clocks |
 | **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** notes (interactive checklists, tables, **photo & PDF attachments**, **inter-note hyperlinks & backlinks**, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook drafts |
-| **`MOD-05`** | **CERTS & CURRENCY** | `/certs` | Part-66 AML & recurrent training tracker (HF, EWIS, FTS, badges) + live EASA **6-in-24 month recency** from Logbook |
-| **`MOD-06`** | **TOOLING** | `/tooling` | Personal & organization-shared calibrated tools inventory (torque wrenches, gauges, multimeters) with `DO NOT USE` expiry alerts & 1-click Work Order copy |
+| **`MOD-05`** | **CERTS & CURRENCY** | `/certs` | Part-66 AML & recurrent training tracker (HF, EWIS, FTS, badges) with **inline PDF & photo attachments** + live EASA **6-in-24 month recency** from Logbook |
+| **`MOD-06`** | **TOOLING** | `/tooling` | Personal & organization-shared calibrated tools inventory (torque wrenches, gauges, multimeters) with **calibration certificate PDF/photo attachments**, `DO NOT USE` expiry alerts & 1-click Work Order copy |
 | **`MOD-07`** | **ROSTER** | `/roster` | Multi-shift Supershift-style calendar (e.g. `Day + Overtime` same day), localized default shift types (`IT`/`EN`/`ES`), auto-calculated hours, `5-5`/`7-7` presets, hourly rates & earnings, **trilingual monthly PDF timesheet** & `.ics` export |
 | **`MOD-08`** | **ORG / TEAM** | `/orgs` | Multi-airline guild organizations with Moderators & Leads, invite codes + live searchable username autocomplete onboarding, and shared **Notes & Ref** + **Tooling** spaces |
 | **`SYS`** | **ADMIN CONSOLE** | `/admin` | *Admin-only* control panel for Users, Approvals & Registration Invites, **Instance Modules policy**, Demo reset, SQLite Backup/Restore, and Organizations management |
@@ -141,9 +141,11 @@ Designed primarily for **one-handed smartphone use on the ramp** — switch betw
 
 ### `MOD-05` · CERTS & CURRENCY
 - 1-click AME presets (`Part-66 AML`, `Company Auth`, `Human Factors`, `EWIS`, `FTS`, `Continuation`, `Airport Badge`, `Run-Up / Towing`), custom warning thresholds, quick renewal (`+1 / +2 / +5 years`), and a **24-month ECAM recency timeline** automatically computed from your Logbook entries (overall & per aircraft type).
+- **PDF & Photo Certificate Portfolio**: Attach AML scans, EWIS/HF/FTS training certificates, Company Auth sheets, or airport badge photos directly to each entry (drag & drop, mobile camera, `Ctrl+V` screenshot paste, auto photo optimization, max `10 MB/file`). Open any attached PDF or photo in **1 tap** straight from the card using the in-app PDF.js / photo lightbox, search by attachment filename via `Ctrl+K`, and carry every file inside `.ZIP` migration bundles.
 
 ### `MOD-06` · TOOLING
 - **Personal & Team-Shared Cribs**: Choose at creation (or edit) whether a tool is **`🔒 Personal`** or **`👥 Shared`** with any of your organizations, with space filter pills, live Hub calibration alerts across shared tools, and role-aware edit/recalibrate/delete controls (Author, Org `LEAD`, or Admin).
+- **Calibration Certificate PDF & Photo Attachments**: Attach lab calibration certificates (PDF) or calibration sticker photos to personal or organization-shared tools (up to `10 MB/file`, drag & drop, camera, `Ctrl+V` paste). All Org teammates can preview and download shared calibration PDFs in 1 tap directly from the tool card, search tools by attachment filename in Tooling & `Ctrl+K`, and export/import personal attachments inside `.ZIP` migration bundles.
 - Track calibrated tools (`TORQUE`, `PRESSURE`, `ELECTRICAL`, `DIMENSIONAL`, `SPECIAL`) with `P/N`, `S/N`, `Tool ID`, range, location, `CAL DUE` countdown, quick recalibration (`+6M / +1Y / +2Y`), and **`COPY WO`** button formatting a ready-to-paste string for Work Orders.
 
 ### `MOD-07` · ROSTER
@@ -177,7 +179,7 @@ flowchart LR
     Client["Mobile PWA / Desktop Browser\n(Service Worker + Offline Cache)"] <-->|HTTPS| Proxy["Reverse Proxy\n(NPM / Traefik / Caddy)"]
     Proxy <-->|HTTP :8090| App["AVLedger Single Go Binary\n(Embedded UI · REST API · Pure-Go PDF)"]
     App <-->|WAL Mode| DB[("SQLite DB\n/app/data/avledger.db")]
-    App <-->|Photos & PDFs| Att["Note Attachments\n/app/data/attachments/"]
+    App <-->|Photos & PDFs| Att["Attachments\n/app/data/attachments/"]
     App -->|Scheduled VACUUM INTO| Bak["Hot Snapshots\n/app/data/backups/"]
 ```
 
@@ -261,7 +263,7 @@ go test -race -count=1 ./...
 | `BACKUP_DIR` | `<DB_PATH dir>/backups` | Directory for automatic & manual SQLite `VACUUM INTO` snapshots |
 | `BACKUP_INTERVAL_HOURS` | `24` | Automatic snapshot interval in hours (`0` to disable) |
 | `BACKUP_RETENTION_DAYS` | `14` | Days to retain automatic backups (manual snapshots are kept) |
-| `ATTACHMENTS_DIR` | `<DB_PATH dir>/attachments` | Directory storing note photo & PDF attachments (included in `.ZIP` migration bundles) |
+| `ATTACHMENTS_DIR` | `<DB_PATH dir>/attachments` | Directory storing photo & PDF attachments for Notes, Certs, and Tooling (included in `.ZIP` migration bundles) |
 | `MAX_ATTACHMENT_MB` | `10` | Maximum per-file attachment upload size in MB (`1`–`50`) |
 | `DEMO_ENABLED` | `false` | Disabled by default for private deployments; set to `true` to auto-seed the isolated `demo`/`demo` sandbox account (`false` blocks demo login, sessions, reset endpoint, and hides demo UI) |
 | `DEMO_RESET_HOURS` | `24` | Auto-reset interval in hours for the `demo` account (`0` to disable) |
@@ -277,9 +279,10 @@ go test -race -count=1 ./...
 ├── Dockerfile                  # Hardened multi-stage Alpine static build (non-root 10001:10001)
 ├── docker-compose.yml          # Hardened Portainer-ready stack (read_only, tmpfs, cap_drop, backups, demo)
 ├── internal/
+│   ├── attach/                 # Shared photo/PDF upload validation, atomic disk storage, safe streaming & unified orphan cleanup
 │   ├── auth/                   # SQLite sessions, Active Sessions & remote logout, two-tier Modular Hub policies, pure-Go 2FA TOTP & SVG QR, GDPR privacy & self-delete, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
 │   ├── backup/                 # Automatic SQLite VACUUM INTO backups, retention & 1-click live restore
-│   ├── certs/                  # Certificates/deadlines CRUD + 6/24M recency engine
+│   ├── certs/                  # Certificates/deadlines CRUD, photo/PDF attachments & 6/24M recency engine
 │   ├── config/                 # Environment variable loader
 │   ├── db/                     # SQLite WAL setup & idempotent auto-migrations
 │   ├── demo/                   # Managed demo sandbox seeder & automatic periodic reset
@@ -290,14 +293,14 @@ go test -race -count=1 ./...
 │   ├── pdf/                    # Pure-Go Logbook, Personal Part-66 Cover Sheet & Roster Monthly Timesheet PDF generators
 │   ├── roster/                 # Multi-shift calendar, rotations, overtime, earnings, PDF & .ics export
 │   ├── search/                 # Shared multi-word AND query parser, quoted exact phrases & smart ATA chapter matcher
-│   └── tooling/                # Personal & organization-shared calibrated tools inventory & recalibration API
+│   └── tooling/                # Personal & organization-shared calibrated tools inventory, calibration PDF/photo attachments & recalibration API
 └── web/                        # Embedded front-end assets (PWA manifest, Service Worker, icons, CSS, ES6 modules)
     ├── sw.js                   # Offline-ready PWA Service Worker (version-synced pre-cache & read-only API fallback)
     ├── css/                    # ECAM design tokens, shell & module styles
     ├── icons/                  # Favicon, Apple Touch Icon, PWA PNGs & wordmark
     ├── vendor/fonts/           # Self-hosted Inter & JetBrains Mono variable WOFF2 fonts (SIL OFL 1.1, zero CDN)
     ├── vendor/pdfjs/           # Self-hosted PDF.js legacy bundle & worker (Apache-2.0, zero CDN)
-    └── js/                     # theme_init, app, api, ata, i18n, markdown, pdf_viewer, privacy, search, tools_data & modules/ (hub..orgs, profile, admin)
+    └── js/                     # theme_init, app, api, ata, attachments, i18n, markdown, pdf_viewer, privacy, search, tools_data & modules/ (hub..orgs, profile, admin)
 ```
 
 **Adding a New Hub Module:**

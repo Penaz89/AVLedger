@@ -274,7 +274,7 @@ export function openGlobalSearch(ctx) {
             const idx = flatActions.length;
             flatActions.push({ route: 'tooling', params: { q: t.serial_number || t.name } });
             const orgPill = t.org_id ? `<span class="badge badge-org">👥 ${esc(t.org_code || t.org_name)}</span>` : '';
-            const meta = [t.serial_number ? `S/N ${t.serial_number}` : '', t.part_number ? `P/N ${t.part_number}` : '', t.location, t.cal_due ? `DUE ${formatDateIT(t.cal_due)}` : ''].filter(Boolean).join(' · ');
+            const meta = [t.serial_number ? `S/N ${t.serial_number}` : '', t.part_number ? `P/N ${t.part_number}` : '', t.location, t.cal_due ? `DUE ${formatDateIT(t.cal_due)}` : '', t.matched_attachment ? `📎 ${t.matched_attachment}` : ''].filter(Boolean).join(' · ');
             return `
                 <button type="button" class="gsearch-item" data-gs-idx="${idx}">
                     <span class="gsearch-item-icon">⚒</span>
@@ -292,7 +292,7 @@ export function openGlobalSearch(ctx) {
         pushSection(`✦ CERTS & CURRENCY (${certs.length})`, certs.map(c => {
             const idx = flatActions.length;
             flatActions.push({ route: 'certs', params: {} });
-            const meta = [c.cert_number, c.issuer, c.expiry_date ? `${L('Scad.', 'Exp.', 'Venc.')} ${formatDateIT(c.expiry_date)}` : ''].filter(Boolean).join(' · ');
+            const meta = [c.cert_number, c.issuer, c.expiry_date ? `${L('Scad.', 'Exp.', 'Venc.')} ${formatDateIT(c.expiry_date)}` : '', c.matched_attachment ? `📎 ${c.matched_attachment}` : ''].filter(Boolean).join(' · ');
             return `
                 <button type="button" class="gsearch-item" data-gs-idx="${idx}">
                     <span class="gsearch-item-icon">✦</span>

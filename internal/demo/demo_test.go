@@ -47,16 +47,18 @@ func TestDemoSeedAndResetPreservesOtherUsers(t *testing.T) {
 		t.Fatalf("demo user missing: %v", err)
 	}
 
-	var demoEntries, demoCerts, demoTools, demoNotes, demoAtts, demoRoster int
+	var demoEntries, demoCerts, demoTools, demoNotes, demoAtts, demoCertAtts, demoToolAtts, demoRoster int
 	var demoPay float64
 	_ = conn.QueryRow("SELECT COUNT(*) FROM logbook_entries WHERE user_id = ?", demoID).Scan(&demoEntries)
 	_ = conn.QueryRow("SELECT COUNT(*) FROM user_certs WHERE user_id = ?", demoID).Scan(&demoCerts)
 	_ = conn.QueryRow("SELECT COUNT(*) FROM user_tools WHERE user_id = ?", demoID).Scan(&demoTools)
 	_ = conn.QueryRow("SELECT COUNT(*) FROM user_notes WHERE user_id = ?", demoID).Scan(&demoNotes)
 	_ = conn.QueryRow("SELECT COUNT(*) FROM note_attachments WHERE user_id = ?", demoID).Scan(&demoAtts)
+	_ = conn.QueryRow("SELECT COUNT(*) FROM cert_attachments WHERE user_id = ?", demoID).Scan(&demoCertAtts)
+	_ = conn.QueryRow("SELECT COUNT(*) FROM tool_attachments WHERE user_id = ?", demoID).Scan(&demoToolAtts)
 	_ = conn.QueryRow("SELECT COUNT(*), COALESCE(SUM((hours + overtime_hours) * hourly_rate), 0) FROM user_roster_days WHERE user_id = ?", demoID).Scan(&demoRoster, &demoPay)
-	if demoEntries != 6 || demoCerts != 4 || demoTools != 3 || demoNotes != 4 || demoAtts != 3 || demoRoster != 62 || demoPay <= 0 {
-		t.Fatalf("unexpected demo seed counts: entries=%d certs=%d tools=%d notes=%d atts=%d roster=%d pay=%.2f", demoEntries, demoCerts, demoTools, demoNotes, demoAtts, demoRoster, demoPay)
+	if demoEntries != 6 || demoCerts != 4 || demoTools != 3 || demoNotes != 4 || demoAtts != 3 || demoCertAtts != 1 || demoToolAtts != 1 || demoRoster != 62 || demoPay <= 0 {
+		t.Fatalf("unexpected demo seed counts: entries=%d certs=%d tools=%d notes=%d atts=%d certAtts=%d toolAtts=%d roster=%d pay=%.2f", demoEntries, demoCerts, demoTools, demoNotes, demoAtts, demoCertAtts, demoToolAtts, demoRoster, demoPay)
 	}
 
 	// Verify inter-note hyperlinks exist across seeded demo notes
@@ -107,10 +109,10 @@ func TestDemoSeedAndResetPreservesOtherUsers(t *testing.T) {
 		t.Fatalf("expected 6 demo entries after reset, got %d", demoEntries)
 	}
 
-	// Old demo attachment files must have been pruned cleanly (3 new demo files + 1 admin file = 4 total)
+	// Old demo attachment files must have been pruned cleanly (5 new demo files: 3 note + 1 cert + 1 tool + 1 admin file = 6 total)
 	diskEntries, _ := os.ReadDir(attDir)
-	if len(diskEntries) != 4 {
-		t.Fatalf("expected 4 files in attDir after reset (3 demo + 1 admin), got %d", len(diskEntries))
+	if len(diskEntries) != 6 {
+		t.Fatalf("expected 6 files in attDir after reset (5 demo + 1 admin), got %d", len(diskEntries))
 	}
 	if _, err := os.Stat(adminAttPath); err != nil {
 		t.Fatalf("admin attachment file was touched by demo reset: %v", err)

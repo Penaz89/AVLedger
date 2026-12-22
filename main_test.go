@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"path"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -21,7 +23,10 @@ func TestVersionedAssetInjectionAndSWHeaders(t *testing.T) {
 	}{
 		{"index.html", ".html", "text/html"},
 		{"js/app.js", ".js", "application/javascript"},
+		{"js/attachments.js", ".js", "application/javascript"},
 		{"js/modules/admin.js", ".js", "application/javascript"},
+		{"js/modules/certs.js", ".js", "application/javascript"},
+		{"js/modules/tooling.js", ".js", "application/javascript"},
 		{"js/modules/notes.js", ".js", "application/javascript"},
 		{"js/modules/logbook.js", ".js", "application/javascript"},
 		{"js/modules/roster.js", ".js", "application/javascript"},
@@ -76,6 +81,7 @@ func TestVersionedAssetInjectionAndSWHeaders(t *testing.T) {
 		"js/tools_data.js",
 		"js/markdown.js",
 		"js/pdf_viewer.js",
+		"js/attachments.js",
 		"vendor/pdfjs/pdf.min.mjs",
 		"vendor/pdfjs/pdf.worker.min.mjs",
 		"vendor/pdfjs/LICENSE",
@@ -144,5 +150,78 @@ func TestSecurityHeadersAndStrictCSP(t *testing.T) {
 	securityHeaders(base, false).ServeHTTP(recOv, httptest.NewRequest(http.MethodGet, "/override", nil))
 	if recOv.Header().Get("Content-Security-Policy") != "default-src 'none'; sandbox" {
 		t.Fatalf("expected downstream CSP override to take effect, got %q", recOv.Header().Get("Content-Security-Policy"))
+	}
+}
+
+func TestESModuleImportsAndExports(t *testing.T) {
+	staticSub, err := fs.Sub(webFS, "web")
+	if err != nil {
+		t.Fatalf("sub fs: %v", err)
+	}
+
+	exportDeclRe := regexp.MustCompile(`(?m)^export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)`)
+	exportListRe := regexp.MustCompile(`(?m)^export\s*\{([^}]+)\}`)
+	importRe := regexp.MustCompile(`(?s)import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]`)
+
+	exportsByFile := map[string]map[string]bool{}
+	sources := map[string]string{}
+
+	err = fs.WalkDir(staticSub, "js", func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil || d.IsDir() || !strings.HasSuffix(p, ".js") {
+			return walkErr
+		}
+		raw, err := fs.ReadFile(staticSub, p)
+		if err != nil {
+			return err
+		}
+		src := string(raw)
+		sources[p] = src
+		exp := map[string]bool{}
+		for _, m := range exportDeclRe.FindAllStringSubmatch(src, -1) {
+			exp[m[1]] = true
+		}
+		for _, m := range exportListRe.FindAllStringSubmatch(src, -1) {
+			for _, part := range strings.Split(m[1], ",") {
+				tok := strings.TrimSpace(part)
+				if tok == "" {
+					continue
+				}
+				if idx := strings.Index(tok, " as "); idx >= 0 {
+					tok = strings.TrimSpace(tok[idx+4:])
+				}
+				exp[tok] = true
+			}
+		}
+		exportsByFile[p] = exp
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk js: %v", err)
+	}
+
+	for filePath, src := range sources {
+		for _, m := range importRe.FindAllStringSubmatch(src, -1) {
+			spec := strings.SplitN(m[2], "?", 2)[0]
+			if !strings.HasPrefix(spec, ".") {
+				continue
+			}
+			target := path.Clean(path.Join(path.Dir(filePath), spec))
+			targetExports, ok := exportsByFile[target]
+			if !ok {
+				t.Fatalf("%s imports missing module %q (resolved %q)", filePath, m[2], target)
+			}
+			for _, rawSym := range strings.Split(m[1], ",") {
+				sym := strings.TrimSpace(rawSym)
+				if sym == "" {
+					continue
+				}
+				if idx := strings.Index(sym, " as "); idx >= 0 {
+					sym = strings.TrimSpace(sym[:idx])
+				}
+				if !targetExports[sym] {
+					t.Fatalf("%s imports %q from %s, which does not export %q", filePath, sym, target, sym)
+				}
+			}
+		}
 	}
 }

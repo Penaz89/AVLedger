@@ -38,7 +38,9 @@ type migrationCounts struct {
 	Notes            int `json:"notes"`
 	NoteAttachments  int `json:"note_attachments"`
 	Certs            int `json:"certs"`
+	CertAttachments  int `json:"cert_attachments"`
 	Tooling          int `json:"tooling"`
+	ToolAttachments  int `json:"tool_attachments"`
 	RosterShiftTypes int `json:"roster_shift_types"`
 	RosterDays       int `json:"roster_days"`
 }
@@ -270,6 +272,14 @@ func (s *Service) handlePersonalImportPreview(w http.ResponseWriter, r *http.Req
 	for _, nt := range arch.Payload.Notes {
 		attMetaCount += len(nt.Attachments)
 	}
+	certAttMetaCount := 0
+	for _, c := range arch.Payload.Certs {
+		certAttMetaCount += len(c.Attachments)
+	}
+	toolAttMetaCount := 0
+	for _, tl := range arch.Payload.Tooling {
+		toolAttMetaCount += len(tl.Attachments)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"format":              arch.Format,
@@ -286,7 +296,9 @@ func (s *Service) handlePersonalImportPreview(w http.ResponseWriter, r *http.Req
 			Notes:            len(arch.Payload.Notes),
 			NoteAttachments:  attMetaCount,
 			Certs:            len(arch.Payload.Certs),
+			CertAttachments:  certAttMetaCount,
 			Tooling:          len(arch.Payload.Tooling),
+			ToolAttachments:  toolAttMetaCount,
 			RosterShiftTypes: len(arch.Payload.Roster.ShiftTypes),
 			RosterDays:       len(arch.Payload.Roster.Days),
 		},
@@ -612,139 +624,136 @@ func (s *Service) handlePersonalImport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 5c. Restore bundled Note Attachments (photos & PDFs from ZIP)
-	if arch.Format == "zip" && s.AttachmentsDir != "" && len(arch.ZipAttachments) > 0 {
+	var totalExtractedBytes int64
+	totalExtractedCount := 0
+	restoreAttachments := func(table, fkCol, filePrefix string, targetID int64, atts []exportNoteAttachment, impCounter, skipCounter *int) error {
+		if arch.Format != "zip" || s.AttachmentsDir == "" || len(arch.ZipAttachments) == 0 || len(atts) == 0 || targetID <= 0 {
+			return nil
+		}
 		if err := os.MkdirAll(s.AttachmentsDir, 0o750); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, "Impossibile inizializzare directory allegati")
-			return
+			return fmt.Errorf("Impossibile inizializzare directory allegati")
 		}
 		maxAttBytes := s.maxImportAttachmentBytes()
-		var totalExtractedBytes int64
-		totalExtractedCount := 0
 
-		for _, nt := range p.Notes {
-			if len(nt.Attachments) == 0 {
-				continue
-			}
-			targetNoteID := noteIDMap[nt.ID]
-			if targetNoteID <= 0 {
-				continue
-			}
+		var curCount int
+		_ = tx.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE %s = ?`, table, fkCol), targetID).Scan(&curCount)
 
-			var curNoteAtts int
-			_ = tx.QueryRow(`SELECT COUNT(*) FROM note_attachments WHERE note_id = ?`, targetNoteID).Scan(&curNoteAtts)
-
-			existingNoteAtts := map[string]struct{}{}
-			if curNoteAtts > 0 {
-				if rows, err := tx.Query(`SELECT LOWER(orig_name), size_bytes FROM note_attachments WHERE note_id = ?`, targetNoteID); err == nil {
-					for rows.Next() {
-						var on string
-						var sz int64
-						if rows.Scan(&on, &sz) == nil {
-							existingNoteAtts[fmt.Sprintf("%s|%d", on, sz)] = struct{}{}
-						}
+		existingAtts := map[string]struct{}{}
+		if curCount > 0 {
+			if rows, err := tx.Query(fmt.Sprintf(`SELECT LOWER(orig_name), size_bytes FROM %s WHERE %s = ?`, table, fkCol), targetID); err == nil {
+				for rows.Next() {
+					var on string
+					var sz int64
+					if rows.Scan(&on, &sz) == nil {
+						existingAtts[fmt.Sprintf("%s|%d", on, sz)] = struct{}{}
 					}
-					rows.Close()
 				}
+				rows.Close()
+			}
+		}
+
+		for _, att := range atts {
+			if att.BundlePath == "" {
+				*skipCounter++
+				continue
+			}
+			cleanBP, ok := cleanZipBundlePath(att.BundlePath)
+			if !ok {
+				*skipCounter++
+				continue
+			}
+			zf, found := arch.ZipAttachments[cleanBP]
+			if !found {
+				*skipCounter++
+				continue
+			}
+			if curCount >= maxAttachmentsPerNoteImport || totalExtractedCount >= maxMigrationAttachmentCount {
+				*skipCounter++
+				continue
 			}
 
-			for _, att := range nt.Attachments {
-				if att.BundlePath == "" {
-					skipped.NoteAttachments++
-					continue
-				}
-				cleanBP, ok := cleanZipBundlePath(att.BundlePath)
-				if !ok {
-					skipped.NoteAttachments++
-					continue
-				}
-				zf, found := arch.ZipAttachments[cleanBP]
-				if !found {
-					skipped.NoteAttachments++
-					continue
-				}
-				if curNoteAtts >= maxAttachmentsPerNoteImport || totalExtractedCount >= maxMigrationAttachmentCount {
-					skipped.NoteAttachments++
-					continue
-				}
-
-				rc, err := zf.Open()
-				if err != nil {
-					skipped.NoteAttachments++
-					continue
-				}
-				data, readErr := io.ReadAll(io.LimitReader(rc, maxAttBytes+1))
-				_ = rc.Close()
-				if readErr != nil || len(data) == 0 || int64(len(data)) > maxAttBytes {
-					skipped.NoteAttachments++
-					continue
-				}
-				if totalExtractedBytes+int64(len(data)) > maxMigrationTotalAttBytes {
-					skipped.NoteAttachments++
-					continue
-				}
-
-				mimeType, ext, allowed := detectImportAllowedMime(data)
-				if !allowed {
-					skipped.NoteAttachments++
-					continue
-				}
-
-				origName := sanitizeImportOrigName(att.OrigName, ext)
-				attKey := fmt.Sprintf("%s|%d", strings.ToLower(origName), len(data))
-				if _, dup := existingNoteAtts[attKey]; dup {
-					skipped.NoteAttachments++
-					continue
-				}
-
-				randBuf := make([]byte, 12)
-				if _, err := rand.Read(randBuf); err != nil {
-					writeJSONError(w, http.StatusInternalServerError, "Errore generazione ID allegato")
-					return
-				}
-				storedName := fmt.Sprintf("n%d_%s%s", targetNoteID, hex.EncodeToString(randBuf), ext)
-				finalPath := filepath.Join(s.AttachmentsDir, storedName)
-				tmpPath := finalPath + ".tmp"
-
-				if err := os.WriteFile(tmpPath, data, 0o640); err != nil {
-					writeJSONError(w, http.StatusInternalServerError, "Errore scrittura file allegato")
-					return
-				}
-				if err := os.Rename(tmpPath, finalPath); err != nil {
-					_ = os.Remove(tmpPath)
-					writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio file allegato")
-					return
-				}
-				writtenFiles = append(writtenFiles, finalPath)
-
-				createdAt := nonEmptyOr(att.CreatedAt, now)
-				if _, err := tx.Exec(`
-					INSERT INTO note_attachments (note_id, user_id, orig_name, stored_name, mime_type, size_bytes, created_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?)`,
-					targetNoteID, u.ID, origName, storedName, mimeType, int64(len(data)), createdAt,
-				); err != nil {
-					writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio metadati allegato")
-					return
-				}
-
-				existingNoteAtts[attKey] = struct{}{}
-				curNoteAtts++
-				totalExtractedCount++
-				totalExtractedBytes += int64(len(data))
-				imported.NoteAttachments++
+			rc, err := zf.Open()
+			if err != nil {
+				*skipCounter++
+				continue
 			}
+			data, readErr := io.ReadAll(io.LimitReader(rc, maxAttBytes+1))
+			_ = rc.Close()
+			if readErr != nil || len(data) == 0 || int64(len(data)) > maxAttBytes {
+				*skipCounter++
+				continue
+			}
+			if totalExtractedBytes+int64(len(data)) > maxMigrationTotalAttBytes {
+				*skipCounter++
+				continue
+			}
+
+			mimeType, ext, allowed := detectImportAllowedMime(data)
+			if !allowed {
+				*skipCounter++
+				continue
+			}
+
+			origName := sanitizeImportOrigName(att.OrigName, ext)
+			attKey := fmt.Sprintf("%s|%d", strings.ToLower(origName), len(data))
+			if _, dup := existingAtts[attKey]; dup {
+				*skipCounter++
+				continue
+			}
+
+			randBuf := make([]byte, 12)
+			if _, err := rand.Read(randBuf); err != nil {
+				return fmt.Errorf("Errore generazione ID allegato")
+			}
+			storedName := fmt.Sprintf("%s%d_%s%s", filePrefix, targetID, hex.EncodeToString(randBuf), ext)
+			finalPath := filepath.Join(s.AttachmentsDir, storedName)
+			tmpPath := finalPath + ".tmp"
+
+			if err := os.WriteFile(tmpPath, data, 0o640); err != nil {
+				return fmt.Errorf("Errore scrittura file allegato")
+			}
+			if err := os.Rename(tmpPath, finalPath); err != nil {
+				_ = os.Remove(tmpPath)
+				return fmt.Errorf("Errore salvataggio file allegato")
+			}
+			writtenFiles = append(writtenFiles, finalPath)
+
+			createdAt := nonEmptyOr(att.CreatedAt, now)
+			if _, err := tx.Exec(fmt.Sprintf(`
+				INSERT INTO %s (%s, user_id, orig_name, stored_name, mime_type, size_bytes, created_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?)`, table, fkCol),
+				targetID, u.ID, origName, storedName, mimeType, int64(len(data)), createdAt,
+			); err != nil {
+				return fmt.Errorf("Errore salvataggio metadati allegato")
+			}
+
+			existingAtts[attKey] = struct{}{}
+			curCount++
+			totalExtractedCount++
+			totalExtractedBytes += int64(len(data))
+			*impCounter++
+		}
+		return nil
+	}
+
+	for _, nt := range p.Notes {
+		if err := restoreAttachments("note_attachments", "note_id", "n", noteIDMap[nt.ID], nt.Attachments, &imported.NoteAttachments, &skipped.NoteAttachments); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
+			return
 		}
 	}
 
-	// 6. Certs & Currency
-	existingCerts := map[string]struct{}{}
+	// 6. Certs & Currency (+ bundled Cert Attachments)
+	existingCerts := map[string]int64{}
 	if mode == "merge" {
 		if rows, err := tx.Query(`
-			SELECT UPPER(category), LOWER(name), LOWER(cert_number), expiry_date
+			SELECT id, UPPER(category), LOWER(name), LOWER(cert_number), expiry_date
 			FROM user_certs WHERE user_id = ?`, u.ID); err == nil {
 			for rows.Next() {
+				var id int64
 				var cat, name, num, exp string
-				if rows.Scan(&cat, &name, &num, &exp) == nil {
-					existingCerts[certKey(cat, name, num, exp)] = struct{}{}
+				if rows.Scan(&id, &cat, &name, &num, &exp) == nil {
+					existingCerts[certKey(cat, name, num, exp)] = id
 				}
 			}
 			rows.Close()
@@ -761,42 +770,51 @@ func (s *Service) handlePersonalImport(w http.ResponseWriter, r *http.Request) {
 			cat = "TRAINING"
 		}
 		k := certKey(cat, name, c.CertNumber, exp)
-		if _, dup := existingCerts[k]; dup {
+		var targetCertID int64
+		if existID, dup := existingCerts[k]; dup {
 			skipped.Certs++
-			continue
+			targetCertID = existID
+		} else {
+			warnDays := c.WarnDays
+			if warnDays <= 0 {
+				warnDays = 60
+			}
+			createdAt := nonEmptyOr(c.CreatedAt, now)
+			updatedAt := nonEmptyOr(c.UpdatedAt, createdAt)
+			res, err := tx.Exec(`
+				INSERT INTO user_certs (
+					user_id, category, name, cert_number, issuer, issue_date, expiry_date, warn_days, notes,
+					created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				u.ID, cat, name, strings.TrimSpace(c.CertNumber), strings.TrimSpace(c.Issuer),
+				strings.TrimSpace(c.IssueDate), exp, warnDays, strings.TrimSpace(c.Notes),
+				createdAt, updatedAt,
+			)
+			if err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Errore importazione certificati")
+				return
+			}
+			targetCertID, _ = res.LastInsertId()
+			existingCerts[k] = targetCertID
+			imported.Certs++
 		}
-		warnDays := c.WarnDays
-		if warnDays <= 0 {
-			warnDays = 60
-		}
-		createdAt := nonEmptyOr(c.CreatedAt, now)
-		updatedAt := nonEmptyOr(c.UpdatedAt, createdAt)
-		if _, err := tx.Exec(`
-			INSERT INTO user_certs (
-				user_id, category, name, cert_number, issuer, issue_date, expiry_date, warn_days, notes,
-				created_at, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			u.ID, cat, name, strings.TrimSpace(c.CertNumber), strings.TrimSpace(c.Issuer),
-			strings.TrimSpace(c.IssueDate), exp, warnDays, strings.TrimSpace(c.Notes),
-			createdAt, updatedAt,
-		); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, "Errore importazione certificati")
+		if err := restoreAttachments("cert_attachments", "cert_id", "c", targetCertID, c.Attachments, &imported.CertAttachments, &skipped.CertAttachments); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		existingCerts[k] = struct{}{}
-		imported.Certs++
 	}
 
-	// 7. Tooling (always imported as personal org_id = NULL)
-	existingTools := map[string]struct{}{}
+	// 7. Tooling (always imported as personal org_id = NULL) + bundled Tool Attachments
+	existingTools := map[string]int64{}
 	if mode == "merge" {
 		if rows, err := tx.Query(`
-			SELECT UPPER(category), LOWER(name), LOWER(serial_number), LOWER(tool_id)
+			SELECT id, UPPER(category), LOWER(name), LOWER(serial_number), LOWER(tool_id)
 			FROM user_tools WHERE user_id = ? AND org_id IS NULL`, u.ID); err == nil {
 			for rows.Next() {
+				var id int64
 				var cat, name, sn, tid string
-				if rows.Scan(&cat, &name, &sn, &tid) == nil {
-					existingTools[toolKey(cat, name, sn, tid)] = struct{}{}
+				if rows.Scan(&id, &cat, &name, &sn, &tid) == nil {
+					existingTools[toolKey(cat, name, sn, tid)] = id
 				}
 			}
 			rows.Close()
@@ -813,31 +831,39 @@ func (s *Service) handlePersonalImport(w http.ResponseWriter, r *http.Request) {
 			cat = "TORQUE"
 		}
 		k := toolKey(cat, name, tl.SerialNumber, tl.ToolID)
-		if _, dup := existingTools[k]; dup {
+		var targetToolID int64
+		if existID, dup := existingTools[k]; dup {
 			skipped.Tooling++
-			continue
+			targetToolID = existID
+		} else {
+			warnDays := tl.WarnDays
+			if warnDays <= 0 {
+				warnDays = 30
+			}
+			createdAt := nonEmptyOr(tl.CreatedAt, now)
+			updatedAt := nonEmptyOr(tl.UpdatedAt, createdAt)
+			res, err := tx.Exec(`
+				INSERT INTO user_tools (
+					user_id, org_id, category, name, part_number, serial_number, tool_id, measure_range,
+					cal_date, cal_due, warn_days, location, notes, created_at, updated_at
+				) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				u.ID, cat, name, strings.TrimSpace(tl.PartNumber), strings.TrimSpace(tl.SerialNumber),
+				strings.TrimSpace(tl.ToolID), strings.TrimSpace(tl.MeasureRange), strings.TrimSpace(tl.CalDate),
+				calDue, warnDays, strings.TrimSpace(tl.Location), strings.TrimSpace(tl.Notes),
+				createdAt, updatedAt,
+			)
+			if err != nil {
+				writeJSONError(w, http.StatusInternalServerError, "Errore importazione tooling")
+				return
+			}
+			targetToolID, _ = res.LastInsertId()
+			existingTools[k] = targetToolID
+			imported.Tooling++
 		}
-		warnDays := tl.WarnDays
-		if warnDays <= 0 {
-			warnDays = 30
-		}
-		createdAt := nonEmptyOr(tl.CreatedAt, now)
-		updatedAt := nonEmptyOr(tl.UpdatedAt, createdAt)
-		if _, err := tx.Exec(`
-			INSERT INTO user_tools (
-				user_id, org_id, category, name, part_number, serial_number, tool_id, measure_range,
-				cal_date, cal_due, warn_days, location, notes, created_at, updated_at
-			) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			u.ID, cat, name, strings.TrimSpace(tl.PartNumber), strings.TrimSpace(tl.SerialNumber),
-			strings.TrimSpace(tl.ToolID), strings.TrimSpace(tl.MeasureRange), strings.TrimSpace(tl.CalDate),
-			calDue, warnDays, strings.TrimSpace(tl.Location), strings.TrimSpace(tl.Notes),
-			createdAt, updatedAt,
-		); err != nil {
-			writeJSONError(w, http.StatusInternalServerError, "Errore importazione tooling")
+		if err := restoreAttachments("tool_attachments", "tool_id", "t", targetToolID, tl.Attachments, &imported.ToolAttachments, &skipped.ToolAttachments); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		existingTools[k] = struct{}{}
-		imported.Tooling++
 	}
 
 	// 8. Roster shift types

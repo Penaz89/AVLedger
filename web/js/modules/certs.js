@@ -1,5 +1,16 @@
 import { apiFetch, esc, formatDateIT, formatHours, todayISO, toast, openModal, closeModal } from '../api.js';
 import { L } from '../i18n.js';
+import {
+    openAttachmentViewer,
+    openAttachmentsModal,
+    renderCardAttachmentsHTML,
+    mountAttachmentEditor,
+    triggerAttachmentDownload,
+} from '../attachments.js?v=__APP_VERSION__';
+
+function certAttachmentUrl(attId, download = false) {
+    return `/api/certs/attachments/${attId}${download ? '?download=1' : ''}`;
+}
 
 const CAT_META = {
     LICENCE: { label: 'LICENCE', cls: 'badge' },
@@ -25,6 +36,8 @@ const state = {
     certs: [],
     summary: { total: 0, ok: 0, warn: 0, expired: 0, recency_months: 0 },
     recency: null,
+    maxAttachmentMB: 10,
+    maxAttachmentsPerCert: 10,
     filters: {
         category: 'ALL',
         alertsOnly: false,
@@ -140,6 +153,8 @@ async function fetchCerts() {
         state.certs = res.certs || [];
         state.summary = res.summary || { total: 0, ok: 0, warn: 0, expired: 0, recency_months: 0 };
         state.recency = res.recency || null;
+        if (res.max_attachment_mb) state.maxAttachmentMB = Number(res.max_attachment_mb) || 10;
+        if (res.max_attachments_per_cert) state.maxAttachmentsPerCert = Number(res.max_attachments_per_cert) || 10;
         currentCtx?.updateCertsBadge(state.summary);
         renderKPIs();
         renderRecency();
@@ -269,10 +284,14 @@ function renderGrid() {
         const meta = CAT_META[c.category] || CAT_META.OTHER;
         const pct = calcProgressPct(c);
         const stLower = c.status.toLowerCase();
+        const atts = Array.isArray(c.attachments) ? c.attachments : [];
         return `
             <article class="cert-card status-${stLower}">
                 <div class="cert-card-top">
-                    <span class="${meta.cls}">${meta.label}</span>
+                    <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+                        <span class="${meta.cls}">${meta.label}</span>
+                        ${atts.length > 0 ? `<button type="button" class="badge ct-att-badge" data-ct-atts="${c.id}" title="${L('Apri documenti allegati', 'Open attached documents', 'Abrir documentos adjuntos')}">📎 ${atts.length}</button>` : ''}
+                    </div>
                     ${formatDaysBadge(c)}
                 </div>
 
@@ -295,6 +314,7 @@ function renderGrid() {
                 ` : ''}
 
                 ${c.notes ? `<div class="dim-small" style="line-height:1.45;">${esc(c.notes)}</div>` : ''}
+                ${renderCardAttachmentsHTML(c.id, atts, 'ct')}
 
                 <div class="cert-card-foot">
                     <span class="mono dim" style="font-size:9.5px;">${L('AVVISO', 'WARN', 'AVISO')}: ${c.warn_days} ${L('GG', 'D', 'D')}</span>
@@ -307,6 +327,32 @@ function renderGrid() {
             </article>
         `;
     }).join('');
+
+    grid.querySelectorAll('[data-ct-atts]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cert = state.certs.find(c => c.id === Number(btn.dataset.ctAtts));
+            if (!cert) return;
+            openAttachmentsModal({
+                title: cert.name,
+                subtitle: [cert.cert_number, cert.issuer].filter(Boolean).join(' · '),
+                attachments: cert.attachments || [],
+                urlBuilder: certAttachmentUrl,
+                onEdit: () => openCertModal(cert),
+            });
+        });
+    });
+    grid.querySelectorAll('[data-ct-open-att]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cert = state.certs.find(c => c.id === Number(btn.dataset.ctOpenEntity));
+            if (cert) openAttachmentViewer(cert.attachments || [], Number(btn.dataset.ctOpenAtt), certAttachmentUrl);
+        });
+    });
+    grid.querySelectorAll('[data-ct-dl-att]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            triggerAttachmentDownload(certAttachmentUrl(Number(btn.dataset.ctDlAtt), true), btn.dataset.ctDlName || 'certificate', btn);
+        });
+    });
 
     grid.querySelectorAll('[data-ct-renew]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -419,22 +465,45 @@ function openCertModal(cert, preset = null) {
                         <input type="text" id="ct-notes" class="field-input" placeholder="${L('Note opzionali, link corso, promemoria...', 'Optional notes, course link, reminder...', 'Notas opcionales, enlace del curso, recordatorio...')}" value="${esc(d.notes)}">
                     </div>
 
+                    <div id="ct-att-editor"></div>
+
                     <div id="ct-form-error" class="error-msg"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn-ghost" id="ct-m-cancel">${L('ANNULLA', 'CANCEL', 'CANCELAR')}</button>
-                    <button type="submit" class="btn-primary">${L('SALVA SCADENZA', 'SAVE CERTIFICATE', 'GUARDAR CERTIFICADO')}</button>
+                    <button type="submit" class="btn-primary" id="ct-m-submit">${L('SALVA SCADENZA', 'SAVE CERTIFICATE', 'GUARDAR CERTIFICADO')}</button>
                 </div>
             </form>
         </div>
     `);
 
-    document.getElementById('ct-m-close').addEventListener('click', closeModal);
-    document.getElementById('ct-m-cancel').addEventListener('click', closeModal);
+    const isDemo = String(user.username || '').toLowerCase() === 'demo';
+    const attEditor = mountAttachmentEditor({
+        container: document.getElementById('ct-att-editor'),
+        initialAttachments: isEdit ? (cert.attachments || []) : [],
+        maxCount: state.maxAttachmentsPerCert,
+        maxMB: state.maxAttachmentMB,
+        isDemo,
+        urlBuilder: certAttachmentUrl,
+        uploadUrlForId: (id) => `/api/certs/${id}/attachments`,
+        deleteUrlForAttId: (attId) => `/api/certs/attachments/${attId}`,
+        pasteScopeEl: document.getElementById('ct-form'),
+        hintIT: 'Allega PDF licenza AML, attestati EWIS/HF/FTS, foto badge o incolla con Ctrl+V',
+        hintEN: 'Attach AML licence PDF, EWIS/HF/FTS certificates, badge photo, or paste with Ctrl+V',
+        hintES: 'Adjunta PDF de licencia AML, certificados EWIS/HF/FTS, foto o pega con Ctrl+V',
+    });
+
+    const closeAll = () => {
+        attEditor.cleanup();
+        closeModal();
+    };
+    document.getElementById('ct-m-close').addEventListener('click', closeAll);
+    document.getElementById('ct-m-cancel').addEventListener('click', closeAll);
 
     document.getElementById('ct-form').addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const errEl = document.getElementById('ct-form-error');
+        const submitBtn = document.getElementById('ct-m-submit');
         errEl.textContent = '';
 
         const payload = {
@@ -448,18 +517,28 @@ function openCertModal(cert, preset = null) {
             notes: document.getElementById('ct-notes').value.trim(),
         };
 
+        if (submitBtn) submitBtn.disabled = true;
         try {
+            let savedId = isEdit ? cert.id : 0;
             if (isEdit) {
                 await apiFetch(`/api/certs/${cert.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-                toast(L('Scadenza aggiornata', 'Certificate updated', 'Certificado actualizado'), 'ok');
             } else {
-                await apiFetch('/api/certs', { method: 'POST', body: JSON.stringify(payload) });
-                toast(L('Scadenza salvata', 'Certificate saved', 'Certificado guardado'), 'ok');
+                const res = await apiFetch('/api/certs', { method: 'POST', body: JSON.stringify(payload) });
+                savedId = res.cert?.id || 0;
             }
-            closeModal();
+            if (savedId > 0 && !isDemo) {
+                const sync = await attEditor.syncToServer(savedId);
+                if (sync.errors.length > 0) {
+                    toast(L(`Salvato ma alcuni allegati hanno fallito: ${sync.errors[0]}`, `Saved, but some attachments failed: ${sync.errors[0]}`, `Guardado, pero fallaron algunos adjuntos: ${sync.errors[0]}`), 'warn');
+                }
+            }
+            toast(isEdit ? L('Scadenza aggiornata', 'Certificate updated', 'Certificado actualizado') : L('Scadenza salvata', 'Certificate saved', 'Certificado guardado'), 'ok');
+            closeAll();
             await fetchCerts();
         } catch (err) {
             errEl.textContent = err.message;
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
     });
 }

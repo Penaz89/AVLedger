@@ -434,3 +434,141 @@ func buildDemoReferencePDF() []byte {
 
 	return doc.Bytes()
 }
+
+// buildDemoCertPDF generates a clean 1-page synthetic Part-66 AML sample PDF for demo Certs & Currency.
+func buildDemoCertPDF() []byte {
+	const (
+		w      = 595.28
+		h      = 841.89
+		margin = 40.0
+	)
+	navy := pdf.RGB{R: 0.06, G: 0.14, B: 0.22}
+	teal := pdf.RGB{R: 0.08, G: 0.45, B: 0.56}
+	amber := pdf.RGB{R: 0.78, G: 0.42, B: 0.02}
+	bgSoft := pdf.RGB{R: 0.94, G: 0.96, B: 0.98}
+	warnBg := pdf.RGB{R: 1.0, G: 0.96, B: 0.89}
+	border := pdf.RGB{R: 0.72, G: 0.78, B: 0.84}
+	body := pdf.RGB{R: 0.12, G: 0.16, B: 0.22}
+	dim := pdf.RGB{R: 0.42, G: 0.48, B: 0.55}
+	white := pdf.RGB{R: 1, G: 1, B: 1}
+
+	doc := pdf.NewDocument(w, h)
+	p := doc.AddPage()
+	p.FillRect(0, h-88, w, 88, navy)
+	p.FillRect(0, h-92, w, 4, teal)
+	p.DrawText(margin, h-40, "AIRCRAFT MAINTENANCE LICENCE - DEMO SAMPLE", pdf.FontBold, 15, white)
+	p.DrawText(margin, h-62, "AVLedger Certs & Currency - Inline PDF Portfolio Preview", pdf.FontRegular, 10, pdf.RGB{R: 0.72, G: 0.86, B: 0.92})
+
+	p.FillRect(margin, h-156, w-margin*2, 46, warnBg)
+	p.StrokeRect(margin, h-156, w-margin*2, 46, amber, 1.0)
+	p.DrawText(margin+12, h-128, "SYNTHETIC PUBLIC DEMO DOCUMENT - NOT AN OFFICIAL LICENCE", pdf.FontBold, 9.5, amber)
+	p.DrawText(margin+12, h-144, "Attach your real AML scans, EWIS/HF/FTS training certificates, or airport badges on your own instance.", pdf.FontRegular, 8.5, body)
+
+	y := h - 196
+	p.DrawText(margin, y, "SAMPLE CERTIFICATE SUMMARY", pdf.FontBold, 11, navy)
+	y -= 18
+	rowH := 28.0
+	col1W := 200.0
+	col2W := w - margin*2 - col1W
+	rows := [][2]string{
+		{"FIELD", "DEMO VALUE"},
+		{"Holder Name", "Mario Rossi (Demo Account)"},
+		{"Licence Number", "IT.66.DEMO"},
+		{"Category", "B1.1 (Aeroplanes Turbine)"},
+		{"Issuing Authority", "ENAC (Illustrative Demo Entry)"},
+		{"Type Ratings (Sample)", "Airbus A320 (CFM56) / Boeing 737-800 (CFM56)"},
+	}
+	for i, r := range rows {
+		top := y - float64(i+1)*rowH
+		if i == 0 {
+			p.FillRect(margin, top, w-margin*2, rowH, navy)
+			p.DrawText(margin+10, top+10, r[0], pdf.FontBold, 9, white)
+			p.DrawText(margin+col1W+10, top+10, r[1], pdf.FontBold, 9, white)
+		} else {
+			if i%2 == 0 {
+				p.FillRect(margin, top, w-margin*2, rowH, bgSoft)
+			}
+			p.StrokeRect(margin, top, col1W, rowH, border, 0.6)
+			p.StrokeRect(margin+col1W, top, col2W, rowH, border, 0.6)
+			p.DrawText(margin+10, top+10, r[0], pdf.FontBold, 9, body)
+			p.DrawText(margin+col1W+10, top+10, r[1], pdf.FontRegular, 9, body)
+		}
+	}
+
+	p.DrawLine(margin, 52, w-margin, 52, border, 0.7)
+	p.DrawText(margin, 36, "AVLedger Public Demo Attachment - Certs & Currency Sample PDF", pdf.FontOblique, 8, dim)
+	p.DrawTextRight(w-margin, 36, "Page 1 of 1", pdf.FontRegular, 8, dim)
+	return doc.Bytes()
+}
+
+// buildDemoCalCertPDF generates a clean 1-page synthetic Calibration Certificate PDF for demo Tooling.
+func buildDemoCalCertPDF() []byte {
+	const (
+		w      = 595.28
+		h      = 841.89
+		margin = 40.0
+	)
+	navy := pdf.RGB{R: 0.06, G: 0.14, B: 0.22}
+	teal := pdf.RGB{R: 0.08, G: 0.45, B: 0.56}
+	green := pdf.RGB{R: 0.08, G: 0.52, B: 0.24}
+	amber := pdf.RGB{R: 0.78, G: 0.42, B: 0.02}
+	bgSoft := pdf.RGB{R: 0.94, G: 0.96, B: 0.98}
+	warnBg := pdf.RGB{R: 1.0, G: 0.96, B: 0.89}
+	border := pdf.RGB{R: 0.72, G: 0.78, B: 0.84}
+	body := pdf.RGB{R: 0.12, G: 0.16, B: 0.22}
+	dim := pdf.RGB{R: 0.42, G: 0.48, B: 0.55}
+	white := pdf.RGB{R: 1, G: 1, B: 1}
+
+	doc := pdf.NewDocument(w, h)
+	p := doc.AddPage()
+	p.FillRect(0, h-88, w, 88, navy)
+	p.FillRect(0, h-92, w, 4, teal)
+	p.DrawText(margin, h-40, "CERTIFICATE OF CALIBRATION - DEMO SAMPLE", pdf.FontBold, 15, white)
+	p.DrawText(margin, h-62, "AVLedger Tooling Crib - Traceable Calibration Sheet Preview", pdf.FontRegular, 10, pdf.RGB{R: 0.72, G: 0.86, B: 0.92})
+
+	p.FillRect(margin, h-156, w-margin*2, 46, warnBg)
+	p.StrokeRect(margin, h-156, w-margin*2, 46, amber, 1.0)
+	p.DrawText(margin+12, h-128, "SYNTHETIC PUBLIC DEMO DOCUMENT - NOT A REAL LAB CERTIFICATE", pdf.FontBold, 9.5, amber)
+	p.DrawText(margin+12, h-144, "Attach official ISO/IEC 17025 lab calibration PDFs or sticker photos to personal and Org tools.", pdf.FontRegular, 8.5, body)
+
+	y := h - 196
+	p.DrawText(margin, y, "1. INSTRUMENT IDENTIFICATION", pdf.FontBold, 11, navy)
+	y -= 18
+	rowH := 26.0
+	col1W := 200.0
+	col2W := w - margin*2 - col1W
+	rows := [][2]string{
+		{"PARAMETER", "DEMO SPECIFICATION"},
+		{"Description", "Stahlwille Manoskop 730N/20 Torque Wrench"},
+		{"Part Number / Tool ID", "P/N 50181020  |  ID: TW-014"},
+		{"Serial Number", "SN-88412"},
+		{"Measurement Range", "40 - 200 N.m (CW / CCW)"},
+		{"Calibration Standard", "ISO 6789-2:2017 (Illustrative Demo)"},
+		{"Result", "PASS - WITHIN +/- 3% TOLERANCE"},
+	}
+	for i, r := range rows {
+		top := y - float64(i+1)*rowH
+		if i == 0 {
+			p.FillRect(margin, top, w-margin*2, rowH, navy)
+			p.DrawText(margin+10, top+9, r[0], pdf.FontBold, 9, white)
+			p.DrawText(margin+col1W+10, top+9, r[1], pdf.FontBold, 9, white)
+		} else {
+			if i%2 == 0 {
+				p.FillRect(margin, top, w-margin*2, rowH, bgSoft)
+			}
+			p.StrokeRect(margin, top, col1W, rowH, border, 0.6)
+			p.StrokeRect(margin+col1W, top, col2W, rowH, border, 0.6)
+			p.DrawText(margin+10, top+9, r[0], pdf.FontBold, 8.8, body)
+			clr := body
+			if i == len(rows)-1 {
+				clr = green
+			}
+			p.DrawText(margin+col1W+10, top+9, r[1], pdf.FontBold, 8.8, clr)
+		}
+	}
+
+	p.DrawLine(margin, 52, w-margin, 52, border, 0.7)
+	p.DrawText(margin, 36, "AVLedger Public Demo Attachment - Tooling Calibration Sample PDF", pdf.FontOblique, 8, dim)
+	p.DrawTextRight(w-margin, 36, "Page 1 of 1", pdf.FontRegular, 8, dim)
+	return doc.Bytes()
+}

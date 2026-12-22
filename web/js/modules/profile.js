@@ -455,9 +455,9 @@ export async function renderProfile(root, ctx, params = {}) {
                             ${profBits ? `<span class="mono text-label" style="font-size:10.5px;">${esc(profBits)}</span>` : ''}
                         </div>
                         <div class="mig-prev-chips">${chips}</div>
-                        ${data.format === 'json' && (c.note_attachments || 0) > 0 ? `
+                        ${data.format === 'json' && ((c.note_attachments || 0) + (c.cert_attachments || 0) + (c.tool_attachments || 0)) > 0 ? `
                             <div class="dim-small" style="margin-top:6px; color:var(--warn);">
-                                ⚠ ${L(`Questo file JSON contiene i metadati di ${c.note_attachments} allegati ma non i file binari: per migrare anche foto e PDF usa il pacchetto .ZIP.`, `This JSON references ${c.note_attachments} attachments without binary files: use the .ZIP bundle to migrate photos & PDFs.`, `Este JSON referencia ${c.note_attachments} adjuntos sin los archivos binarios: usa el paquete .ZIP para migrar fotos y PDF.`)}
+                                ⚠ ${L(`Questo file JSON contiene i metadati di ${(c.note_attachments || 0) + (c.cert_attachments || 0) + (c.tool_attachments || 0)} allegati ma non i file binari: per migrare anche foto e PDF usa il pacchetto .ZIP.`, `This JSON references ${(c.note_attachments || 0) + (c.cert_attachments || 0) + (c.tool_attachments || 0)} attachments without binary files: use the .ZIP bundle to migrate photos & PDFs.`, `Este JSON referencia ${(c.note_attachments || 0) + (c.cert_attachments || 0) + (c.tool_attachments || 0)} adjuntos sin los archivos binarios: usa el paquete .ZIP para migrar fotos y PDF.`)}
                             </div>
                         ` : ''}
                     </div>
@@ -548,7 +548,7 @@ export async function renderProfile(root, ctx, params = {}) {
                             ${totalSk > 0 ? ` · <span class="dim">${totalSk} ${L('duplicati saltati', 'duplicates skipped', 'duplicados omitidos')}</span>` : ''}
                         </div>
                         <div class="dim-small" style="margin-top:4px;">
-                            Logbook: +${imp.logbook_entries || 0} · ${L('Flotta', 'Fleet', 'Flota')}: +${imp.aircraft || 0} · Assessors: +${imp.assessors || 0} · ${L('Note', 'Notes', 'Notas')}: +${imp.notes || 0} · ${L('Allegati', 'Attachments', 'Adjuntos')}: +${imp.note_attachments || 0} · Certs: +${imp.certs || 0} · Tooling: +${imp.tooling || 0} · Roster: +${imp.roster_days || 0}
+                            Logbook: +${imp.logbook_entries || 0} · ${L('Flotta', 'Fleet', 'Flota')}: +${imp.aircraft || 0} · Assessors: +${imp.assessors || 0} · ${L('Note', 'Notes', 'Notas')}: +${imp.notes || 0} · ${L('Allegati', 'Attachments', 'Adjuntos')}: +${(imp.note_attachments || 0) + (imp.cert_attachments || 0) + (imp.tool_attachments || 0)} · Certs: +${imp.certs || 0} · Tooling: +${imp.tooling || 0} · Roster: +${imp.roster_days || 0}
                         </div>
                     </div>
                 `;

@@ -4512,3 +4512,149 @@ html[data-theme="day"] .readout-box.ok {
 html[data-theme="day"] .readout-box.crit {
     background: rgba(198, 40, 40, 0.08);
 }
+
+/* ── Certs & Tooling Inline Attachment Chips & Shared Editor Row ── */
+.ct-att-badge {
+    cursor: pointer;
+    border-color: rgba(56, 197, 220, 0.45);
+    color: var(--label);
+    background: rgba(56, 197, 220, 0.1);
+    transition: background 0.14s, border-color 0.14s;
+}
+.ct-att-badge:hover {
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.2);
+}
+.ct-att-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 2px;
+}
+.ct-att-chip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    padding: 3px 4px 3px 6px;
+    transition: border-color 0.14s, background 0.14s;
+}
+.ct-att-chip:hover {
+    border-color: var(--label);
+}
+.ct-att-chip-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    padding: 2px 0;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+.ct-att-chip-kind {
+    font-family: var(--mono);
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 1px 5px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    border: 1px solid var(--line2);
+}
+.ct-att-chip-kind.is-pdf {
+    color: var(--warn);
+    border-color: rgba(255, 165, 31, 0.45);
+    background: rgba(255, 165, 31, 0.1);
+}
+.ct-att-chip-kind.is-img {
+    color: var(--label);
+    border-color: rgba(56, 197, 220, 0.45);
+    background: rgba(56, 197, 220, 0.1);
+}
+.ct-att-chip-name {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ct-att-chip-dl {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border: 1px solid var(--line2);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--label);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.14s, border-color 0.14s, color 0.14s;
+}
+.ct-att-chip-dl:hover {
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.14);
+    color: var(--text);
+}
+.ct-att-chip-dl:disabled {
+    opacity: 0.45;
+    cursor: wait;
+}
+.nt-att-ed-open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: none;
+    background: transparent;
+    padding: 0;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+}
+html[data-theme="day"] .ct-att-badge {
+    border-color: rgba(0, 110, 133, 0.45);
+    background: rgba(0, 110, 133, 0.1);
+}
+html[data-theme="day"] .ct-att-chip {
+    background: #F4F7FA;
+    border-color: #B9C8D5;
+}
+html[data-theme="day"] .ct-att-chip:hover {
+    border-color: var(--label);
+    background: #FFFFFF;
+}
+html[data-theme="day"] .ct-att-chip-kind.is-pdf {
+    border-color: rgba(184, 93, 0, 0.45);
+    background: rgba(184, 93, 0, 0.11);
+}
+html[data-theme="day"] .ct-att-chip-kind.is-img {
+    border-color: rgba(0, 110, 133, 0.45);
+    background: rgba(0, 110, 133, 0.1);
+}
+html[data-theme="day"] .ct-att-chip-dl {
+    border-color: #9FB1C0;
+    color: #005B70;
+    background: #FFFFFF;
+}
+html[data-theme="day"] .ct-att-chip-dl:hover {
+    border-color: var(--label);
+    background: rgba(0, 110, 133, 0.12);
+    color: #08131B;
+}

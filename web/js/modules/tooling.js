@@ -1,5 +1,16 @@
 import { apiFetch, esc, formatDateIT, todayISO, toast, openModal, closeModal } from '../api.js';
 import { L } from '../i18n.js';
+import {
+    openAttachmentViewer,
+    openAttachmentsModal,
+    renderCardAttachmentsHTML,
+    mountAttachmentEditor,
+    triggerAttachmentDownload,
+} from '../attachments.js?v=__APP_VERSION__';
+
+function toolAttachmentUrl(attId, download = false) {
+    return `/api/tooling/attachments/${attId}${download ? '?download=1' : ''}`;
+}
 
 const CAT_META = {
     TORQUE: { label: 'TORQUE', cls: 'badge badge-warn' },
@@ -25,6 +36,8 @@ const state = {
     tools: [],
     orgs: [],
     summary: { total: 0, ok: 0, warn: 0, expired: 0, personal: 0, shared: 0 },
+    maxAttachmentMB: 10,
+    maxAttachmentsPerTool: 10,
     filters: {
         q: '',
         category: 'ALL',
@@ -91,7 +104,7 @@ function renderShell(root) {
             <div class="filters-row">
                 <div class="filter-search-wrap">
                     <label class="field-label" for="tl-search">${L('CERCA', 'SEARCH', 'BUSCAR')}</label>
-                    <input type="text" id="tl-search" class="field-input" value="${esc(state.filters.q)}" placeholder="${L('Cerca nome, P/N, S/N, ID interno, range, ubicazione, organizzazione...', 'Search name, P/N, S/N, Tool ID, range, location, organization...', 'Buscar nombre, P/N, S/N, Tool ID, rango, ubicación, organización...')}">
+                    <input type="text" id="tl-search" class="field-input" value="${esc(state.filters.q)}" placeholder="${L('Cerca nome, P/N, S/N, ID interno, range, ubicazione, allegati, org...', 'Search name, P/N, S/N, Tool ID, range, location, attachments, org...', 'Buscar nombre, P/N, S/N, Tool ID, rango, ubicación, adjuntos, org...')}">
                 </div>
             </div>
             <div class="filter-pills-row hidden" id="tl-scope-pills" style="margin-bottom:6px;"></div>
@@ -199,6 +212,8 @@ async function fetchTools() {
         state.tools = res.tools || [];
         state.orgs = res.orgs || [];
         state.summary = res.summary || { total: 0, ok: 0, warn: 0, expired: 0, personal: 0, shared: 0 };
+        if (res.max_attachment_mb) state.maxAttachmentMB = Number(res.max_attachment_mb) || 10;
+        if (res.max_attachments_per_tool) state.maxAttachmentsPerTool = Number(res.max_attachments_per_tool) || 10;
         currentCtx?.updateToolingBadge(res.overall_summary || state.summary);
         currentCtx?.updateOrgsBadge?.(state.orgs.length);
         renderScopePills();
@@ -295,6 +310,7 @@ function renderGrid() {
         const woStr = formatWOString(t);
         const isShared = Boolean(t.org_id);
         const orgTag = isShared ? (t.org_code || t.org_name || 'ORG') : '';
+        const atts = Array.isArray(t.attachments) ? t.attachments : [];
         return `
             <article class="cert-card status-${stLower} ${isShared ? 'shared' : ''}">
                 <div class="cert-card-top">
@@ -304,6 +320,7 @@ function renderGrid() {
                             ? `<span class="badge badge-org" title="${esc(t.org_name || '')}">👥 ${esc(orgTag)}</span>`
                             : (hasOrgs ? `<span class="badge badge-dim">🔒 ${L('PERSONALE', 'PERSONAL', 'PERSONAL')}</span>` : '')}
                         ${t.measure_range ? `<span class="badge badge-dim">${esc(t.measure_range)}</span>` : ''}
+                        ${atts.length > 0 ? `<button type="button" class="badge ct-att-badge" data-tl-atts="${t.id}" title="${L('Apri certificati di taratura / allegati', 'Open calibration certs / attachments', 'Abrir certificados de calibración / adjuntos')}">📎 ${atts.length}</button>` : ''}
                     </div>
                     ${formatDaysBadge(t)}
                 </div>
@@ -330,6 +347,7 @@ function renderGrid() {
 
                 ${t.notes ? `<div class="dim-small" style="line-height:1.45;">${esc(t.notes)}</div>` : ''}
                 ${isShared && t.author_name ? `<div class="dim-small">${L('Registrato da', 'Added by', 'Registrada por')}: <strong style="color:var(--text);">${esc(t.author_name)}</strong></div>` : ''}
+                ${renderCardAttachmentsHTML(t.id, atts, 'tl')}
 
                 <div class="cert-card-foot">
                     <button type="button" class="btn-ghost btn-sm" data-tl-copy="${esc(woStr)}" title="${L('Copia stringa pronta per Work Order', 'Copy Work Order ready string', 'Copiar texto listo para Work Order')}">${L('COPIA WO', 'COPY WO', 'COPIAR WO')}</button>
@@ -342,6 +360,32 @@ function renderGrid() {
             </article>
         `;
     }).join('');
+
+    grid.querySelectorAll('[data-tl-atts]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tool = state.tools.find(t => t.id === Number(btn.dataset.tlAtts));
+            if (!tool) return;
+            openAttachmentsModal({
+                title: tool.name,
+                subtitle: [tool.serial_number ? `S/N ${tool.serial_number}` : '', tool.tool_id ? `ID ${tool.tool_id}` : ''].filter(Boolean).join(' · '),
+                attachments: tool.attachments || [],
+                urlBuilder: toolAttachmentUrl,
+                onEdit: tool.can_edit ? () => openToolModal(tool) : null,
+            });
+        });
+    });
+    grid.querySelectorAll('[data-tl-open-att]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tool = state.tools.find(t => t.id === Number(btn.dataset.tlOpenEntity));
+            if (tool) openAttachmentViewer(tool.attachments || [], Number(btn.dataset.tlOpenAtt), toolAttachmentUrl);
+        });
+    });
+    grid.querySelectorAll('[data-tl-dl-att]').forEach(btn => {
+        btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            triggerAttachmentDownload(toolAttachmentUrl(Number(btn.dataset.tlDlAtt), true), btn.dataset.tlDlName || 'calibration_cert', btn);
+        });
+    });
 
     grid.querySelectorAll('[data-tl-copy]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -509,22 +553,45 @@ function openToolModal(tool, preset = null) {
                         </div>
                     </div>
 
+                    <div id="tl-att-editor"></div>
+
                     <div id="tl-form-error" class="error-msg"></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn-ghost" id="tl-m-cancel">${L('ANNULLA', 'CANCEL', 'CANCELAR')}</button>
-                    <button type="submit" class="btn-primary">${L('SALVA STRUMENTO', 'SAVE TOOL', 'GUARDAR HERRAMIENTA')}</button>
+                    <button type="submit" class="btn-primary" id="tl-m-submit">${L('SALVA STRUMENTO', 'SAVE TOOL', 'GUARDAR HERRAMIENTA')}</button>
                 </div>
             </form>
         </div>
     `);
 
-    document.getElementById('tl-m-close').addEventListener('click', closeModal);
-    document.getElementById('tl-m-cancel').addEventListener('click', closeModal);
+    const isDemo = String(currentCtx?.user?.username || '').toLowerCase() === 'demo';
+    const attEditor = mountAttachmentEditor({
+        container: document.getElementById('tl-att-editor'),
+        initialAttachments: isEdit ? (tool.attachments || []) : [],
+        maxCount: state.maxAttachmentsPerTool,
+        maxMB: state.maxAttachmentMB,
+        isDemo,
+        urlBuilder: toolAttachmentUrl,
+        uploadUrlForId: (id) => `/api/tooling/${id}/attachments`,
+        deleteUrlForAttId: (attId) => `/api/tooling/attachments/${attId}`,
+        pasteScopeEl: document.getElementById('tl-form'),
+        hintIT: 'Allega PDF certificato di taratura, foto etichetta calibrazione o incolla con Ctrl+V',
+        hintEN: 'Attach lab calibration PDF, calibration sticker photo, or paste with Ctrl+V',
+        hintES: 'Adjunta PDF de calibración, foto de etiqueta o pega con Ctrl+V',
+    });
+
+    const closeAll = () => {
+        attEditor.cleanup();
+        closeModal();
+    };
+    document.getElementById('tl-m-close').addEventListener('click', closeAll);
+    document.getElementById('tl-m-cancel').addEventListener('click', closeAll);
 
     document.getElementById('tl-form').addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const errEl = document.getElementById('tl-form-error');
+        const submitBtn = document.getElementById('tl-m-submit');
         errEl.textContent = '';
 
         const orgSel = document.getElementById('tl-org');
@@ -545,18 +612,28 @@ function openToolModal(tool, preset = null) {
             notes: document.getElementById('tl-notes').value.trim(),
         };
 
+        if (submitBtn) submitBtn.disabled = true;
         try {
+            let savedId = isEdit ? tool.id : 0;
             if (isEdit) {
                 await apiFetch(`/api/tooling/${tool.id}`, { method: 'PUT', body: JSON.stringify(payload) });
-                toast(L('Strumento aggiornato', 'Tool updated', 'Herramienta actualizada'), 'ok');
             } else {
-                await apiFetch('/api/tooling', { method: 'POST', body: JSON.stringify(payload) });
-                toast(L('Strumento salvato', 'Tool saved', 'Herramienta guardada'), 'ok');
+                const res = await apiFetch('/api/tooling', { method: 'POST', body: JSON.stringify(payload) });
+                savedId = res.tool?.id || 0;
             }
-            closeModal();
+            if (savedId > 0 && !isDemo) {
+                const sync = await attEditor.syncToServer(savedId);
+                if (sync.errors.length > 0) {
+                    toast(L(`Salvato ma alcuni allegati hanno fallito: ${sync.errors[0]}`, `Saved, but some attachments failed: ${sync.errors[0]}`, `Guardado, pero fallaron algunos adjuntos: ${sync.errors[0]}`), 'warn');
+                }
+            }
+            toast(isEdit ? L('Strumento aggiornato', 'Tool updated', 'Herramienta actualizada') : L('Strumento salvato', 'Tool saved', 'Herramienta guardada'), 'ok');
+            closeAll();
             await fetchTools();
         } catch (err) {
             errEl.textContent = err.message;
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
         }
     });
 }

@@ -10,12 +10,15 @@ import (
 	"strings"
 	"time"
 
+	"avledger/internal/attach"
 	"avledger/internal/auth"
 )
 
 type Service struct {
-	DB   *sql.DB
-	Auth *auth.Service
+	DB                 *sql.DB
+	Auth               *auth.Service
+	AttachmentsDir     string
+	MaxAttachmentBytes int64
 }
 
 func NewService(db *sql.DB, authSvc *auth.Service) *Service {
@@ -28,6 +31,9 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/certs/{id}", s.Auth.RequireAuthModule("certs", s.handleUpdate))
 	mux.HandleFunc("POST /api/certs/{id}/renew", s.Auth.RequireAuthModule("certs", s.handleRenew))
 	mux.HandleFunc("DELETE /api/certs/{id}", s.Auth.RequireAuthModule("certs", s.handleDelete))
+	mux.HandleFunc("POST /api/certs/{id}/attachments", s.Auth.RequireAuthModule("certs", s.handleUploadAttachment))
+	mux.HandleFunc("GET /api/certs/attachments/{attId}", s.Auth.RequireAuthModule("certs", s.handleServeAttachment))
+	mux.HandleFunc("DELETE /api/certs/attachments/{attId}", s.Auth.RequireAuthModule("certs", s.handleDeleteAttachment))
 }
 
 func todayMidnightUTC() time.Time {
@@ -224,6 +230,22 @@ func (s *Service) ComputeSummary(userID int64) (Summary, []Cert, error) {
 			sum.NextExpiryDays = c.DaysLeft
 		}
 	}
+	rows.Close()
+
+	if len(list) > 0 {
+		ids := make([]int64, len(list))
+		for i := range list {
+			ids[i] = list[i].ID
+		}
+		attMap := s.loadAttachmentsByCertIDs(ids)
+		for i := range list {
+			if atts := attMap[list[i].ID]; atts != nil {
+				list[i].Attachments = atts
+			} else {
+				list[i].Attachments = []Attachment{}
+			}
+		}
+	}
 
 	if rec, err := s.ComputeRecency(userID); err == nil {
 		sum.RecencyMonths = rec.ActiveMonths
@@ -260,9 +282,11 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"certs":   filtered,
-		"summary": sum,
-		"recency": rec,
+		"certs":                    filtered,
+		"summary":                  sum,
+		"recency":                  rec,
+		"max_attachment_mb":        attach.EffectiveMaxMB(s.MaxAttachmentBytes),
+		"max_attachments_per_cert": attach.MaxAttachmentsPerItem,
 	})
 }
 
@@ -296,6 +320,7 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 	in.ID, _ = res.LastInsertId()
 	in.UserID = u.ID
 	in.DaysLeft, in.Status = computeStatus(in.ExpiryDate, in.WarnDays)
+	in.Attachments = []Attachment{}
 	in.CreatedAt = now
 	in.UpdatedAt = now
 	writeJSON(w, http.StatusCreated, map[string]any{"cert": in})
@@ -340,6 +365,11 @@ func (s *Service) handleUpdate(w http.ResponseWriter, r *http.Request) {
 	in.ID = id
 	in.UserID = u.ID
 	in.DaysLeft, in.Status = computeStatus(in.ExpiryDate, in.WarnDays)
+	if atts := s.loadAttachmentsByCertIDs([]int64{id})[id]; atts != nil {
+		in.Attachments = atts
+	} else {
+		in.Attachments = []Attachment{}
+	}
 	in.UpdatedAt = now
 	writeJSON(w, http.StatusOK, map[string]any{"cert": in})
 }
@@ -411,6 +441,17 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var ownerID int64
+	if err := s.DB.QueryRow(`SELECT user_id FROM user_certs WHERE id = ?`, id).Scan(&ownerID); err != nil {
+		writeJSONError(w, http.StatusNotFound, "Certificato non trovato")
+		return
+	}
+	if ownerID != u.ID {
+		writeJSONError(w, http.StatusNotFound, "Certificato non trovato")
+		return
+	}
+
+	files := s.collectCertAttachmentFiles(id)
 	res, err := s.DB.Exec(`DELETE FROM user_certs WHERE id = ? AND user_id = ?`, id, u.ID)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore eliminazione certificato")
@@ -421,6 +462,7 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	attach.RemoveStoredFiles(s.AttachmentsDir, files)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 

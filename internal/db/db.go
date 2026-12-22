@@ -242,6 +242,21 @@ func migrate(conn *sql.DB) error {
 
 	CREATE INDEX IF NOT EXISTS idx_user_certs_user ON user_certs(user_id, expiry_date ASC);
 
+	CREATE TABLE IF NOT EXISTS cert_attachments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		cert_id INTEGER NOT NULL,
+		user_id INTEGER NOT NULL,
+		orig_name TEXT NOT NULL,
+		stored_name TEXT UNIQUE NOT NULL,
+		mime_type TEXT NOT NULL,
+		size_bytes INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (cert_id) REFERENCES user_certs(id) ON DELETE CASCADE,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_cert_attachments_cert ON cert_attachments(cert_id, id ASC);
+
 	CREATE TABLE IF NOT EXISTS user_tools (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		user_id INTEGER NOT NULL,
@@ -263,6 +278,21 @@ func migrate(conn *sql.DB) error {
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_user_tools_user ON user_tools(user_id, cal_due ASC);
+
+	CREATE TABLE IF NOT EXISTS tool_attachments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		tool_id INTEGER NOT NULL,
+		user_id INTEGER NOT NULL,
+		orig_name TEXT NOT NULL,
+		stored_name TEXT UNIQUE NOT NULL,
+		mime_type TEXT NOT NULL,
+		size_bytes INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (tool_id) REFERENCES user_tools(id) ON DELETE CASCADE,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_tool_attachments_tool ON tool_attachments(tool_id, id ASC);
 
 	CREATE TABLE IF NOT EXISTS user_shift_types (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"avledger/internal/attach"
 	"avledger/internal/auth"
 )
 
@@ -200,45 +201,10 @@ func (s *Service) removeStoredFiles(names []string) {
 	}
 }
 
-// PruneOrphanFiles removes any physical file in AttachmentsDir that no longer has a DB row.
-// Safe to call on startup and after cascading deletes (e.g. user or organization deletion).
+// PruneOrphanFiles removes any physical file in AttachmentsDir that no longer has a DB row
+// across note, cert, and tooling attachment tables.
 func (s *Service) PruneOrphanFiles() {
-	if s.AttachmentsDir == "" {
-		return
-	}
-	entries, err := os.ReadDir(s.AttachmentsDir)
-	if err != nil {
-		return
-	}
-	rows, err := s.DB.Query(`SELECT stored_name FROM note_attachments`)
-	if err != nil {
-		return
-	}
-	valid := map[string]struct{}{}
-	for rows.Next() {
-		var name string
-		if rows.Scan(&name) == nil && name != "" {
-			valid[name] = struct{}{}
-		}
-	}
-	rows.Close()
-
-	cutoff := time.Now().Add(-5 * time.Minute)
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if _, ok := valid[name]; ok {
-			continue
-		}
-		if strings.HasSuffix(name, ".tmp") {
-			if info, err := e.Info(); err == nil && info.ModTime().After(cutoff) {
-				continue
-			}
-		}
-		_ = os.Remove(filepath.Join(s.AttachmentsDir, name))
-	}
+	attach.PruneOrphanFiles(s.DB, s.AttachmentsDir)
 }
 
 func (s *Service) handleUploadAttachment(w http.ResponseWriter, r *http.Request) {
