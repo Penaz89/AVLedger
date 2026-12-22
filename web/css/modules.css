@@ -4700,3 +4700,63 @@ html[data-theme="day"] .ros-feed-opts-box {
     background: #F4F7FA;
     border-color: #B9C8D5;
 }
+
+/* ── Logbook Task Register Pagination ── */
+.lb-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+}
+.lb-pager-info {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: var(--dim);
+}
+.lb-pager-info strong {
+    color: var(--text);
+}
+.lb-pager-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+}
+.lb-pager-select {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--bg-input);
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    padding: 4px 8px;
+    cursor: pointer;
+    outline: none;
+}
+.lb-pager-select:focus {
+    border-color: var(--label);
+}
+@media (max-width: 680px) {
+    .lb-pager {
+        justify-content: center;
+    }
+    .lb-pager-info {
+        width: 100%;
+        text-align: center;
+    }
+}
+html[data-theme="day"] .lb-pager {
+    background: var(--panel);
+    border-color: #B9C8D5;
+}
+html[data-theme="day"] .lb-pager-select {
+    background: #FFFFFF;
+    border-color: #9FB1C0;
+}

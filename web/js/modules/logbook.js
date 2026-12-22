@@ -3,6 +3,26 @@ import { ATA_CHAPTERS, COMMON_AIRCRAFT, EASA_CATEGORIES, JOB_TYPES, TASK_TYPES, 
 import { t, L, getLang } from '../i18n.js';
 import { openPdfViewer } from '../pdf_viewer.js?v=__APP_VERSION__';
 
+const LB_PAGE_SIZE_KEY = 'avledger_lb_page_size';
+
+function loadSavedPageSize() {
+    try {
+        const raw = localStorage.getItem(LB_PAGE_SIZE_KEY);
+        if (raw === 'all' || raw === '25' || raw === '50' || raw === '100') return raw;
+    } catch {
+        // ignore storage errors
+    }
+    return '25';
+}
+
+function savePageSize(val) {
+    try {
+        localStorage.setItem(LB_PAGE_SIZE_KEY, val);
+    } catch {
+        // ignore storage errors
+    }
+}
+
 const state = {
     activeTab: 'entries', // 'entries' | 'summary' | 'ata' | 'aircraft' | 'assessors'
     ataQuery: '',
@@ -12,6 +32,9 @@ const state = {
     assessors: [],
     editingAssessorId: null,
     entries: [],
+    page: 1,
+    pageSize: loadSavedPageSize(), // '25' | '50' | '100' | 'all'
+    lastFilterQS: '',
     stats: null,
     summary: null,
     summaryFilters: {
@@ -825,6 +848,10 @@ async function fetchStats() {
 async function fetchEntries() {
     try {
         const qs = buildFilterQueryString();
+        if (qs !== state.lastFilterQS) {
+            state.page = 1;
+            state.lastFilterQS = qs;
+        }
         const data = await apiFetch(`/api/logbook/entries?${qs}`);
         state.entries = data.entries || [];
         // Keep only selected IDs that still exist in current view
@@ -1620,23 +1647,54 @@ function renderSelectionBar() {
     });
 }
 
-function renderList() {
+function renderList(scrollToTop = false) {
     renderSelectionBar();
 
     const statusEl = document.getElementById('lb-status-bar');
     const container = document.getElementById('lb-list-container');
     if (!container) return;
 
+    const totalCount = state.entries.length;
+    const perPage = state.pageSize === 'all' ? Math.max(1, totalCount) : (parseInt(state.pageSize, 10) || 25);
+    const totalPages = Math.max(1, Math.ceil(totalCount / perPage));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
+
+    const startIdx = state.pageSize === 'all' ? 0 : (state.page - 1) * perPage;
+    const endIdx = state.pageSize === 'all' ? totalCount : Math.min(totalCount, startIdx + perPage);
+    const pageEntries = state.entries.slice(startIdx, endIdx);
+
     const totalHoursVisible = state.entries.reduce((acc, e) => acc + Number(e.duration || 0), 0);
-    const allChecked = state.entries.length > 0 && state.entries.every(e => state.selected.has(e.id));
+    const allChecked = totalCount > 0 && state.entries.every(e => state.selected.has(e.id));
+    const pageChecked = pageEntries.length > 0 && pageEntries.every(e => state.selected.has(e.id));
+    const pageSomeChecked = !pageChecked && pageEntries.some(e => state.selected.has(e.id));
+    const showSizePicker = totalCount > 25 || state.pageSize !== '25';
+
+    const pageSizeOptionsHTML = `
+        <option value="25" ${state.pageSize === '25' ? 'selected' : ''}>25 / ${L('pag', 'pg', 'pág')}</option>
+        <option value="50" ${state.pageSize === '50' ? 'selected' : ''}>50 / ${L('pag', 'pg', 'pág')}</option>
+        <option value="100" ${state.pageSize === '100' ? 'selected' : ''}>100 / ${L('pag', 'pg', 'pág')}</option>
+        <option value="all" ${state.pageSize === 'all' ? 'selected' : ''}>${L('Tutte', 'All', 'Todas')}</option>
+    `;
+
     if (statusEl) {
+        const rangeInfo = totalPages > 1
+            ? ` · <span class="dim">${startIdx + 1}–${endIdx} (${L('pag.', 'pg.', 'pág.')} ${state.page}/${totalPages})</span>`
+            : '';
         statusEl.innerHTML = `
-            <span><strong class="text-label">${state.entries.length}</strong> ${esc(t('lb_visible'))} · <strong class="text-warn">${formatHours(totalHoursVisible)} h</strong></span>
-            <span style="display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                ${state.entries.length > 0 ? `<button type="button" class="btn-ghost btn-sm" id="lb-status-sel-toggle" style="padding:2px 8px; font-size:9.5px;">${allChecked ? L('☐ DESELEZIONA TUTTE', '☐ UNSELECT ALL', '☐ DESELECCIONAR TODAS') : L('☑ SELEZIONA TUTTE', '☑ SELECT ALL', '☑ SELECCIONAR TODAS')}</button>` : ''}
+            <span><strong class="text-label">${totalCount}</strong> ${esc(t('lb_visible'))} · <strong class="text-warn">${formatHours(totalHoursVisible)} h</strong>${rangeInfo}</span>
+            <span style="display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                ${showSizePicker ? `<select id="lb-status-pagesize" class="lb-pager-select" aria-label="${L('Task per pagina', 'Tasks per page', 'Tareas por página')}">${pageSizeOptionsHTML}</select>` : ''}
+                ${totalCount > 0 ? `<button type="button" class="btn-ghost btn-sm" id="lb-status-sel-toggle" style="padding:2px 8px; font-size:9.5px;">${allChecked ? L('☐ DESELEZIONA TUTTE', '☐ UNSELECT ALL', '☐ DESELECCIONAR TODAS') : `${L('☑ SELEZIONA TUTTE', '☑ SELECT ALL', '☑ SELECCIONAR TODAS')}${totalPages > 1 ? ` (${totalCount})` : ''}`}</button>` : ''}
                 <span>${state.stats ? `${L('TOTALE ARCHIVIO', 'ARCHIVE TOTAL', 'TOTAL ARCHIVO')}: ${state.stats.total_entries}` : ''}</span>
             </span>
         `;
+        document.getElementById('lb-status-pagesize')?.addEventListener('change', (ev) => {
+            state.pageSize = ev.target.value;
+            state.page = 1;
+            savePageSize(state.pageSize);
+            renderList();
+        });
         document.getElementById('lb-status-sel-toggle')?.addEventListener('click', () => {
             if (allChecked) {
                 state.selected.clear();
@@ -1647,12 +1705,12 @@ function renderList() {
         });
     }
 
-    if (state.entries.length === 0) {
+    if (totalCount === 0) {
         container.innerHTML = `<div class="empty-state">${esc(t('lb_empty'))}</div>`;
         return;
     }
 
-    const tableRows = state.entries.map(e => {
+    const tableRows = pageEntries.map(e => {
         const isSel = state.selected.has(e.id);
         const subMeta = [
             e.task_type ? `<span class="badge">${esc(e.task_type)}</span>` : '',
@@ -1694,7 +1752,7 @@ function renderList() {
         `;
     }).join('');
 
-    const cardsHtml = state.entries.map(e => {
+    const cardsHtml = pageEntries.map(e => {
         const isSel = state.selected.has(e.id);
         return `
             <article class="lb-card ${isSel ? 'selected' : ''}">
@@ -1726,12 +1784,39 @@ function renderList() {
         `;
     }).join('');
 
+    const pageJumpOptions = totalPages > 1
+        ? Array.from({ length: totalPages }, (_, idx) => {
+            const p = idx + 1;
+            return `<option value="${p}" ${p === state.page ? 'selected' : ''}>${L('Pag.', 'Pg.', 'Pág.')} ${p} / ${totalPages}</option>`;
+        }).join('')
+        : '';
+
+    const pagerHtml = (totalPages > 1 || showSizePicker) ? `
+        <nav class="lb-pager" aria-label="${L('Paginazione Logbook', 'Logbook pagination', 'Paginación del Logbook')}">
+            <div class="lb-pager-info mono tabular">
+                ${L('MOSTRATE', 'SHOWING', 'MOSTRANDO')} <strong>${startIdx + 1}–${endIdx}</strong> ${L('DI', 'OF', 'DE')} <strong>${totalCount}</strong>
+            </div>
+            ${totalPages > 1 ? `
+                <div class="lb-pager-controls">
+                    <button type="button" class="btn-ghost btn-sm" id="lb-pg-first" ${state.page <= 1 ? 'disabled' : ''} aria-label="${L('Prima pagina', 'First page', 'Primera página')}">«</button>
+                    <button type="button" class="btn-ghost btn-sm" id="lb-pg-prev" ${state.page <= 1 ? 'disabled' : ''}>‹ ${L('PREC', 'PREV', 'ANT')}</button>
+                    <select id="lb-pg-jump" class="lb-pager-select tabular" aria-label="${L('Vai alla pagina', 'Jump to page', 'Ir a la página')}">${pageJumpOptions}</select>
+                    <button type="button" class="btn-ghost btn-sm" id="lb-pg-next" ${state.page >= totalPages ? 'disabled' : ''}>${L('SUCC', 'NEXT', 'SIG')} ›</button>
+                    <button type="button" class="btn-ghost btn-sm" id="lb-pg-last" ${state.page >= totalPages ? 'disabled' : ''} aria-label="${L('Ultima pagina', 'Last page', 'Última página')}">»</button>
+                </div>
+            ` : ''}
+            <div class="lb-pager-size">
+                <select id="lb-pg-size" class="lb-pager-select" aria-label="${L('Task per pagina', 'Tasks per page', 'Tareas por página')}">${pageSizeOptionsHTML}</select>
+            </div>
+        </nav>
+    ` : '';
+
     container.innerHTML = `
         <div class="lb-table-wrap">
             <table class="lb-table">
                 <thead>
                     <tr>
-                        <th><input type="checkbox" class="row-checkbox" id="lb-check-all" ${allChecked ? 'checked' : ''} aria-label="${L('Seleziona tutte', 'Select all', 'Seleccionar todas')}"></th>
+                        <th><input type="checkbox" class="row-checkbox" id="lb-check-all" ${pageChecked ? 'checked' : ''} aria-label="${L('Seleziona pagina corrente', 'Select current page', 'Seleccionar página actual')}"></th>
                         <th>DATE</th>
                         <th>AIRCRAFT / REG</th>
                         <th>ATA</th>
@@ -1747,16 +1832,44 @@ function renderList() {
             </table>
         </div>
         <div class="lb-cards">${cardsHtml}</div>
+        ${pagerHtml}
     `;
 
-    document.getElementById('lb-check-all')?.addEventListener('change', (ev) => {
-        if (ev.target.checked) {
-            state.entries.forEach(e => state.selected.add(e.id));
-        } else {
-            state.selected.clear();
-        }
-        renderList();
+    const checkAllEl = document.getElementById('lb-check-all');
+    if (checkAllEl) {
+        checkAllEl.indeterminate = pageSomeChecked;
+        checkAllEl.addEventListener('change', (ev) => {
+            if (ev.target.checked) {
+                pageEntries.forEach(e => state.selected.add(e.id));
+            } else {
+                pageEntries.forEach(e => state.selected.delete(e.id));
+            }
+            renderList();
+        });
+    }
+
+    const goPage = (p) => {
+        const clamped = Math.max(1, Math.min(totalPages, p));
+        if (clamped === state.page) return;
+        state.page = clamped;
+        renderList(true);
+    };
+    document.getElementById('lb-pg-first')?.addEventListener('click', () => goPage(1));
+    document.getElementById('lb-pg-prev')?.addEventListener('click', () => goPage(state.page - 1));
+    document.getElementById('lb-pg-next')?.addEventListener('click', () => goPage(state.page + 1));
+    document.getElementById('lb-pg-last')?.addEventListener('click', () => goPage(totalPages));
+    document.getElementById('lb-pg-jump')?.addEventListener('change', (ev) => goPage(Number(ev.target.value)));
+    document.getElementById('lb-pg-size')?.addEventListener('change', (ev) => {
+        state.pageSize = ev.target.value;
+        state.page = 1;
+        savePageSize(state.pageSize);
+        renderList(true);
     });
+
+    if (scrollToTop) {
+        const anchor = document.getElementById('lb-status-bar') || container;
+        anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
 
     container.querySelectorAll('[data-sel-id]').forEach(cb => {
         cb.addEventListener('change', () => {
