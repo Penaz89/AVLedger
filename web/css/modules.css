@@ -4658,3 +4658,45 @@ html[data-theme="day"] .ct-att-chip-dl:hover {
     background: rgba(0, 110, 133, 0.12);
     color: #08131B;
 }
+
+/* ── Roster Live Calendar Feed (WebCal / ICS Subscription) ── */
+.ros-feed-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+.ros-feed-url-box,
+.ros-feed-opts-box {
+    padding: 11px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    margin-bottom: 12px;
+}
+.ros-feed-opts-box {
+    margin-bottom: 0;
+}
+.ros-feed-url-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.ros-feed-url-row .field-input {
+    flex: 1;
+    min-width: 0;
+}
+.ros-feed-quick-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 9px;
+}
+html[data-theme="day"] .ros-feed-url-box,
+html[data-theme="day"] .ros-feed-opts-box {
+    background: #F4F7FA;
+    border-color: #B9C8D5;
+}

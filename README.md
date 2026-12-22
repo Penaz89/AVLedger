@@ -99,7 +99,7 @@ Designed primarily for **one-handed smartphone use on the ramp** — switch betw
 | **`MOD-04`** | **NOTES & REF** | `/notes` | Personal & organization-shared **Markdown** notes (interactive checklists, tables, **photo & PDF attachments**, **inter-note hyperlinks & backlinks**, **in-note search & filter**, built-in **`?` cheatsheet** & trilingual starter guide), AMM/FIM/IPC refs, P/Ns, and Logbook drafts |
 | **`MOD-05`** | **CERTS & CURRENCY** | `/certs` | Part-66 AML & recurrent training tracker (HF, EWIS, FTS, badges) with **inline PDF & photo attachments** + live EASA **6-in-24 month recency** from Logbook |
 | **`MOD-06`** | **TOOLING** | `/tooling` | Personal & organization-shared calibrated tools inventory (torque wrenches, gauges, multimeters) with **calibration certificate PDF/photo attachments**, `DO NOT USE` expiry alerts & 1-click Work Order copy |
-| **`MOD-07`** | **ROSTER** | `/roster` | Multi-shift Supershift-style calendar (e.g. `Day + Overtime` same day), localized default shift types (`IT`/`EN`/`ES`), auto-calculated hours, `5-5`/`7-7` presets, hourly rates & earnings, **trilingual monthly PDF timesheet** & `.ics` export |
+| **`MOD-07`** | **ROSTER** | `/roster` | Multi-shift Supershift-style calendar (e.g. `Day + Overtime` same day), localized default shift types (`IT`/`EN`/`ES`), auto-calculated hours, `5-5`/`7-7` presets, hourly rates & earnings, **trilingual monthly PDF timesheet**, **live WebCal `.ics` calendar sync** & static `.ics` export |
 | **`MOD-08`** | **ORG / TEAM** | `/orgs` | Multi-airline guild organizations with Moderators & Leads, invite codes + live searchable username autocomplete onboarding, and shared **Notes & Ref** + **Tooling** spaces |
 | **`SYS`** | **ADMIN CONSOLE** | `/admin` | *Admin-only* control panel for Users, Approvals & Registration Invites, **Instance Modules policy**, Demo reset, SQLite Backup/Restore, and Organizations management |
 
@@ -153,7 +153,7 @@ Designed primarily for **one-handed smartphone use on the ramp** — switch betw
 - **Auto-Calculated Hours & `OFF` Safety**: Entering **Start & End** times automatically computes duration (including overnight midnight crossover) while remaining freely editable; **`OFF`** rest days are strictly enforced at `0h` / `€0`.
 - **Automatic Rotations (up to 2 years)**: 1-tap aviation presets (*Continental*, *4-on/4-off*, *5-on/5-off*, *7-on/7-off*, *2-2-3 Pitman*, *5-on/2-off*) or custom visual sequence builder with option to preserve existing leave, sick days, AOG, travelling, overtime & notes.
 - **Hourly Rates & Clear Earnings**: Set an hourly rate (`€/h`) per shift type (or per entry) to see live **Daily (Today)**, **Current Week**, **Per-Week (`W1–W5`)**, **Monthly**, and **Annual** totals broken down into **Base + Overtime** hours and earnings.
-- **Monthly Timesheet PDF, Hub Widget & `.ics` Export**: Pure-Go A4 Portrait **Monthly Timesheet & Overtime PDF** (1–31 calendar, Base/OT/Total hours, optional earnings column for payroll vs HR submission, shift breakdown, weekly summary & signature line, preview or download), multi-shift Today/Tomorrow badges on the Hub (`D+OT`), and standard `.ics` calendar export (separate events per shift + overnight handling).
+- **Monthly Timesheet PDF, Live WebCal Sync & `.ics` Export**: Pure-Go A4 Portrait **Monthly Timesheet & Overtime PDF** (1–31 calendar, Base/OT/Total hours, optional earnings column for payroll vs HR submission, shift breakdown, weekly summary & signature line, preview or download), multi-shift Today/Tomorrow badges on the Hub (`D+OT`), **Live Calendar Sync (`WebCal` / `.ics` Subscription)** with a revocable 256-bit private URL (1-tap `webcal://` for Apple Calendar + HTTPS URL for Google Calendar, Outlook, Thunderbird & Android `ICSx⁵`, rolling `-3 / +24M` window, toggleable `OFF` days & private shift notes for family sharing, instant rotate/revoke, and last-synced timestamp), plus static `.ics` calendar export (separate events per shift + overnight handling).
 
 ### `MOD-08` · ORG / TEAM
 - **Multi-Organization Membership**: Engineers working across multiple airlines or line/base stations can belong to multiple organizations simultaneously.
@@ -291,7 +291,7 @@ go test -race -count=1 ./...
 │   ├── notes/                  # Personal & organization-shared shift notes, refs, P/Ns, drafts & photo/PDF attachments
 │   ├── orgs/                   # Multi-airline organizations, invite codes, moderators & member roles
 │   ├── pdf/                    # Pure-Go Logbook, Personal Part-66 Cover Sheet & Roster Monthly Timesheet PDF generators
-│   ├── roster/                 # Multi-shift calendar, rotations, overtime, earnings, PDF & .ics export
+│   ├── roster/                 # Multi-shift calendar, rotations, overtime, earnings, live WebCal .ics feed, PDF & .ics export
 │   ├── search/                 # Shared multi-word AND query parser, quoted exact phrases & smart ATA chapter matcher
 │   └── tooling/                # Personal & organization-shared calibrated tools inventory, calibration PDF/photo attachments & recalibration API
 └── web/                        # Embedded front-end assets (PWA manifest, Service Worker, icons, CSS, ES6 modules)

@@ -124,6 +124,10 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/roster/clear-range", s.Auth.RequireAuthModule("roster", s.handleClearRange))
 	mux.HandleFunc("GET /api/roster/export/ics", s.Auth.RequireAuthModule("roster", s.handleExportICS))
 	mux.HandleFunc("GET /api/roster/export/pdf", s.Auth.RequireAuthModule("roster", s.handleExportPDF))
+	mux.HandleFunc("GET /api/roster/feed-config", s.Auth.RequireAuthModule("roster", s.handleGetFeedConfig))
+	mux.HandleFunc("PUT /api/roster/feed-config", s.Auth.RequireAuthModule("roster", s.handleUpdateFeedConfig))
+	mux.HandleFunc("DELETE /api/roster/feed-config", s.Auth.RequireAuthModule("roster", s.handleDeleteFeedConfig))
+	mux.HandleFunc("GET /api/roster/feed/{token}", s.Auth.RequireModule("roster", s.handleServeFeed))
 }
 
 func normalizeCategory(cat string) string {
@@ -1129,76 +1133,17 @@ func (s *Service) handleExportICS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var b strings.Builder
-	b.WriteString("BEGIN:VCALENDAR\r\n")
-	b.WriteString("VERSION:2.0\r\n")
-	b.WriteString("PRODID:-//AVLedger//Roster Shift Calendar//EN\r\n")
-	b.WriteString("CALSCALE:GREGORIAN\r\n")
-	b.WriteString("METHOD:PUBLISH\r\n")
-	b.WriteString("X-WR-CALNAME:AVLedger Roster\r\n")
-
-	stamp := time.Now().UTC().Format("20060102T150405Z")
-	for _, d := range days {
-		if !includeOff && d.Category == "OFF" && d.Notes == "" && d.OvertimeHours == 0 {
-			continue
-		}
-		dayTime, err := time.Parse("2006-01-02", d.ShiftDate)
-		if err != nil {
-			continue
-		}
-
-		summary := d.ShiftCode
-		if d.ShiftName != "" && !strings.EqualFold(d.ShiftName, d.ShiftCode) {
-			summary = fmt.Sprintf("[%s] %s", d.ShiftCode, d.ShiftName)
-		}
-		if d.OvertimeHours > 0 {
-			summary += fmt.Sprintf(" (+%gh OT)", d.OvertimeHours)
-		}
-
-		var descParts []string
-		if d.Hours > 0 {
-			descParts = append(descParts, fmt.Sprintf("Hours: %gh", d.Hours))
-		}
-		if d.OvertimeHours > 0 {
-			descParts = append(descParts, fmt.Sprintf("Overtime: +%gh", d.OvertimeHours))
-		}
-		if d.Notes != "" {
-			descParts = append(descParts, d.Notes)
-		}
-
-		b.WriteString("BEGIN:VEVENT\r\n")
-		fmt.Fprintf(&b, "UID:avledger-roster-%d-%s-%d@avledger.app\r\n", u.ID, d.ShiftDate, d.ID)
-		fmt.Fprintf(&b, "DTSTAMP:%s\r\n", stamp)
-
-		if d.StartTime != "" && d.EndTime != "" && len(d.StartTime) == 5 && len(d.EndTime) == 5 {
-			startCompact := strings.ReplaceAll(d.StartTime, ":", "") + "00"
-			endCompact := strings.ReplaceAll(d.EndTime, ":", "") + "00"
-			endDay := dayTime
-			// Overnight shift (e.g., 22:00 -> 06:00) ends on the next calendar day
-			if d.EndTime <= d.StartTime {
-				endDay = dayTime.AddDate(0, 0, 1)
-			}
-			fmt.Fprintf(&b, "DTSTART:%sT%s\r\n", dayTime.Format("20060102"), startCompact)
-			fmt.Fprintf(&b, "DTEND:%sT%s\r\n", endDay.Format("20060102"), endCompact)
-		} else {
-			fmt.Fprintf(&b, "DTSTART;VALUE=DATE:%s\r\n", dayTime.Format("20060102"))
-			fmt.Fprintf(&b, "DTEND;VALUE=DATE:%s\r\n", dayTime.AddDate(0, 0, 1).Format("20060102"))
-		}
-
-		fmt.Fprintf(&b, "SUMMARY:%s\r\n", escapeICS(summary))
-		if len(descParts) > 0 {
-			fmt.Fprintf(&b, "DESCRIPTION:%s\r\n", escapeICS(strings.Join(descParts, "\n")))
-		}
-		b.WriteString("END:VEVENT\r\n")
-	}
-
-	b.WriteString("END:VCALENDAR\r\n")
+	icsBody := buildICSCalendar(u.ID, days, icsBuildOptions{
+		CalName:      "AVLedger Roster",
+		IncludeOff:   includeOff,
+		IncludeNotes: true,
+	})
 
 	filename := fmt.Sprintf("AVLedger_Roster_%s_%s.ics", from, to)
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(b.String()))
+	_, _ = w.Write([]byte(icsBody))
 }
 
 var dowShortIT = []string{"Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"}

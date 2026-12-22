@@ -335,6 +335,20 @@ func migrate(conn *sql.DB) error {
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_user_roster_user_date ON user_roster_days(user_id, shift_date ASC, id ASC);
+
+	CREATE TABLE IF NOT EXISTS user_roster_feeds (
+		user_id INTEGER PRIMARY KEY,
+		token TEXT UNIQUE NOT NULL,
+		include_off INTEGER NOT NULL DEFAULT 0,
+		include_notes INTEGER NOT NULL DEFAULT 1,
+		cal_name TEXT NOT NULL DEFAULT 'AVLedger Roster',
+		created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		last_accessed_at TEXT NOT NULL DEFAULT '',
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_user_roster_feeds_token ON user_roster_feeds(token);
 	`
 	if _, err := conn.Exec(schema); err != nil {
 		return err

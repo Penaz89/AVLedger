@@ -133,6 +133,7 @@ export async function renderRoster(root, ctx, params = {}) {
             </div>
             <div class="header-actions">
                 <button type="button" class="btn-primary" id="ros-export-pdf-btn">↓ ${L('PDF MESE', 'MONTH PDF', 'PDF MES')}</button>
+                <button type="button" class="btn-ghost" id="ros-sync-cal-btn">↻ ${L('SYNC CALENDARIO', 'CALENDAR SYNC', 'SYNC CALENDARIO')}</button>
                 <button type="button" class="btn-amber" id="ros-export-ics-btn">↓ ${L('EXPORT .ICS', 'EXPORT .ICS', 'EXPORTAR .ICS')}</button>
             </div>
         </div>
@@ -423,6 +424,7 @@ function bindStaticEvents() {
     });
 
     document.getElementById('ros-export-pdf-btn')?.addEventListener('click', openExportPDFModal);
+    document.getElementById('ros-sync-cal-btn')?.addEventListener('click', openSyncCalendarModal);
     document.getElementById('ros-export-ics-btn')?.addEventListener('click', openExportICSModal);
 
     // Rotations
@@ -1608,4 +1610,223 @@ function openExportICSModal() {
             if (btn) btn.disabled = false;
         }
     });
+}
+
+function fmtFeedTimestamp(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+async function copyTextSafe(txt) {
+    try {
+        await navigator.clipboard.writeText(txt);
+        return true;
+    } catch {
+        const ta = document.createElement('textarea');
+        ta.value = txt;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        return ok;
+    }
+}
+
+async function openSyncCalendarModal() {
+    openModal(`
+        <div class="modal-card" style="max-width:580px;">
+            <div class="modal-header">
+                <span class="panel-label" style="margin:0;">↻ ${L('CALENDARIO DINAMICO (WEBCAL / .ICS LIVE)', 'LIVE CALENDAR SYNC (WEBCAL / .ICS)', 'CALENDARIO DINÁMICO (WEBCAL / .ICS)')}</span>
+                <button type="button" class="btn-icon" id="calfeed-close-x">✕</button>
+            </div>
+            <div class="modal-body" id="calfeed-body">
+                <div class="dim-small mono">${L('CARICAMENTO CONFIGURAZIONE...', 'LOADING CONFIGURATION...', 'CARGANDO CONFIGURACIÓN...')}</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-ghost" id="calfeed-close-btn">${L('CHIUDI', 'CLOSE', 'CERRAR')}</button>
+            </div>
+        </div>
+    `);
+
+    document.getElementById('calfeed-close-x')?.addEventListener('click', closeModal);
+    document.getElementById('calfeed-close-btn')?.addEventListener('click', closeModal);
+
+    const bodyEl = document.getElementById('calfeed-body');
+    const isDemo = String(currentCtx?.user?.username || '').toLowerCase() === 'demo';
+
+    const renderBody = (cfg, demoLocked = false) => {
+        if (!bodyEl) return;
+        if (demoLocked || isDemo) {
+            bodyEl.innerHTML = `
+                <div class="nt-att-demo-lock">
+                    🔒 ${L(
+                        'Il feed calendario live (WebCal) è disabilitato sull\'account demo pubblico. Puoi comunque scaricare un file statico con <strong>EXPORT .ICS</strong>.',
+                        'Live calendar subscription feeds (WebCal) are disabled on the public demo account. You can still download a static file with <strong>EXPORT .ICS</strong>.',
+                        'La suscripción dinámica (WebCal) está deshabilitada en la cuenta demo pública. Aún puedes descargar un archivo estático con <strong>EXPORTAR .ICS</strong>.'
+                    )}
+                </div>
+            `;
+            return;
+        }
+
+        const enabled = Boolean(cfg?.enabled && cfg?.token);
+        const httpsUrl = enabled ? `${window.location.origin}/api/roster/feed/${cfg.token}.ics` : '';
+        const webcalUrl = enabled ? httpsUrl.replace(/^https?:\/\//i, 'webcal://') : '';
+        const lastSync = cfg?.last_accessed_at ? fmtFeedTimestamp(cfg.last_accessed_at) : '';
+
+        bodyEl.innerHTML = `
+            <div class="ros-feed-status-row">
+                <span class="badge ${enabled ? 'badge-ok' : 'badge-dim'}">
+                    ${enabled ? `● ${L('FEED LIVE ATTIVO', 'LIVE FEED ACTIVE', 'FEED EN VIVO ACTIVO')}` : `○ ${L('NON ATTIVO', 'DISABLED', 'DESACTIVADO')}`}
+                </span>
+                ${enabled ? `<span class="dim-small mono">${lastSync
+                    ? `${L('Ultimo sync', 'Last synced', 'Última sync')}: ${esc(lastSync)}`
+                    : L('In attesa della prima connessione calendario', 'Waiting for first calendar poll', 'Esperando la primera conexión del calendario')}</span>` : ''}
+            </div>
+
+            <div class="dim-small" style="line-height:1.5; margin-bottom:12px;">
+                ${L(
+                    'Iscriviti <strong>una sola volta</strong> dal tuo telefono o PC: ogni modifica ai turni, rotazioni, AOG o straordinari su AVLedger si aggiornerà automaticamente nel calendario (sola lettura · finestra -3 / +24 mesi).',
+                    'Subscribe <strong>once</strong> from your phone or computer: every shift edit, rotation, AOG, or overtime change in AVLedger updates automatically in your calendar (read-only · rolling -3 / +24 months window).',
+                    'Suscríbete <strong>una sola vez</strong> desde tu teléfono o PC: cada cambio de turno, rotación, AOG u horas extra en AVLedger se actualizará automáticamente (solo lectura · ventana -3 / +24 meses).'
+                )}
+            </div>
+
+            ${enabled ? `
+                <div class="ros-feed-url-box">
+                    <label class="field-label" for="calfeed-url-in">${L('LINK PRIVATO DI SOTTOSCRIZIONE (SOLA LETTURA)', 'PRIVATE SUBSCRIPTION URL (READ-ONLY)', 'ENLACE PRIVADO DE SUSCRIPCIÓN (SOLO LECTURA)')}</label>
+                    <div class="ros-feed-url-row">
+                        <input type="text" id="calfeed-url-in" class="field-input mono" readonly value="${esc(httpsUrl)}" style="font-size:11px;">
+                        <button type="button" class="btn-primary btn-sm" id="calfeed-copy-btn">📋 ${L('COPIA', 'COPY', 'COPIAR')}</button>
+                    </div>
+                    <div class="ros-feed-quick-actions">
+                        <a href="${esc(webcalUrl)}" class="btn-amber btn-sm" style="text-decoration:none;">📅 ${L('APRI IN APPLE / WEBCAL', 'OPEN IN APPLE / WEBCAL', 'ABRIR EN APPLE / WEBCAL')}</a>
+                        <button type="button" class="btn-ghost btn-sm" id="calfeed-regen-btn">↻ ${L('RIGENERA LINK', 'ROTATE LINK', 'REGENERAR ENLACE')}</button>
+                        <button type="button" class="btn-danger btn-sm" id="calfeed-revoke-btn">✕ ${L('DISATTIVA', 'REVOKE', 'DESACTIVAR')}</button>
+                    </div>
+                </div>
+            ` : ''}
+
+            <form id="calfeed-form" class="ros-feed-opts-box">
+                <div class="field-group">
+                    <label class="field-label" for="calfeed-name">${L('NOME CALENDARIO', 'CALENDAR NAME', 'NOMBRE DEL CALENDARIO')}</label>
+                    <input type="text" id="calfeed-name" class="field-input" maxlength="64" value="${esc(cfg?.cal_name || 'AVLedger Roster')}" placeholder="AVLedger Roster">
+                </div>
+                <label class="check-row" style="margin-top:10px;">
+                    <input type="checkbox" id="calfeed-off" ${cfg?.include_off ? 'checked' : ''}>
+                    <span>${L('Includi anche i giorni OFF nel feed', 'Also include OFF days in the feed', 'Incluir también los días OFF en el feed')}</span>
+                </label>
+                <label class="check-row" style="margin-top:8px;">
+                    <input type="checkbox" id="calfeed-notes" ${cfg?.include_notes !== false ? 'checked' : ''}>
+                    <span>${L('Includi note personali dei turni (togli la spunta se condividi il link con la famiglia)', 'Include personal shift notes (uncheck if sharing link with family)', 'Incluir notas personales de los turnos (desmarca si compartes el enlace con familia)')}</span>
+                </label>
+                <div style="display:flex; justify-content:flex-end; margin-top:12px;">
+                    <button type="submit" class="btn-primary btn-sm" id="calfeed-save-btn">
+                        ${enabled
+                            ? `✓ ${L('SALVA OPZIONI FEED', 'SAVE FEED OPTIONS', 'GUARDAR OPCIONES')}`
+                            : `✓ ${L('ATTIVA FEED CALENDARIO', 'ENABLE CALENDAR FEED', 'ACTIVAR FEED CALENDARIO')}`}
+                    </button>
+                </div>
+            </form>
+
+            <div class="disclaimer-note" style="margin-top:12px; line-height:1.5;">
+                <strong>${L('Come collegarlo:', 'How to subscribe:', 'Cómo conectarlo:')}</strong><br>
+                • <strong>iPhone / iPad / Mac (Apple Calendar):</strong> ${L('tocca <em>APRI IN APPLE / WEBCAL</em> oppure Impostazioni → Calendario → Account → Aggiungi calendario di iscrizione (refresh regolabile ogni 15m/1h).', 'tap <em>OPEN IN APPLE / WEBCAL</em> or Calendar → Add Subscription Calendar (refresh configurable every 15m/1h).', 'pulsa <em>ABRIR EN APPLE / WEBCAL</em> o Calendario → Añadir suscripción (actualización cada 15m/1h).')}<br>
+                • <strong>Google Calendar / Android:</strong> ${L('da web, <em>Altri calendari → + → Da URL</em> e incolla il link HTTPS (Google aggiorna i feed esterni ogni ~12–24h; su Android <em>ICSx⁵</em> consente sync ogni ora).', 'on web, <em>Other calendars → + → From URL</em> and paste the HTTPS link (Google polls external feeds every ~12–24h; on Android <em>ICSx⁵</em> supports hourly sync).', 'en web, <em>Otros calendarios → + → Desde URL</em> y pega el enlace HTTPS (Google actualiza cada ~12–24h; en Android <em>ICSx⁵</em> sincroniza cada hora).')}<br>
+                • <strong>Outlook / Thunderbird:</strong> ${L('<em>Sottoscrivi da web / Nuovo calendario di rete</em> con il link HTTPS.', '<em>Subscribe from web / Network calendar</em> using the HTTPS link.', '<em>Suscribirse desde la web / Calendario de red</em> con el enlace HTTPS.')}
+            </div>
+        `;
+
+        const urlInput = document.getElementById('calfeed-url-in');
+        urlInput?.addEventListener('click', () => urlInput.select());
+
+        document.getElementById('calfeed-copy-btn')?.addEventListener('click', async () => {
+            if (await copyTextSafe(httpsUrl)) {
+                toast(L('Link calendario copiato negli appunti', 'Calendar feed URL copied', 'Enlace del calendario copiado'), 'ok');
+            }
+        });
+
+        document.getElementById('calfeed-form')?.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const btn = document.getElementById('calfeed-save-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/roster/feed-config', {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                        cal_name: document.getElementById('calfeed-name')?.value?.trim() || 'AVLedger Roster',
+                        include_off: Boolean(document.getElementById('calfeed-off')?.checked),
+                        include_notes: Boolean(document.getElementById('calfeed-notes')?.checked),
+                    }),
+                });
+                toast(enabled
+                    ? L('Opzioni feed aggiornate (il link resta invariato)', 'Feed options saved (your URL stays the same)', 'Opciones guardadas (tu enlace no cambia)')
+                    : L('Feed calendario live attivato!', 'Live calendar feed enabled!', '¡Feed calendario activado!'), 'ok');
+                renderBody(res.feed);
+            } catch (err) {
+                toast(err.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+
+        document.getElementById('calfeed-regen-btn')?.addEventListener('click', async (ev) => {
+            const ok = confirm(L(
+                'Rigenerare il link segreto? Il vecchio URL smetterà immediatamente di funzionare sui dispositivi già collegati.',
+                'Rotate your secret calendar URL? The previous link will immediately stop working on already subscribed devices.',
+                '¿Regenerar el enlace secreto? La URL anterior dejará de funcionar inmediatamente en los dispositivos conectados.'
+            ));
+            if (!ok) return;
+            const btn = ev.currentTarget;
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/roster/feed-config', {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                        cal_name: document.getElementById('calfeed-name')?.value?.trim() || cfg.cal_name,
+                        include_off: Boolean(document.getElementById('calfeed-off')?.checked),
+                        include_notes: Boolean(document.getElementById('calfeed-notes')?.checked),
+                        regenerate: true,
+                    }),
+                });
+                toast(L('Nuovo link generato · vecchio link revocato', 'New link generated · previous link revoked', 'Nuevo enlace generado · anterior revocado'), 'warn');
+                renderBody(res.feed);
+            } catch (err) {
+                toast(err.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+
+        document.getElementById('calfeed-revoke-btn')?.addEventListener('click', async (ev) => {
+            const ok = confirm(L(
+                'Disattivare e revocare il feed calendario live? Potrai riattivarlo in qualsiasi momento generando un nuovo link.',
+                'Disable and revoke your live calendar feed? You can re-enable it anytime with a fresh link.',
+                '¿Desactivar y revocar el feed calendario en vivo? Podrás reactivarlo en cualquier momento con un enlace nuevo.'
+            ));
+            if (!ok) return;
+            const btn = ev.currentTarget;
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/roster/feed-config', { method: 'DELETE' });
+                toast(L('Feed calendario disattivato e revocato', 'Calendar feed disabled and revoked', 'Feed calendario desactivado y revocado'), 'warn');
+                renderBody(res.feed);
+            } catch (err) {
+                toast(err.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    };
+
+    try {
+        const res = await apiFetch('/api/roster/feed-config');
+        renderBody(res.feed, Boolean(res.demo_locked));
+    } catch (err) {
+        if (bodyEl) bodyEl.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
+    }
 }
