@@ -110,6 +110,27 @@ func (s *Service) ensureInstanceModulesLoaded() {
 	s.modMu.Unlock()
 }
 
+// ReloadInstanceModules refreshes the cached Admin instance-wide module policy from SQLite.
+// Must be called after an in-place database restore so restored module policies take effect immediately.
+func (s *Service) ReloadInstanceModules() {
+	var raw string
+	if s.DB != nil {
+		_ = s.DB.QueryRow(
+			"SELECT value FROM app_settings WHERE key = ?",
+			appSettingDisabledModulesKey,
+		).Scan(&raw)
+	}
+	list := ParseDisabledModules(raw)
+	m := make(map[string]bool, len(list))
+	for _, id := range list {
+		m[id] = true
+	}
+	s.modMu.Lock()
+	s.instanceDisabled = m
+	s.modLoaded = true
+	s.modMu.Unlock()
+}
+
 // InstanceDisabledModules returns the canonical list of modules disabled instance-wide by Admin.
 func (s *Service) InstanceDisabledModules() []string {
 	s.ensureInstanceModulesLoaded()

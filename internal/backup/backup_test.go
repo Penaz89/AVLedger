@@ -156,3 +156,84 @@ func TestRestoreFromFileAndRejectCorrupt(t *testing.T) {
 		t.Fatalf("unexpected restored task_detail: %q", detail)
 	}
 }
+
+func TestRestorePreservesAdminSessionAndReloadsModules(t *testing.T) {
+	tmp := t.TempDir()
+	dbPath := filepath.Join(tmp, "avledger.db")
+	backupDir := filepath.Join(tmp, "backups")
+
+	conn, err := db.Open(dbPath)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	defer conn.Close()
+
+	authSvc := auth.NewService(conn, false)
+	authSvc.SeedAdmin("admin", "admin")
+
+	// Disable "roster" module in app_settings before taking snapshot
+	if _, err := conn.Exec(`
+		INSERT INTO app_settings (key, value) VALUES ('disabled_modules', '["roster"]')
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`); err != nil {
+		t.Fatalf("set disabled_modules: %v", err)
+	}
+	if authSvc.IsModuleAllowed("roster") {
+		t.Fatalf("expected roster to be disabled before snapshot")
+	}
+
+	svc := NewService(conn, authSvc, Options{
+		DBPath:        dbPath,
+		BackupDir:     backupDir,
+		IntervalHours: 24,
+		RetentionDays: 7,
+	})
+
+	snap, err := svc.CreateSnapshot("manual")
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+
+	// After snapshot: re-enable all modules and reload auth cache, plus create a brand new admin session
+	if _, err := conn.Exec(`UPDATE app_settings SET value = '[]' WHERE key = 'disabled_modules'`); err != nil {
+		t.Fatalf("clear disabled_modules: %v", err)
+	}
+	authSvc.ReloadInstanceModules()
+	if !authSvc.IsModuleAllowed("roster") {
+		t.Fatalf("expected roster to be allowed after clearing disabled_modules")
+	}
+
+	const keepToken = "admin-live-session-token-post-snapshot"
+	nowUnix := time.Now().Unix()
+	expUnix := time.Now().Add(24 * time.Hour).Unix()
+	if _, err := conn.Exec(`
+		INSERT INTO sessions (token, id, user_id, user_agent, ip_address, last_seen_at, expires_at, created_at)
+		VALUES (?, 'sesspub1', 1, 'Mozilla/5.0 TestBrowser', '10.0.0.5', ?, ?, ?)`,
+		keepToken, nowUnix, expUnix, nowUnix,
+	); err != nil {
+		t.Fatalf("insert admin session: %v", err)
+	}
+
+	// Restore snapshot while keeping the new admin session
+	snapPath := filepath.Join(backupDir, snap.Name)
+	if _, _, err := svc.RestoreFromFile(t.Context(), snapPath, keepToken); err != nil {
+		t.Fatalf("RestoreFromFile: %v", err)
+	}
+
+	// 1. Admin session MUST still exist with full metadata preserved
+	var gotID, gotUA, gotIP string
+	var gotUserID, gotCreated int64
+	if err := conn.QueryRow(`
+		SELECT id, user_id, user_agent, ip_address, created_at
+		FROM sessions WHERE token = ?`, keepToken,
+	).Scan(&gotID, &gotUserID, &gotUA, &gotIP, &gotCreated); err != nil {
+		t.Fatalf("kept admin session lost after restore: %v", err)
+	}
+	if gotID != "sesspub1" || gotUserID != 1 || gotUA != "Mozilla/5.0 TestBrowser" || gotIP != "10.0.0.5" || gotCreated != nowUnix {
+		t.Fatalf("unexpected kept session metadata: id=%q uid=%d ua=%q ip=%q created=%d", gotID, gotUserID, gotUA, gotIP, gotCreated)
+	}
+
+	// 2. Auth in-memory module policy cache MUST be reloaded immediately from restored DB
+	if authSvc.IsModuleAllowed("roster") {
+		t.Fatalf("expected roster to be disabled immediately after restore without server restart")
+	}
+}

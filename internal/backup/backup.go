@@ -401,6 +401,9 @@ func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, "Upload non valido o file troppo grande (max 100 MB)")
 		return
 	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 
 	file, header, err := r.FormFile("file")
 	if err != nil {
@@ -506,19 +509,40 @@ func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionTo
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	committed := false
+	defer func() {
+		if committed && s.Auth != nil {
+			s.Auth.ReloadInstanceModules()
+		}
+	}()
+
 	conn, err := s.DB.Conn(ctx)
 	if err != nil {
 		return safety, 0, fmt.Errorf("connessione DB fallita: %w", err)
 	}
 	defer conn.Close()
 
-	// Remember current admin session so the admin stays logged in after restore if user still exists
-	var keepUserID, keepExp int64
-	hasKeepSession := false
+	// Remember current admin session (full metadata) so the admin stays logged in after restore if user still exists
+	var (
+		keepID         string
+		keepUserID     int64
+		keepUA         string
+		keepIP         string
+		keepLastSeen   int64
+		keepExp        int64
+		keepCreatedAt  int64
+		hasKeepSession bool
+	)
 	if keepSessionToken != "" {
 		if err := conn.QueryRowContext(ctx,
-			"SELECT user_id, expires_at FROM main.sessions WHERE token = ?", keepSessionToken,
-		).Scan(&keepUserID, &keepExp); err == nil {
+			`SELECT COALESCE(id, ''), user_id, COALESCE(user_agent, ''), COALESCE(ip_address, ''),
+			        COALESCE(last_seen_at, 0), expires_at, COALESCE(created_at, 0)
+			 FROM main.sessions WHERE token = ?`,
+			keepSessionToken,
+		).Scan(&keepID, &keepUserID, &keepUA, &keepIP, &keepLastSeen, &keepExp, &keepCreatedAt); err == nil {
+			if keepCreatedAt == 0 {
+				keepCreatedAt = time.Now().Unix()
+			}
 			hasKeepSession = true
 		}
 	}
@@ -582,7 +606,6 @@ func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionTo
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return safety, 0, fmt.Errorf("inizio transazione restore fallito: %w", err)
 	}
-	committed := false
 	defer func() {
 		if !committed {
 			_, _ = conn.ExecContext(context.Background(), "ROLLBACK")
@@ -620,10 +643,13 @@ func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionTo
 	if hasKeepSession {
 		var exists int
 		if err := conn.QueryRowContext(ctx, "SELECT COUNT(*) FROM main.users WHERE id = ?", keepUserID).Scan(&exists); err == nil && exists > 0 {
-			_, _ = conn.ExecContext(ctx,
-				"INSERT OR REPLACE INTO main.sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
-				keepSessionToken, keepUserID, keepExp,
-			)
+			if _, err := conn.ExecContext(ctx,
+				`INSERT OR REPLACE INTO main.sessions (token, id, user_id, user_agent, ip_address, last_seen_at, expires_at, created_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+				keepSessionToken, keepID, keepUserID, keepUA, keepIP, keepLastSeen, keepExp, keepCreatedAt,
+			); err != nil {
+				return safety, 0, fmt.Errorf("ripristino sessione admin fallito: %w", err)
+			}
 		}
 	}
 

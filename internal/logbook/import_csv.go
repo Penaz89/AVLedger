@@ -788,6 +788,9 @@ func readUploadedCSV(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	if err := r.ParseMultipartForm(maxCSVUploadBytes); err != nil {
 		return nil, fmt.Errorf("File non valido o troppo grande (max 10 MB)")
 	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
 	file, _, err := r.FormFile("file")
 	if err != nil {
 		return nil, fmt.Errorf("Seleziona un file CSV da importare")

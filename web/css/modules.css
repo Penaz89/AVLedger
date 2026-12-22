@@ -4761,7 +4761,7 @@ html[data-theme="day"] .lb-pager-select {
     border-color: #9FB1C0;
 }
 
-/* ── Logbook Pre-Export Quality Check (ENAC / EASA) ── */
+/* ── Logbook Export Quality Check ── */
 .lb-precheck {
     padding: 10px 11px;
     border: 1px solid var(--line);

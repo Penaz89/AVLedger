@@ -1742,7 +1742,7 @@ function renderFilterPills() {
         ${jobs.map(j => `<button type="button" class="toggle-btn ${state.filters.job_type === j ? 'active' : ''}" data-color="warn" data-f-job="${esc(j)}">${esc(j)}</button>`).join('')}
         ${(audit.incompleteCount > 0 || missMode !== 'NONE') ? `
             <span class="filter-divider"></span>
-            <button type="button" class="toggle-btn ${missMode !== 'NONE' ? 'active' : ''}" data-color="warn" id="lb-toggle-missing" title="${L('Filtra task con campi mancanti prima di esportare il PDF ENAC/EASA', 'Filter tasks with missing fields before ENAC/EASA PDF export', 'Filtrar tareas con campos faltantes antes de exportar el PDF ENAC/EASA')}">
+            <button type="button" class="toggle-btn ${missMode !== 'NONE' ? 'active' : ''}" data-color="warn" id="lb-toggle-missing" title="${L('Filtra task con campi mancanti prima di esportare il PDF', 'Filter tasks with missing fields before PDF export', 'Filtrar tareas con campos faltantes antes de exportar el PDF')}">
                 ⚠ ${L('INCOMPLETI', 'INCOMPLETE', 'INCOMPLETAS')} (${audit.incompleteCount})
             </button>
         ` : ''}
