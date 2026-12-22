@@ -43,6 +43,16 @@ type SummaryRecency struct {
 	Compliant    bool `json:"compliant"`
 }
 
+type SummaryQualityCheck struct {
+	TotalChecked            int `json:"total_checked"`
+	IncompleteTasks         int `json:"incomplete_tasks"`
+	IncompleteWithoutVer    int `json:"incomplete_without_verified"`
+	MissingVerified         int `json:"missing_verified"`
+	MissingWorkOrder        int `json:"missing_work_order"`
+	MissingATA              int `json:"missing_ata"`
+	ZeroDuration            int `json:"zero_duration"`
+}
+
 type SummaryFilters struct {
 	Aircraft string `json:"aircraft"`
 	Category string `json:"category"`
@@ -67,6 +77,7 @@ type SummaryReport struct {
 	DateLast            string              `json:"date_last"`
 	ActiveMonths        int                 `json:"active_months"`
 	Recency24M          SummaryRecency      `json:"recency_24m"`
+	QualityCheck        SummaryQualityCheck `json:"quality_check"`
 	ByAircraft          []SummaryBucketItem `json:"by_aircraft"`
 	ByJobType           []SummaryBucketItem `json:"by_job_type"`
 	ByCategory          []SummaryBucketItem `json:"by_category"`
@@ -189,8 +200,32 @@ func computeSummaryFromEntries(
 	crsTasks := 0
 	dateFirst := ""
 	dateLast := ""
+	qc := SummaryQualityCheck{TotalChecked: len(filtered)}
 
 	for _, e := range filtered {
+		missVer := strings.TrimSpace(e.VerifiedBy) == ""
+		missWO := strings.TrimSpace(e.WorkOrder) == ""
+		missATA := strings.TrimSpace(e.ATA) == ""
+		zeroDur := e.Duration <= 0
+		if missVer {
+			qc.MissingVerified++
+		}
+		if missWO {
+			qc.MissingWorkOrder++
+		}
+		if missATA {
+			qc.MissingATA++
+		}
+		if zeroDur {
+			qc.ZeroDuration++
+		}
+		if missVer || missWO || missATA || zeroDur {
+			qc.IncompleteTasks++
+		}
+		if missWO || missATA || zeroDur {
+			qc.IncompleteWithoutVer++
+		}
+
 		totalHours += e.Duration
 		if e.Date != "" {
 			if dateFirst == "" || e.Date < dateFirst {
@@ -360,7 +395,8 @@ func computeSummaryFromEntries(
 			TargetMonths: 6,
 			Compliant:    len(recencyMonths) >= 6,
 		},
-		ByAircraft:  byAircraft,
+		QualityCheck: qc,
+		ByAircraft:   byAircraft,
 		ByJobType:   toSortedBuckets(jobMap),
 		ByCategory:  toSortedBuckets(catMap),
 		ByTaskType:  toSortedBuckets(ttMap),

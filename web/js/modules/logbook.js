@@ -31,6 +31,7 @@ const state = {
     editingAircraftId: null,
     assessors: [],
     editingAssessorId: null,
+    rawEntries: [],
     entries: [],
     page: 1,
     pageSize: loadSavedPageSize(), // '25' | '50' | '100' | 'all'
@@ -55,6 +56,7 @@ const state = {
         from: '',
         to: '',
         sort: 'date_desc',
+        missing: 'NONE', // 'NONE' | 'ANY' | 'verified' | 'wo' | 'ata' | 'duration'
     },
     searchTimer: null,
 };
@@ -264,6 +266,7 @@ function renderShell(root) {
                     <span>${L('Escludi colonna STAMP / SIGNATURE dal Logbook PDF (uso personale)', 'Exclude STAMP / SIGNATURE column from Logbook PDF (personal log)', 'Excluir columna STAMP / SIGNATURE del Logbook PDF (uso personal)')}</span>
                 </label>
                 <div id="sum-template-hint" class="sum-template-hint"></div>
+                <div id="sum-precheck" style="margin-top:10px;"></div>
             </div>
 
             <div id="sum-kpis" class="sum-kpi-grid"></div>
@@ -845,6 +848,87 @@ async function fetchStats() {
     }
 }
 
+function getEntryMissingFields(entry, { ignoreVerified = false } = {}) {
+    const miss = [];
+    if (!ignoreVerified && !String(entry?.verified_by || '').trim()) miss.push('verified');
+    if (!String(entry?.work_order || '').trim()) miss.push('wo');
+    if (!String(entry?.ata || '').trim()) miss.push('ata');
+    if (!(Number(entry?.duration) > 0)) miss.push('duration');
+    return miss;
+}
+
+function auditLogbookEntries(entries, { ignoreVerified = false } = {}) {
+    const list = Array.isArray(entries) ? entries : [];
+    const incomplete = [];
+    let missingVerified = 0;
+    let missingWO = 0;
+    let missingATA = 0;
+    let zeroDuration = 0;
+
+    for (const e of list) {
+        const missVer = !String(e?.verified_by || '').trim();
+        const missWO = !String(e?.work_order || '').trim();
+        const missATA = !String(e?.ata || '').trim();
+        const zeroDur = !(Number(e?.duration) > 0);
+        if (missVer) missingVerified++;
+        if (missWO) missingWO++;
+        if (missATA) missingATA++;
+        if (zeroDur) zeroDuration++;
+
+        const missing = [];
+        if (!ignoreVerified && missVer) missing.push('verified');
+        if (missWO) missing.push('wo');
+        if (missATA) missing.push('ata');
+        if (zeroDur) missing.push('duration');
+        if (missing.length > 0) {
+            incomplete.push({ entry: e, missing });
+        }
+    }
+
+    return {
+        total: list.length,
+        incomplete,
+        incompleteCount: incomplete.length,
+        missingVerified,
+        missingWO,
+        missingATA,
+        zeroDuration,
+    };
+}
+
+function missingFieldShortLabel(field) {
+    switch (field) {
+        case 'verified':
+            return 'VERIFIED BY';
+        case 'wo':
+            return 'WORK ORDER';
+        case 'ata':
+            return 'ATA';
+        case 'duration':
+            return L('DURATA 0h', 'DURATION 0h', 'DURACIÓN 0h');
+        default:
+            return field;
+    }
+}
+
+function applyMissingFilter(resetPage = false) {
+    if (resetPage) state.page = 1;
+    const mode = state.filters.missing || 'NONE';
+    if (mode === 'NONE') {
+        state.entries = state.rawEntries.slice();
+    } else if (mode === 'ANY') {
+        state.entries = state.rawEntries.filter(e => getEntryMissingFields(e).length > 0);
+    } else {
+        state.entries = state.rawEntries.filter(e => getEntryMissingFields(e).includes(mode));
+    }
+    const validIds = new Set(state.entries.map(e => e.id));
+    for (const id of Array.from(state.selected)) {
+        if (!validIds.has(id)) state.selected.delete(id);
+    }
+    renderFilterPills();
+    renderList();
+}
+
 async function fetchEntries() {
     try {
         const qs = buildFilterQueryString();
@@ -853,13 +937,8 @@ async function fetchEntries() {
             state.lastFilterQS = qs;
         }
         const data = await apiFetch(`/api/logbook/entries?${qs}`);
-        state.entries = data.entries || [];
-        // Keep only selected IDs that still exist in current view
-        const validIds = new Set(state.entries.map(e => e.id));
-        for (const id of Array.from(state.selected)) {
-            if (!validIds.has(id)) state.selected.delete(id);
-        }
-        renderList();
+        state.rawEntries = data.entries || [];
+        applyMissingFilter(false);
     } catch (err) {
         toast(err.message, 'error');
     }
@@ -1066,6 +1145,7 @@ function bindSummaryControls() {
     });
     document.getElementById('sum-hide-stamp')?.addEventListener('change', (e) => {
         saveHideStampPref(e.target.checked);
+        renderSummaryPreCheck();
     });
     renderSummaryTemplateHint();
 
@@ -1271,6 +1351,7 @@ function renderSummary() {
     }
 
     syncSummaryPresetButtons();
+    renderSummaryPreCheck();
 
     const kpisEl = document.getElementById('sum-kpis');
     const chartsEl = document.getElementById('sum-charts');
@@ -1532,6 +1613,7 @@ function renderSummary() {
         btn.addEventListener('click', () => {
             const code = btn.dataset.sumAta;
             state.filters.ata = code;
+            state.filters.missing = 'NONE';
             state.filters.category = state.summaryFilters.category || 'ALL';
             state.filters.from = state.summaryFilters.from || '';
             state.filters.to = state.summaryFilters.to || '';
@@ -1555,6 +1637,89 @@ function renderSummary() {
     });
 }
 
+function jumpToRegisterFromSummary(missingField = 'ANY') {
+    state.filters.ata = 'ALL';
+    state.filters.job_type = 'ALL';
+    state.filters.category = state.summaryFilters.category || 'ALL';
+    state.filters.from = state.summaryFilters.from || '';
+    state.filters.to = state.summaryFilters.to || '';
+    state.filters.q = (state.summaryFilters.aircraft && state.summaryFilters.aircraft !== 'ALL')
+        ? state.summaryFilters.aircraft.replace(/\s*\([^)]*\)\s*$/, '').trim()
+        : '';
+    state.filters.missing = missingField || 'ANY';
+
+    const searchEl = document.getElementById('lb-search');
+    const fromEl = document.getElementById('lb-from');
+    const toEl = document.getElementById('lb-to');
+    if (searchEl) searchEl.value = state.filters.q;
+    if (fromEl) fromEl.value = state.filters.from;
+    if (toEl) toEl.value = state.filters.to;
+
+    state.activeTab = 'entries';
+    applyActiveTab();
+    renderTelemetry();
+    renderFilterPills();
+    fetchEntries();
+}
+
+function renderSummaryPreCheck() {
+    const el = document.getElementById('sum-precheck');
+    if (!el) return;
+    const qc = state.summary?.quality_check;
+    if (!qc || !qc.total_checked) {
+        el.innerHTML = '';
+        return;
+    }
+
+    const personalMode = loadHideStampPref();
+    const incCount = personalMode ? (qc.incomplete_without_verified || 0) : (qc.incomplete_tasks || 0);
+
+    if (incCount === 0) {
+        const optNote = (personalMode && qc.missing_verified > 0)
+            ? L(
+                `Modalità personale · ${qc.missing_verified} senza Verified By (opzionale)`,
+                `Personal mode · ${qc.missing_verified} without Verified By (optional)`,
+                `Modo personal · ${qc.missing_verified} sin Verified By (opcional)`
+            )
+            : L(
+                'Verified By, Work Order, ATA e durata completi.',
+                'Verified By, Work Order, ATA and duration complete.',
+                'Verified By, Work Order, ATA y duración completos.'
+            );
+        el.innerHTML = `
+            <div class="lb-precheck is-ok">
+                <div class="lb-precheck-head">
+                    <span class="lb-precheck-title text-ok">✓ PRE-EXPORT CHECK · ${qc.total_checked} ${L('TASK PRONTE PER PDF', 'TASKS READY FOR PDF', 'TAREAS LISTAS PARA PDF')}</span>
+                    <span class="dim-small">${esc(optNote)}</span>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    const chips = [
+        qc.missing_verified > 0 ? `<button type="button" class="lb-pc-chip ${personalMode ? 'is-opt' : ''}" data-sum-pc-field="verified">Verified By: <strong>${qc.missing_verified}</strong>${personalMode ? ` <small>(${L('opz.', 'opt.', 'opc.')})</small>` : ''}</button>` : '',
+        qc.missing_work_order > 0 ? `<button type="button" class="lb-pc-chip" data-sum-pc-field="wo">Work Order: <strong>${qc.missing_work_order}</strong></button>` : '',
+        qc.missing_ata > 0 ? `<button type="button" class="lb-pc-chip" data-sum-pc-field="ata">ATA: <strong>${qc.missing_ata}</strong></button>` : '',
+        qc.zero_duration > 0 ? `<button type="button" class="lb-pc-chip" data-sum-pc-field="duration">${L('Durata 0h', 'Duration 0h', 'Duración 0h')}: <strong>${qc.zero_duration}</strong></button>` : '',
+    ].filter(Boolean).join('');
+
+    el.innerHTML = `
+        <div class="lb-precheck is-warn">
+            <div class="lb-precheck-head">
+                <span class="lb-precheck-title text-warn">⚠ PRE-EXPORT CHECK · ${incCount}/${qc.total_checked} ${L('TASK CON CAMPI MANCANTI', 'TASKS WITH MISSING FIELDS', 'TAREAS CON CAMPOS FALTANTES')}</span>
+                <button type="button" class="btn-ghost btn-sm" id="sum-pc-jump">🔎 ${L('VERIFICA NEL REGISTRO', 'REVIEW IN REGISTER', 'REVISAR EN REGISTRO')} →</button>
+            </div>
+            ${chips ? `<div class="lb-precheck-chips">${chips}</div>` : ''}
+        </div>
+    `;
+
+    el.querySelector('#sum-pc-jump')?.addEventListener('click', () => jumpToRegisterFromSummary('ANY'));
+    el.querySelectorAll('[data-sum-pc-field]').forEach(btn => {
+        btn.addEventListener('click', () => jumpToRegisterFromSummary(btn.dataset.sumPcField));
+    });
+}
+
 function renderFilterPills() {
     const el = document.getElementById('lb-pills');
     if (!el) return;
@@ -1563,21 +1728,40 @@ function renderFilterPills() {
     const cats = Array.from(new Set(['Mech', 'B1.1', 'B2', 'A', 'C', ...dynCats]));
     const dynJobs = (state.stats?.suggestions?.job_types || []);
     const jobs = Array.from(new Set(['Line', 'Base', 'Workshop', ...dynJobs]));
+    const audit = auditLogbookEntries(state.rawEntries);
+    const missMode = state.filters.missing || 'NONE';
 
     const hasActive = state.filters.q || state.filters.category !== 'ALL' ||
         state.filters.job_type !== 'ALL' || state.filters.ata !== 'ALL' ||
-        state.filters.from || state.filters.to;
+        state.filters.from || state.filters.to || missMode !== 'NONE';
 
     el.innerHTML = `
         <button type="button" class="toggle-btn ${state.filters.category === 'ALL' ? 'active' : ''}" data-f-cat="ALL">${esc(t('lb_all'))}</button>
         ${cats.map(c => `<button type="button" class="toggle-btn ${state.filters.category === c ? 'active' : ''}" data-f-cat="${esc(c)}">${esc(c)}</button>`).join('')}
         <span class="filter-divider"></span>
         ${jobs.map(j => `<button type="button" class="toggle-btn ${state.filters.job_type === j ? 'active' : ''}" data-color="warn" data-f-job="${esc(j)}">${esc(j)}</button>`).join('')}
+        ${(audit.incompleteCount > 0 || missMode !== 'NONE') ? `
+            <span class="filter-divider"></span>
+            <button type="button" class="toggle-btn ${missMode !== 'NONE' ? 'active' : ''}" data-color="warn" id="lb-toggle-missing" title="${L('Filtra task con campi mancanti prima di esportare il PDF ENAC/EASA', 'Filter tasks with missing fields before ENAC/EASA PDF export', 'Filtrar tareas con campos faltantes antes de exportar el PDF ENAC/EASA')}">
+                ⚠ ${L('INCOMPLETI', 'INCOMPLETE', 'INCOMPLETAS')} (${audit.incompleteCount})
+            </button>
+        ` : ''}
         ${state.filters.ata !== 'ALL' ? `
             <span class="filter-divider"></span>
             <button type="button" class="toggle-btn active" data-color="ok" id="lb-clear-ata">ATA ${esc(state.filters.ata)} ✕</button>
         ` : ''}
         ${hasActive ? `<button type="button" class="btn-ghost btn-sm" id="lb-reset-filters" style="margin-left:auto;">${esc(t('lb_reset_filters'))}</button>` : ''}
+        ${missMode !== 'NONE' ? `
+            <div class="lb-audit-subbar">
+                <span class="dim-small" style="margin-right:2px;">PRE-EXPORT CHECK:</span>
+                <button type="button" class="toggle-btn ${missMode === 'ANY' ? 'active' : ''}" data-color="warn" data-f-miss="ANY">${L('TUTTI', 'ALL', 'TODOS')} (${audit.incompleteCount})</button>
+                <button type="button" class="toggle-btn ${missMode === 'verified' ? 'active' : ''}" data-color="warn" data-f-miss="verified">VERIFIED BY (${audit.missingVerified})</button>
+                <button type="button" class="toggle-btn ${missMode === 'wo' ? 'active' : ''}" data-color="warn" data-f-miss="wo">WORK ORDER (${audit.missingWO})</button>
+                <button type="button" class="toggle-btn ${missMode === 'ata' ? 'active' : ''}" data-color="warn" data-f-miss="ata">ATA (${audit.missingATA})</button>
+                <button type="button" class="toggle-btn ${missMode === 'duration' ? 'active' : ''}" data-color="warn" data-f-miss="duration">0h (${audit.zeroDuration})</button>
+                <button type="button" class="btn-ghost btn-sm" id="lb-clear-missing" style="margin-left:auto;">✕ ${L('CHIUDI CHECK', 'CLEAR CHECK', 'CERRAR CHECK')}</button>
+            </div>
+        ` : ''}
     `;
 
     el.querySelectorAll('[data-f-cat]').forEach(btn => {
@@ -1595,6 +1779,20 @@ function renderFilterPills() {
             fetchEntries();
         });
     });
+    el.querySelector('#lb-toggle-missing')?.addEventListener('click', () => {
+        state.filters.missing = state.filters.missing === 'NONE' ? 'ANY' : 'NONE';
+        applyMissingFilter(true);
+    });
+    el.querySelectorAll('[data-f-miss]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.filters.missing = btn.dataset.fMiss;
+            applyMissingFilter(true);
+        });
+    });
+    el.querySelector('#lb-clear-missing')?.addEventListener('click', () => {
+        state.filters.missing = 'NONE';
+        applyMissingFilter(true);
+    });
     el.querySelector('#lb-clear-ata')?.addEventListener('click', () => {
         state.filters.ata = 'ALL';
         renderTelemetry();
@@ -1602,7 +1800,7 @@ function renderFilterPills() {
         fetchEntries();
     });
     el.querySelector('#lb-reset-filters')?.addEventListener('click', () => {
-        state.filters = { q: '', category: 'ALL', job_type: 'ALL', ata: 'ALL', from: '', to: '', sort: 'date_desc' };
+        state.filters = { q: '', category: 'ALL', job_type: 'ALL', ata: 'ALL', from: '', to: '', sort: 'date_desc', missing: 'NONE' };
         document.getElementById('lb-search').value = '';
         document.getElementById('lb-from').value = '';
         document.getElementById('lb-to').value = '';
@@ -1706,6 +1904,24 @@ function renderList(scrollToTop = false) {
     }
 
     if (totalCount === 0) {
+        if (state.filters.missing && state.filters.missing !== 'NONE' && state.rawEntries.length > 0) {
+            container.innerHTML = `
+                <div class="empty-state" style="border-color:var(--ok);">
+                    <div class="mono text-ok" style="font-size:12px; font-weight:700; margin-bottom:6px;">
+                        ✓ ${L('NESSUNA TASK INCOMPLETA IN QUESTO CONTROLLO', 'NO INCOMPLETE TASKS IN THIS CHECK', 'NO HAY TAREAS INCOMPLETAS EN ESTA COMPROBACIÓN')}
+                    </div>
+                    <div class="dim-small" style="margin-bottom:10px;">
+                        ${L('Tutti i campi verificati sono completi per le task nel filtro corrente.', 'All checked fields are complete for the tasks in the current filter.', 'Todos los campos comprobados están completos para las tareas del filtro actual.')}
+                    </div>
+                    <button type="button" class="btn-ghost btn-sm" id="lb-empty-clear-missing">${L('MOSTRA TUTTE LE TASK', 'SHOW ALL TASKS', 'MOSTRAR TODAS LAS TAREAS')} (${state.rawEntries.length})</button>
+                </div>
+            `;
+            document.getElementById('lb-empty-clear-missing')?.addEventListener('click', () => {
+                state.filters.missing = 'NONE';
+                applyMissingFilter(true);
+            });
+            return;
+        }
         container.innerHTML = `<div class="empty-state">${esc(t('lb_empty'))}</div>`;
         return;
     }
@@ -1900,7 +2116,7 @@ function renderList(scrollToTop = false) {
     });
 }
 
-function openEntryModal(entry, mode = 'new') {
+function openEntryModal(entry, mode = 'new', opts = {}) {
     const user = currentCtx?.user || {};
     const sug = state.stats?.suggestions || {};
     const isEdit = mode === 'edit' && entry;
@@ -2084,8 +2300,14 @@ function openEntryModal(entry, mode = 'new') {
         </div>
     `);
 
-    document.getElementById('modal-close-x').addEventListener('click', closeModal);
-    document.getElementById('modal-cancel').addEventListener('click', closeModal);
+    const closeEntryModal = () => {
+        closeModal();
+        if (opts?.returnToPdfExport) {
+            openExportPDFModal(opts.pdfScope || null);
+        }
+    };
+    document.getElementById('modal-close-x').addEventListener('click', closeEntryModal);
+    document.getElementById('modal-cancel').addEventListener('click', closeEntryModal);
 
     document.getElementById('f-ata').addEventListener('input', (ev) => {
         const hit = lookupATA(ev.target.value);
@@ -2177,6 +2399,9 @@ function openEntryModal(entry, mode = 'new') {
             closeModal();
             if (currentRoot && document.getElementById('lb-list-container')) {
                 await refreshAll();
+                if (opts?.returnToPdfExport) {
+                    openExportPDFModal(opts.pdfScope || null);
+                }
             } else {
                 currentCtx?.navigate('logbook');
             }
@@ -2293,7 +2518,7 @@ function openExportPDFModal(defaultScope = null) {
     const initialScope = defaultScope || (hasSel ? 'selected' : hasFilter ? 'filtered' : 'all');
 
     openModal(`
-        <div class="modal-card modal-sm">
+        <div class="modal-card modal-sm" style="max-width:580px;">
             <div class="modal-header">
                 <span class="panel-label text-warn" style="margin:0;">${esc(t('pdf_modal_title'))}</span>
                 <button type="button" class="btn-icon" id="pdf-close">✕</button>
@@ -2303,7 +2528,7 @@ function openExportPDFModal(defaultScope = null) {
                     <label class="field-label" for="pdf-scope">${esc(t('pdf_scope'))}</label>
                     <select id="pdf-scope" class="field-select">
                         <option value="all" ${initialScope === 'all' ? 'selected' : ''}>${esc(t('pdf_scope_all'))} (${state.stats?.total_entries || 0})</option>
-                        <option value="filtered" ${initialScope === 'filtered' ? 'selected' : ''}>${esc(t('pdf_scope_filtered'))} (${state.entries.length})</option>
+                        <option value="filtered" ${initialScope === 'filtered' ? 'selected' : ''}>${esc(t('pdf_scope_filtered'))} (${state.rawEntries.length})</option>
                         ${hasSel ? `<option value="selected" ${initialScope === 'selected' ? 'selected' : ''}>${esc(t('pdf_scope_selected'))} (${state.selected.size})</option>` : ''}
                     </select>
                 </div>
@@ -2365,6 +2590,8 @@ function openExportPDFModal(defaultScope = null) {
                     <input type="checkbox" id="pdf-hide-stamp" ${loadHideStampPref() ? 'checked' : ''}>
                     <span>${L('Escludi colonna STAMP / SIGNATURE (uso personale)', 'Exclude STAMP / SIGNATURE column (personal log)', 'Excluir columna STAMP / SIGNATURE (uso personal)')}</span>
                 </label>
+
+                <div id="pdf-precheck-wrap" style="margin-top:12px;"></div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-ghost" id="pdf-cancel">${esc(t('btn_cancel'))}</button>
@@ -2374,6 +2601,212 @@ function openExportPDFModal(defaultScope = null) {
         </div>
     `);
 
+    let allEntriesCache = (!hasFilter && state.rawEntries.length === (state.stats?.total_entries || 0))
+        ? state.rawEntries.slice()
+        : null;
+    let checkSeq = 0;
+    let pcExpanded = false;
+    let pcFilterField = 'ALL';
+
+    const getScopeEntries = async (scope) => {
+        if (scope === 'selected') {
+            return state.rawEntries.filter(e => state.selected.has(e.id));
+        }
+        if (scope === 'filtered') {
+            return state.rawEntries;
+        }
+        if (allEntriesCache) return allEntriesCache;
+        const data = await apiFetch('/api/logbook/entries?sort=date_desc');
+        allEntriesCache = data.entries || [];
+        return allEntriesCache;
+    };
+
+    const renderPdfPreCheck = async () => {
+        const wrap = document.getElementById('pdf-precheck-wrap');
+        const scopeEl = document.getElementById('pdf-scope');
+        if (!wrap || !scopeEl) return;
+
+        const seq = ++checkSeq;
+        const scope = scopeEl.value;
+        const personalMode = Boolean(document.getElementById('pdf-hide-stamp')?.checked);
+        const nameVal = (document.getElementById('pdf-name')?.value || '').trim();
+        const licVal = (document.getElementById('pdf-licence')?.value || '').trim();
+
+        if (scope === 'all' && !allEntriesCache) {
+            wrap.innerHTML = `<div class="lb-precheck"><span class="dim-small mono">${L('Verifica qualità task in corso…', 'Running pre-export quality check…', 'Ejecutando verificación previa…')}</span></div>`;
+        }
+
+        let scopeEntries = [];
+        try {
+            scopeEntries = await getScopeEntries(scope);
+        } catch {
+            if (seq !== checkSeq) return;
+            wrap.innerHTML = '';
+            return;
+        }
+        if (seq !== checkSeq || !document.getElementById('pdf-precheck-wrap')) return;
+
+        if (personalMode && pcFilterField === 'verified') {
+            pcFilterField = 'ALL';
+        }
+
+        const audit = auditLogbookEntries(scopeEntries, { ignoreVerified: personalMode });
+        const footerMissing = [];
+        if (!nameVal) footerMissing.push('NAME');
+        if (!licVal) footerMissing.push('LICENCE');
+
+        if (audit.total === 0) {
+            wrap.innerHTML = `
+                <div class="lb-precheck">
+                    <span class="dim-small mono">${L('Nessuna task nell’ambito selezionato.', 'No tasks in the selected scope.', 'No hay tareas en el ámbito seleccionado.')}</span>
+                </div>
+            `;
+            return;
+        }
+
+        if (audit.incompleteCount === 0 && footerMissing.length === 0) {
+            const okSub = (personalMode && audit.missingVerified > 0)
+                ? L(
+                    `Modalità personale attiva · ${audit.missingVerified} senza Verified By (opzionale).`,
+                    `Personal mode active · ${audit.missingVerified} without Verified By (optional).`,
+                    `Modo personal activo · ${audit.missingVerified} sin Verified By (opcional).`
+                )
+                : L(
+                    'Verified By, Work Order, ATA, durata e dati footer completi.',
+                    'Verified By, Work Order, ATA, duration and footer details complete.',
+                    'Verified By, Work Order, ATA, duración y pie completos.'
+                );
+            wrap.innerHTML = `
+                <div class="lb-precheck is-ok">
+                    <div class="lb-precheck-head">
+                        <span class="lb-precheck-title text-ok">✓ PRE-EXPORT CHECK · ${audit.total} ${L('TASK PRONTE PER PDF', 'TASKS READY FOR PDF', 'TAREAS LISTAS PARA PDF')}</span>
+                    </div>
+                    <div class="dim-small" style="margin-top:4px;">${esc(okSub)}</div>
+                </div>
+            `;
+            return;
+        }
+
+        const chips = [
+            audit.missingVerified > 0 ? `<button type="button" class="lb-pc-chip ${personalMode ? 'is-opt' : (pcFilterField === 'verified' ? 'active' : '')}" ${personalMode ? 'disabled' : 'data-pc-chip="verified"'}>Verified By: <strong>${audit.missingVerified}</strong>${personalMode ? ` <small>(${L('opz.', 'opt.', 'opc.')})</small>` : ''}</button>` : '',
+            audit.missingWO > 0 ? `<button type="button" class="lb-pc-chip ${pcFilterField === 'wo' ? 'active' : ''}" data-pc-chip="wo">Work Order: <strong>${audit.missingWO}</strong></button>` : '',
+            audit.missingATA > 0 ? `<button type="button" class="lb-pc-chip ${pcFilterField === 'ata' ? 'active' : ''}" data-pc-chip="ata">ATA: <strong>${audit.missingATA}</strong></button>` : '',
+            audit.zeroDuration > 0 ? `<button type="button" class="lb-pc-chip ${pcFilterField === 'duration' ? 'active' : ''}" data-pc-chip="duration">${L('Durata 0h', 'Duration 0h', 'Duración 0h')}: <strong>${audit.zeroDuration}</strong></button>` : '',
+        ].filter(Boolean).join('');
+
+        const visibleItems = pcFilterField === 'ALL'
+            ? audit.incomplete
+            : audit.incomplete.filter(item => item.missing.includes(pcFilterField));
+        const maxRows = 30;
+        const shownItems = visibleItems.slice(0, maxRows);
+        const hiddenCount = Math.max(0, visibleItems.length - shownItems.length);
+
+        const listHtml = (pcExpanded && audit.incompleteCount > 0) ? `
+            <div class="lb-pc-list">
+                ${shownItems.map(({ entry, missing }) => `
+                    <div class="lb-pc-row">
+                        <div class="lb-pc-row-main">
+                            <div class="lb-pc-row-meta mono">
+                                <span>${formatDateIT(entry.date)}</span>
+                                <span>·</span>
+                                <span>${esc(entry.reg_marks || '—')}</span>
+                                ${entry.ata ? `<span>· ATA ${esc(entry.ata)}</span>` : ''}
+                            </div>
+                            <div class="lb-pc-row-task" title="${esc(entry.task_detail || '')}">${esc(entry.task_detail || '—')}</div>
+                            <div class="lb-pc-row-badges">
+                                ${missing.map(m => `<span class="lb-pc-miss-tag">${esc(missingFieldShortLabel(m))}</span>`).join('')}
+                            </div>
+                        </div>
+                        <button type="button" class="btn-icon" data-pc-edit="${entry.id}" title="${L('Correggi task', 'Fix task', 'Corregir tarea')}">✎</button>
+                    </div>
+                `).join('')}
+                ${hiddenCount > 0 ? `<div class="dim-small mono" style="text-align:center; padding:4px 0;">+ ${hiddenCount} ${L('altre task — usa "Filtra nel registro" per vederle tutte', 'more tasks — use "Filter in register" to review all', 'tareas más — usa "Filtrar en registro" para verlas todas')}</div>` : ''}
+            </div>
+        ` : '';
+
+        const headerTitle = audit.incompleteCount > 0
+            ? `⚠ PRE-EXPORT CHECK · ${audit.incompleteCount}/${audit.total} ${L('TASK INCOMPLETE', 'INCOMPLETE TASKS', 'TAREAS INCOMPLETAS')}`
+            : `⚠ PRE-EXPORT CHECK · ${L('DATI FOOTER INCOMPLETI', 'FOOTER DETAILS INCOMPLETE', 'DATOS DEL PIE INCOMPLETOS')}`;
+
+        wrap.innerHTML = `
+            <div class="lb-precheck is-warn">
+                <div class="lb-precheck-head">
+                    <span class="lb-precheck-title text-warn">${headerTitle}</span>
+                    ${audit.incompleteCount > 0 ? `
+                        <button type="button" class="btn-ghost btn-sm" id="pdf-pc-toggle">
+                            ${pcExpanded ? `▴ ${L('NASCONDI', 'HIDE', 'OCULTAR')}` : `▾ ${L('MOSTRA ELENCO', 'SHOW LIST', 'VER LISTA')} (${audit.incompleteCount})`}
+                        </button>
+                    ` : ''}
+                </div>
+                ${footerMissing.length > 0 ? `
+                    <div class="dim-small" style="margin-top:5px;">
+                        ${L('Footer PDF mancante:', 'Missing PDF footer:', 'Falta en el pie del PDF:')} <strong class="text-warn">${footerMissing.join(' · ')}</strong>
+                    </div>
+                ` : ''}
+                ${chips ? `<div class="lb-precheck-chips">${chips}</div>` : ''}
+                ${listHtml}
+                <div class="lb-precheck-foot">
+                    <span class="dim-small">${L('Avviso non bloccante: puoi esportare comunque.', 'Non-blocking warning: you can still export.', 'Aviso no bloqueante: puedes exportar igualmente.')}</span>
+                    ${audit.incompleteCount > 0 ? `
+                        <button type="button" class="btn-ghost btn-sm" id="pdf-pc-filter-reg">🔎 ${L('FILTRA NEL REGISTRO', 'FILTER IN REGISTER', 'FILTRAR EN REGISTRO')}</button>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+
+        wrap.querySelector('#pdf-pc-toggle')?.addEventListener('click', () => {
+            pcExpanded = !pcExpanded;
+            renderPdfPreCheck();
+        });
+
+        wrap.querySelectorAll('[data-pc-chip]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const field = btn.dataset.pcChip;
+                pcFilterField = pcFilterField === field ? 'ALL' : field;
+                pcExpanded = true;
+                renderPdfPreCheck();
+            });
+        });
+
+        wrap.querySelectorAll('[data-pc-edit]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = Number(btn.dataset.pcEdit);
+                const found = scopeEntries.find(e => e.id === id) || state.rawEntries.find(e => e.id === id);
+                if (found) {
+                    openEntryModal(found, 'edit', { returnToPdfExport: true, pdfScope: scope });
+                }
+            });
+        });
+
+        wrap.querySelector('#pdf-pc-filter-reg')?.addEventListener('click', () => {
+            const targetMissing = pcFilterField !== 'ALL' ? pcFilterField : 'ANY';
+            closeModal();
+            state.activeTab = 'entries';
+            applyActiveTab();
+            if (scope === 'all' && hasFilter) {
+                state.filters = { q: '', category: 'ALL', job_type: 'ALL', ata: 'ALL', from: '', to: '', sort: state.filters.sort || 'date_desc', missing: targetMissing };
+                const searchEl = document.getElementById('lb-search');
+                const fromEl = document.getElementById('lb-from');
+                const toEl = document.getElementById('lb-to');
+                if (searchEl) searchEl.value = '';
+                if (fromEl) fromEl.value = '';
+                if (toEl) toEl.value = '';
+                renderTelemetry();
+                renderFilterPills();
+                fetchEntries();
+            } else {
+                state.filters.missing = targetMissing;
+                applyMissingFilter(true);
+            }
+        });
+    };
+
+    document.getElementById('pdf-scope')?.addEventListener('change', () => {
+        pcFilterField = 'ALL';
+        renderPdfPreCheck();
+    });
+    document.getElementById('pdf-name')?.addEventListener('input', renderPdfPreCheck);
+    document.getElementById('pdf-licence')?.addEventListener('input', renderPdfPreCheck);
     document.getElementById('pdf-include-cover')?.addEventListener('change', (e) => {
         document.getElementById('pdf-cover-opts')?.classList.toggle('hidden', !e.target.checked);
     });
@@ -2381,7 +2814,11 @@ function openExportPDFModal(defaultScope = null) {
         saveHideStampPref(e.target.checked);
         const sumCb = document.getElementById('sum-hide-stamp');
         if (sumCb) sumCb.checked = e.target.checked;
+        renderSummaryPreCheck();
+        renderPdfPreCheck();
     });
+
+    renderPdfPreCheck();
 
     const buildPdfUrl = (inline) => {
         const scope = document.getElementById('pdf-scope').value;

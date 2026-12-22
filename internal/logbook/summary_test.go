@@ -110,3 +110,91 @@ func TestLogbookPart66SummaryAndCoverSheetPDF(t *testing.T) {
 		t.Fatalf("expected valid 2-page PDF from /api/logbook/export/pdf?include_cover=1, got status=%d", lbCoverRec.Code)
 	}
 }
+
+func TestLogbookSummaryQualityCheck(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "quality.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer conn.Close()
+
+	authSvc := auth.NewService(conn, false)
+	authSvc.SeedAdmin("admin", "admin123")
+	lbSvc := logbook.NewService(conn, authSvc)
+
+	mux := http.NewServeMux()
+	authSvc.RegisterRoutes(mux)
+	lbSvc.RegisterRoutes(mux)
+
+	loginReq := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"username":"admin","password":"admin123"}`))
+	loginRec := httptest.NewRecorder()
+	mux.ServeHTTP(loginRec, loginReq)
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("login failed: %d", loginRec.Code)
+	}
+	var sessionCookie *http.Cookie
+	for _, c := range loginRec.Result().Cookies() {
+		if c.Name == auth.SessionCookieName {
+			sessionCookie = c
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatalf("missing session cookie")
+	}
+
+	samples := []string{
+		// 1. Complete entry
+		`{"date":"2026-02-01","aircraft_type":"Airbus A320-200 (CFM56-5B)","reg_marks":"I-DEMO","task_detail":"Complete task","category":"B1.1","job_type":"Line","ata":"32","work_order":"WO-1001","duration":2.0,"verified_by":"Mario Rossi - IT.145.001"}`,
+		// 2. Missing only Verified By (optional in personal mode)
+		`{"date":"2026-02-02","aircraft_type":"Airbus A320-200 (CFM56-5B)","reg_marks":"I-DEMO","task_detail":"Missing verified","category":"B1.1","job_type":"Line","ata":"29","work_order":"WO-1002","duration":1.5,"verified_by":""}`,
+		// 3. Missing Work Order & ATA
+		`{"date":"2026-02-03","aircraft_type":"Airbus A320-200 (CFM56-5B)","reg_marks":"I-DEMO","task_detail":"Missing WO and ATA","category":"B1.1","job_type":"Base","ata":"","work_order":"","duration":1.0,"verified_by":"Mario Rossi - IT.145.001"}`,
+		// 4. Zero duration on another aircraft
+		`{"date":"2026-02-04","aircraft_type":"Boeing 737-800 (CFM56-7B)","reg_marks":"EI-TST","task_detail":"Zero duration task","category":"B1.1","job_type":"Line","ata":"49","work_order":"WO-1004","duration":0,"verified_by":"Luca Verdi - IT.145.002"}`,
+	}
+	for _, body := range samples {
+		r := httptest.NewRequest(http.MethodPost, "/api/logbook/entries", strings.NewReader(body))
+		r.AddCookie(sessionCookie)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != http.StatusCreated {
+			t.Fatalf("create entry failed: %d %s", w.Code, w.Body.String())
+		}
+	}
+
+	// All entries quality check
+	req := httptest.NewRequest(http.MethodGet, "/api/logbook/summary", nil)
+	req.AddCookie(sessionCookie)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("summary failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var rep logbook.SummaryReport
+	if err := json.Unmarshal(rec.Body.Bytes(), &rep); err != nil {
+		t.Fatalf("decode summary: %v", err)
+	}
+	qc := rep.QualityCheck
+	if qc.TotalChecked != 4 || qc.IncompleteTasks != 3 || qc.IncompleteWithoutVer != 2 ||
+		qc.MissingVerified != 1 || qc.MissingWorkOrder != 1 || qc.MissingATA != 1 || qc.ZeroDuration != 1 {
+		t.Fatalf("unexpected QualityCheck (all): %+v", qc)
+	}
+
+	// Filtered by Boeing 737-800 -> only zero-duration entry
+	fReq := httptest.NewRequest(http.MethodGet, "/api/logbook/summary?aircraft=Boeing+737-800+%28CFM56-7B%29", nil)
+	fReq.AddCookie(sessionCookie)
+	fRec := httptest.NewRecorder()
+	mux.ServeHTTP(fRec, fReq)
+	if fRec.Code != http.StatusOK {
+		t.Fatalf("filtered summary failed: %d %s", fRec.Code, fRec.Body.String())
+	}
+	var fRep logbook.SummaryReport
+	if err := json.Unmarshal(fRec.Body.Bytes(), &fRep); err != nil {
+		t.Fatalf("decode filtered summary: %v", err)
+	}
+	fqc := fRep.QualityCheck
+	if fqc.TotalChecked != 1 || fqc.IncompleteTasks != 1 || fqc.IncompleteWithoutVer != 1 ||
+		fqc.MissingVerified != 0 || fqc.MissingWorkOrder != 0 || fqc.MissingATA != 0 || fqc.ZeroDuration != 1 {
+		t.Fatalf("unexpected QualityCheck (filtered): %+v", fqc)
+	}
+}
