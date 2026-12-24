@@ -185,14 +185,22 @@ export async function renderAdmin(root, ctx, params = {}) {
         <div id="adm-pane-backups" class="hidden">
             <div class="panel">
                 <div class="panel-header">
-                    <span class="panel-label text-label">${L('BACKUP AUTOMATICO DATABASE (SQLITE)', 'AUTOMATIC DATABASE BACKUP (SQLITE)', 'BACKUP AUTOMÁTICO DE BASE DE DATOS (SQLITE)')}</span>
+                    <span class="panel-label text-label">${L('BACKUP COMPLETO & SNAPSHOT DATABASE', 'FULL INSTANCE BACKUP & DB SNAPSHOTS', 'BACKUP COMPLETO Y SNAPSHOTS DE BD')}</span>
                     <span class="dim-small" id="adm-backup-meta">VACUUM INTO · WAL SAFE</span>
                 </div>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
-                    <button type="button" class="btn-primary btn-sm" id="adm-backup-now-btn">${L('+ CREA SNAPSHOT ORA', '+ CREATE SNAPSHOT NOW', '+ CREAR SNAPSHOT AHORA')}</button>
-                    <button type="button" class="btn-amber btn-sm" id="adm-backup-live-btn">${L('↓ SCARICA DB LIVE', '↓ DOWNLOAD LIVE DB', '↓ DESCARGAR DB LIVE')}</button>
-                    <button type="button" class="btn-ghost btn-sm" id="adm-backup-upload-btn">${L('↑ RIPRISTINA DA FILE .DB', '↑ RESTORE FROM .DB FILE', '↑ RESTAURAR DESDE ARCHIVO .DB')}</button>
-                    <input type="file" id="adm-backup-file-input" accept=".db,.sqlite,.sqlite3" style="display:none;">
+                <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <button type="button" class="btn-amber btn-sm" id="adm-backup-full-btn">${L('↓ BACKUP COMPLETO (.ZIP)', '↓ FULL BACKUP (.ZIP)', '↓ BACKUP COMPLETO (.ZIP)')}</button>
+                    <button type="button" class="btn-primary btn-sm" id="adm-backup-now-btn">${L('+ CREA SNAPSHOT DB', '+ CREATE DB SNAPSHOT', '+ CREAR SNAPSHOT BD')}</button>
+                    <button type="button" class="btn-ghost btn-sm" id="adm-backup-live-btn">${L('↓ SOLO DB (.DB)', '↓ DB ONLY (.DB)', '↓ SOLO BD (.DB)')}</button>
+                    <button type="button" class="btn-ghost btn-sm" id="adm-backup-upload-btn">${L('↑ RIPRISTINA (.ZIP / .DB)', '↑ RESTORE (.ZIP / .DB)', '↑ RESTAURAR (.ZIP / .DB)')}</button>
+                    <input type="file" id="adm-backup-file-input" accept=".zip,.db,.sqlite,.sqlite3" style="display:none;">
+                </div>
+                <div class="dim-small" style="margin-bottom:12px; line-height:1.5;">
+                    ${L(
+                        '<strong>Backup Completo (.ZIP)</strong> include il database SQLite + tutti gli allegati fisici (PDF e foto di Note, Certificati e Tooling) per disaster recovery completo. Gli <strong>snapshot (.DB)</strong> salvano rapidamente il solo database.',
+                        '<strong>Full Backup (.ZIP)</strong> bundles the SQLite database + all physical attachments (Notes, Certs & Tooling PDFs/photos) for full disaster recovery. <strong>Snapshots (.DB)</strong> back up the database only.',
+                        '<strong>Backup Completo (.ZIP)</strong> incluye la base de datos SQLite + todos los adjuntos físicos (PDF y fotos de Notas, Certificados y Tooling) para recuperación total. Los <strong>snapshots (.DB)</strong> guardan solo la base de datos.'
+                    )}
                 </div>
                 <div id="admin-backups-list"></div>
             </div>
@@ -317,6 +325,19 @@ function bindEvents(ctx) {
         }
     });
 
+    document.getElementById('adm-backup-full-btn')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            await downloadFile('/api/admin/backups/full', 'avledger_full_backup.zip');
+            toast(L('Backup completo (.ZIP con DB + allegati) scaricato', 'Full backup (.ZIP with DB + attachments) downloaded', 'Backup completo (.ZIP con BD + adjuntos) descargado'), 'ok');
+        } catch (err) {
+            toast(err.message || L('Errore download backup completo', 'Full backup download failed', 'Error al descargar el backup completo'), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
     document.getElementById('adm-backup-live-btn')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         if (btn) btn.disabled = true;
@@ -340,11 +361,18 @@ function bindEvents(ctx) {
     fileInput?.addEventListener('change', async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
-        const ok = confirm(L(
-            `Ripristinare il database dal file "${file.name}"?\n\nVerrà creato automaticamente uno snapshot di sicurezza pre-ripristino prima di sovrascrivere i dati attuali.`,
-            `Restore the database from "${file.name}"?\n\nAn automatic pre-restore safety snapshot will be created before overwriting current data.`,
-            `¿Restaurar la base de datos desde el archivo "${file.name}"?\n\nSe creará automáticamente un snapshot de seguridad previo antes de sobrescribir los datos actuales.`
-        ));
+        const isZip = file.name.toLowerCase().endsWith('.zip');
+        const ok = confirm(isZip
+            ? L(
+                `Ripristinare l'intera istanza (database + tutti gli allegati PDF/foto) dal backup completo "${file.name}"?\n\nVerrà creato automaticamente uno snapshot DB di sicurezza pre-ripristino prima di sovrascrivere i dati attuali.`,
+                `Restore the full instance (database + all PDF/photo attachments) from "${file.name}"?\n\nAn automatic pre-restore DB safety snapshot will be created before overwriting current data.`,
+                `¿Restaurar toda la instancia (base de datos + todos los adjuntos PDF/fotos) desde "${file.name}"?\n\nSe creará automáticamente un snapshot de seguridad previo antes de sobrescribir los datos actuales.`
+            )
+            : L(
+                `Ripristinare il solo database dal file "${file.name}"?\n\nVerrà creato automaticamente uno snapshot di sicurezza pre-ripristino prima di sovrascrivere i dati attuali.`,
+                `Restore the database only from "${file.name}"?\n\nAn automatic pre-restore safety snapshot will be created before overwriting current data.`,
+                `¿Restaurar solo la base de datos desde el archivo "${file.name}"?\n\nSe creará automáticamente un snapshot de seguridad previo antes de sobrescribir los datos actuales.`
+            ));
         if (!ok) return;
 
         const btn = document.getElementById('adm-backup-upload-btn');
@@ -359,7 +387,14 @@ function bindEvents(ctx) {
             });
             const data = await resp.json().catch(() => ({}));
             if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
-            toast(L('Database ripristinato! Ricaricamento...', 'Database restored! Reloading...', '¡Base de datos restaurada! Recargando...'), 'ok');
+            const msg = data.format === 'zip'
+                ? L(
+                    `Backup completo ripristinato (${data.attachments_restored || 0} allegati)! Ricaricamento...`,
+                    `Full backup restored (${data.attachments_restored || 0} attachments)! Reloading...`,
+                    `¡Backup completo restaurado (${data.attachments_restored || 0} adjuntos)! Recargando...`
+                )
+                : L('Database ripristinato! Ricaricamento...', 'Database restored! Reloading...', '¡Base de datos restaurada! Recargando...');
+            toast(msg, 'ok');
             setTimeout(() => window.location.reload(), 900);
         } catch (err) {
             toast(err.message, 'error');
@@ -623,14 +658,17 @@ async function loadAdminBackups() {
 
         const dbEl = document.getElementById('adm-kpi-db');
         const bkEl = document.getElementById('adm-kpi-bk');
-        if (dbEl) dbEl.textContent = formatBytes(cfg.db_size_bytes);
-        if (bkEl) bkEl.textContent = `${backups.length} SNAPSHOT`;
+        const attCount = cfg.attachments_count || 0;
+        const attBytes = cfg.attachments_size_bytes || 0;
+        const totalBytes = (cfg.db_size_bytes || 0) + attBytes;
+        if (dbEl) dbEl.textContent = formatBytes(totalBytes);
+        if (bkEl) bkEl.textContent = `DB ${formatBytes(cfg.db_size_bytes)} · 📎 ${attCount} (${formatBytes(attBytes)}) · ${backups.length} SNAP`;
 
         if (meta) {
             const sched = cfg.interval_hours > 0
                 ? L(`AUTO OGNI ${cfg.interval_hours}H · RETENTION ${cfg.retention_days}G`, `AUTO EVERY ${cfg.interval_hours}H · RETENTION ${cfg.retention_days}D`, `AUTO CADA ${cfg.interval_hours}H · RETENCIÓN ${cfg.retention_days}D`)
                 : L('AUTO DISATTIVATO', 'AUTO DISABLED', 'AUTO DESACTIVADO');
-            meta.textContent = `DB ${formatBytes(cfg.db_size_bytes)} · ${sched}`;
+            meta.textContent = `DB ${formatBytes(cfg.db_size_bytes)} · 📎 ${attCount} (${formatBytes(attBytes)}) · ${sched}`;
         }
         if (backups.length === 0) {
             list.innerHTML = `<div class="empty-state">${L('Nessuno snapshot presente. Clicca "+ CREA SNAPSHOT ORA" per il primo backup.', 'No snapshots yet. Click "+ CREATE SNAPSHOT NOW" to create the first backup.', 'No hay ningún snapshot todavía. Pulsa "+ CREAR SNAPSHOT AHORA" para crear el primer backup.')}</div>`;

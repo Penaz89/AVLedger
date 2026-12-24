@@ -23,10 +23,12 @@ import (
 var validBackupName = regexp.MustCompile(`^avledger_(auto|manual|pre_restore)_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.db$`)
 
 type Options struct {
-	DBPath        string
-	BackupDir     string
-	IntervalHours int
-	RetentionDays int
+	DBPath         string
+	BackupDir      string
+	AttachmentsDir string
+	AppVersion     string
+	IntervalHours  int
+	RetentionDays  int
 }
 
 type BackupInfo struct {
@@ -61,6 +63,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/backups", s.Auth.RequireAdmin(s.handleList))
 	mux.HandleFunc("POST /api/admin/backups", s.Auth.RequireAdmin(s.handleCreate))
 	mux.HandleFunc("GET /api/admin/backups/live", s.Auth.RequireAdmin(s.handleDownloadLive))
+	mux.HandleFunc("GET /api/admin/backups/full", s.Auth.RequireAdmin(s.handleDownloadFullZip))
 	mux.HandleFunc("POST /api/admin/backups/restore-upload", s.Auth.RequireAdmin(s.handleRestoreUpload))
 	mux.HandleFunc("GET /api/admin/backups/{name}/download", s.Auth.RequireAdmin(s.handleDownloadFile))
 	mux.HandleFunc("POST /api/admin/backups/{name}/restore", s.Auth.RequireAdmin(s.handleRestoreFile))
@@ -285,13 +288,17 @@ func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Errore lettura backup")
 		return
 	}
+	attCount, attBytes := s.currentAttachmentsStats()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"backups": items,
 		"config": map[string]any{
-			"backup_dir":     s.Opts.BackupDir,
-			"interval_hours": s.Opts.IntervalHours,
-			"retention_days": s.Opts.RetentionDays,
-			"db_size_bytes":  s.currentDBSize(),
+			"backup_dir":             s.Opts.BackupDir,
+			"interval_hours":         s.Opts.IntervalHours,
+			"retention_days":         s.Opts.RetentionDays,
+			"db_size_bytes":          s.currentDBSize(),
+			"attachments_count":      attCount,
+			"attachments_size_bytes": attBytes,
+			"has_attachments_dir":    strings.TrimSpace(s.Opts.AttachmentsDir) != "",
 		},
 	})
 }
@@ -395,44 +402,47 @@ func (s *Service) handleRestoreFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
-	const maxUploadBytes = 100 << 20 // 100 MB
+	const maxUploadBytes = 500 << 20 // 500 MB (supports full DB + attachments .zip)
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(time.Now().Add(10 * time.Minute))
+	_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Minute))
+
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		writeJSONError(w, http.StatusBadRequest, "Upload non valido o file troppo grande (max 100 MB)")
+	mr, err := r.MultipartReader()
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, "Richiesta upload multipart non valida")
 		return
-	}
-	if r.MultipartForm != nil {
-		defer r.MultipartForm.RemoveAll()
 	}
 
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, "File .db mancante")
+	tmpPath, origFilename, status, errMsg := s.streamUploadedBackupPart(mr, maxUploadBytes)
+	if errMsg != "" {
+		writeJSONError(w, status, errMsg)
 		return
 	}
-	defer file.Close()
-
-	tmpFile, err := os.CreateTemp("", "avledger_upload_*.db")
-	if err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio file temporaneo")
-		return
-	}
-	tmpPath := tmpFile.Name()
 	defer os.Remove(tmpPath)
-
-	if _, err := io.Copy(tmpFile, file); err != nil {
-		tmpFile.Close()
-		writeJSONError(w, http.StatusInternalServerError, "Errore lettura file caricato")
-		return
-	}
-	if err := tmpFile.Close(); err != nil {
-		writeJSONError(w, http.StatusInternalServerError, "Errore chiusura file temporaneo")
-		return
-	}
 
 	var sessToken string
 	if c, err := r.Cookie(auth.SessionCookieName); err == nil {
 		sessToken = c.Value
+	}
+
+	if isZipArchiveFile(tmpPath) {
+		res, err := s.RestoreFromZip(r.Context(), tmpPath, sessToken)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		log.Printf("backup: restored FULL ZIP %q (tables=%d, attachments=%d, safety=%s)",
+			origFilename, res.TablesRestored, res.AttachmentsRestored, res.SafetyBackup.Name)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"status":               "restored",
+			"format":               "zip",
+			"restored_from":        origFilename,
+			"safety_backup":        res.SafetyBackup.Name,
+			"tables_restored":      res.TablesRestored,
+			"attachments_restored": res.AttachmentsRestored,
+		})
+		return
 	}
 
 	safety, tables, err := s.RestoreFromFile(r.Context(), tmpPath, sessToken)
@@ -441,12 +451,14 @@ func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	log.Printf("backup: restored from uploaded file %q (tables=%d, safety=%s)", header.Filename, tables, safety.Name)
+	log.Printf("backup: restored from uploaded DB file %q (tables=%d, safety=%s)", origFilename, tables, safety.Name)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":          "restored",
-		"restored_from":   header.Filename,
-		"safety_backup":   safety.Name,
-		"tables_restored": tables,
+		"status":               "restored",
+		"format":               "db",
+		"restored_from":        origFilename,
+		"safety_backup":        safety.Name,
+		"tables_restored":      tables,
+		"attachments_restored": 0,
 	})
 }
 

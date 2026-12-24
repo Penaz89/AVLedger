@@ -48,7 +48,7 @@
 
 | | Feature | What You Get |
 | :--- | :--- | :--- |
-| 🔒 | **Zero SaaS Lock-In & 1-Click Migration** | Self-hosted SQLite (WAL mode), automated `VACUUM INTO` hot backups, 1-click live restore, and **full per-user `.ZIP` Migration Bundles** (export & import all personal data + photo/PDF attachments between AVLedger servers right from Settings, with dry-run preview, Merge/Replace modes, and automatic inter-note link remapping). |
+| 🔒 | **Zero SaaS Lock-In & 1-Click Migration** | Self-hosted SQLite (WAL mode), automated `VACUUM INTO` hot backups, **1-click Full Instance `.ZIP` Backup & Restore** (SQLite DB + all Notes/Certs/Tooling PDF & photo attachments from the Admin Console), and **full per-user `.ZIP` Migration Bundles** (export & import all personal data + attachments between AVLedger servers right from Settings, with dry-run preview, Merge/Replace modes, and automatic inter-note link remapping). |
 | 📱 | **Built for the Ramp (Offline PWA & Split-Cockpit Dayshift)** | Installable iOS/Android PWA with adaptive 5-tab thumb bar, live UTC/Zulu clock, horizontal tab scroll hints (`‹ ›` fades & active-tab centering), and **1-tap Nightshift ↔ Split-Cockpit Dayshift** (dark cockpit bezels + crisp high-contrast paper cards & badges for direct sunlight). **Utilities** & **MEL/DD** work 100% offline; operational modules stay readable from cache with Network-First asset updates. |
 | 🧩 | **Two-Tier Modular Hub (Admin & User Toggles)** | Tailor AVLedger to your exact workflow without losing a single record: **Admins** control which of the 8 modules are enabled instance-wide (enforced in both UI and server APIs), while each **User** can hide or show any allowed module in **Settings → Active Modules** — synced across desktop & mobile, dynamically adapting the sidebar, Hub, mobile bottom bar, and `Ctrl+K` Global Search. |
 | 📥 | **AMOS & Universal CSV Import** | Native 2-step dry-run importer tailored for **Swiss-AS AMOS Experience Reports** (auto-skipping banners/footers, parsing `HH:MM`, sub-ATA, `AC`/`AC Type`) plus custom column mapping. |
@@ -101,7 +101,7 @@ Designed primarily for **one-handed smartphone use on the ramp** — switch betw
 | **`MOD-06`** | **TOOLING** | `/tooling` | Personal & organization-shared calibrated tools inventory (torque wrenches, gauges, multimeters) with **calibration certificate PDF/photo attachments**, `DO NOT USE` expiry alerts & 1-click Work Order copy |
 | **`MOD-07`** | **ROSTER** | `/roster` | Multi-shift Supershift-style calendar (e.g. `Day + Overtime` same day), localized default shift types (`IT`/`EN`/`ES`), auto-calculated hours, `5-5`/`7-7` presets, hourly rates & earnings, **trilingual monthly PDF timesheet**, **live WebCal `.ics` calendar sync** & static `.ics` export |
 | **`MOD-08`** | **ORG / TEAM** | `/orgs` | Multi-airline guild organizations with Moderators & Leads, invite codes + live searchable username autocomplete onboarding, and shared **Notes & Ref** + **Tooling** spaces |
-| **`SYS`** | **ADMIN CONSOLE** | `/admin` | *Admin-only* control panel for Users, Approvals & Registration Invites, **Instance Modules policy**, Demo reset, SQLite Backup/Restore, and Organizations management |
+| **`SYS`** | **ADMIN CONSOLE** | `/admin` | *Admin-only* control panel for Users, Approvals & Registration Invites, **Instance Modules policy**, Demo reset, **Full Instance `.ZIP` (DB + Attachments) & SQLite Backup/Restore**, and Organizations management |
 
 <details>
 <summary><strong>Explore detailed capabilities of every module</strong></summary>
@@ -164,8 +164,8 @@ Designed primarily for **one-handed smartphone use on the ramp** — switch betw
 
 ### `SYS` · ADMIN CONSOLE *(Admin Only)*
 - Visible exclusively to users with `is_admin` (hidden in sidebar, mobile drawer, Hub, and protected by both route guards and server-side `RequireAdmin` middleware).
-- **Live Server KPIs**: Total users (with live online count & role breakdown), organizations & shared notes/tools, cumulative Logbook tasks, SQLite DB size & backup count.
-- **Tabbed Management**: **Users & Roles** (live green/gray online presence dot + last seen, amber **Pending Approval Queue** with 1-click Approve/Reject, `🔐 2FA` status badges, per-user organization membership badges, create users, 1-click `+ MOD` / `★ MOD` toggle, password reset, emergency **`RESET 2FA`** rescue, delete, **`↺ Reset Demo Now`**), **Registration Invites** (generate single/multi-use `AVL-XXXX-XXXX` codes with optional expiry, copy code or direct `/?invite=...` sign-up link, revoke), **Instance Modules** (enable/disable any of the 8 Hub modules instance-wide with server-side `403` API enforcement and zero data deletion), **Backup & Restore** (hot snapshots, live `.db` download, 1-click restore from snapshot or file upload), and **Organizations** overview.
+- **Live Server KPIs**: Total users (with live online count & role breakdown), organizations & shared notes/tools, cumulative Logbook tasks, SQLite DB + attachments storage size & snapshot count.
+- **Tabbed Management**: **Users & Roles** (live green/gray online presence dot + last seen, amber **Pending Approval Queue** with 1-click Approve/Reject, `🔐 2FA` status badges, per-user organization membership badges, create users, 1-click `+ MOD` / `★ MOD` toggle, password reset, emergency **`RESET 2FA`** rescue, delete, **`↺ Reset Demo Now`**), **Registration Invites** (generate single/multi-use `AVL-XXXX-XXXX` codes with optional expiry, copy code or direct `/?invite=...` sign-up link, revoke), **Instance Modules** (enable/disable any of the 8 Hub modules instance-wide with server-side `403` API enforcement and zero data deletion), **Backup & Restore** (**Full Instance `.ZIP` download** bundling `avledger.db` + all referenced PDF/photo attachments, hot `.db` snapshots, live `.db` download, and 1-click auto-detect restore from `.zip` or `.db` with automatic pre-restore safety snapshot), and **Organizations** overview.
 
 </details>
 
@@ -282,7 +282,7 @@ go test -race -count=1 ./...
 ├── internal/
 │   ├── attach/                 # Shared photo/PDF upload validation, atomic disk storage, safe streaming & unified orphan cleanup
 │   ├── auth/                   # SQLite sessions, Active Sessions & remote logout, two-tier Modular Hub policies, pure-Go 2FA TOTP & SVG QR, GDPR privacy & self-delete, bcrypt auth, self-registration & invites, live presence, rate limiters, admin CRUD, starter note & personal .ZIP/.JSON migration export/import
-│   ├── backup/                 # Automatic SQLite VACUUM INTO backups, retention & 1-click live restore
+│   ├── backup/                 # Automatic SQLite VACUUM INTO snapshots, Full Instance .ZIP (DB + attachments) backup & 1-click restore
 │   ├── certs/                  # Certificates/deadlines CRUD, photo/PDF attachments & 6/24M recency engine
 │   ├── config/                 # Environment variable loader
 │   ├── db/                     # SQLite WAL setup & idempotent auto-migrations

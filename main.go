@@ -32,7 +32,7 @@ import (
 
 // AppVersion is the single source of truth for UI labels, cache-busting, SW cache version, and /api/health.
 // Can also be overridden at build time via: go build -ldflags="-X main.AppVersion=x.y.z"
-var AppVersion = "4.5.1"
+var AppVersion = "4.5.2"
 
 //go:embed all:web
 var webFS embed.FS
@@ -83,10 +83,12 @@ func main() {
 	orgsSvc.OnOrgDeleted = pruneOrphans
 	hubSvc := hub.NewService(conn, authSvc, logbookSvc, notesSvc, certsSvc, toolingSvc, rosterSvc, orgsSvc)
 	backupSvc := backup.NewService(conn, authSvc, backup.Options{
-		DBPath:        cfg.DBPath,
-		BackupDir:     cfg.BackupDir,
-		IntervalHours: cfg.BackupIntervalHours,
-		RetentionDays: cfg.BackupRetentionDays,
+		DBPath:         cfg.DBPath,
+		BackupDir:      cfg.BackupDir,
+		AttachmentsDir: cfg.AttachmentsDir,
+		AppVersion:     AppVersion,
+		IntervalHours:  cfg.BackupIntervalHours,
+		RetentionDays:  cfg.BackupRetentionDays,
 	})
 
 	demoSvc := demo.NewService(conn, authSvc, demo.Options{
