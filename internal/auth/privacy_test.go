@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -182,5 +183,58 @@ func TestGDPRPrivacyEndpointConsentAndSelfDelete(t *testing.T) {
 	_ = conn.QueryRow("SELECT COUNT(*) FROM user_notes WHERE user_id = ?", engID).Scan(&remNotes)
 	if remUsers != 0 || remLB != 0 || remNotes != 0 {
 		t.Fatalf("expected zero leftover rows after erasure, got users=%d lb=%d notes=%d", remUsers, remLB, remNotes)
+	}
+}
+
+func TestPrivacyInfoCloudBackupDisclosure(t *testing.T) {
+	conn, err := db.Open(filepath.Join(t.TempDir(), "privacy_cloud.db"))
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	defer conn.Close()
+
+	authSvc := auth.NewService(conn, false)
+	mux := http.NewServeMux()
+	authSvc.RegisterRoutes(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	// Seed active encrypted cloud backup config in app_settings
+	_, err = conn.Exec(`
+		INSERT INTO app_settings (key, value)
+		VALUES ('cloud_backup_config', '{"enabled":true,"endpoint":"https://secret-r2.example.com","bucket":"private-bkt","access_key":"AKIASECRET","secret_key":"SUPERSECRETKEY","interval_hours":24,"retention_count":10,"encryption_passphrase":"my-vault-pass"}')
+	`)
+	if err != nil {
+		t.Fatalf("insert cloud config: %v", err)
+	}
+
+	resp, err := http.Get(srv.URL + "/api/auth/privacy")
+	if err != nil {
+		t.Fatalf("GET /api/auth/privacy: %v", err)
+	}
+	defer resp.Body.Close()
+
+	var body bytes.Buffer
+	_, _ = body.ReadFrom(resp.Body)
+	raw := body.String()
+
+	// MUST NEVER leak endpoint, bucket, keys, or passphrase
+	for _, secret := range []string{"secret-r2.example.com", "private-bkt", "AKIASECRET", "SUPERSECRETKEY", "my-vault-pass"} {
+		if strings.Contains(raw, secret) {
+			t.Fatalf("/api/auth/privacy leaked sensitive cloud field %q: %s", secret, raw)
+		}
+	}
+
+	var got struct {
+		CloudEnabled   bool `json:"cloud_backup_enabled"`
+		CloudEncrypted bool `json:"cloud_backup_encrypted"`
+		CloudRetCount  int  `json:"cloud_backup_retention_count"`
+		CloudRetDays   int  `json:"cloud_backup_retention_days"`
+	}
+	if err := json.Unmarshal(body.Bytes(), &got); err != nil {
+		t.Fatalf("decode privacy info: %v", err)
+	}
+	if !got.CloudEnabled || !got.CloudEncrypted || got.CloudRetCount != 10 || got.CloudRetDays != 10 {
+		t.Fatalf("unexpected cloud privacy disclosure: %+v", got)
 	}
 }

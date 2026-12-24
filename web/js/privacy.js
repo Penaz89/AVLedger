@@ -29,7 +29,7 @@ export async function fetchPrivacyInfo(force = false) {
 }
 
 export async function openPrivacyModal(opts = {}) {
-    const info = await fetchPrivacyInfo();
+    const info = await fetchPrivacyInfo(true);
 
     // If operator configured an external Privacy Policy URL, open it directly unless modal was forced
     if (info.privacy_url && !opts.forceModal) {
@@ -51,6 +51,19 @@ export async function openPrivacyModal(opts = {}) {
     const retentionDays = Number(info.backup_retention_days || 14);
     const sessionDays = Number(info.session_ttl_days || 30);
     const demoHours = Number(info.demo_reset_hours || 24);
+    const cloudBackupItem = info.cloud_backup_enabled
+        ? `<li>${info.cloud_backup_encrypted
+            ? L(
+                `Copie di sicurezza off-site <strong>cifrate lato server (AES-256-GCM)</strong> su storage S3-compatibile vengono ruotate automaticamente dopo gli ultimi <strong>${Number(info.cloud_backup_retention_count || 14)} backup</strong> (circa <strong>${Number(info.cloud_backup_retention_days || 14)} giorni</strong>).`,
+                `Off-site disaster-recovery backups (<strong>AES-256-GCM encrypted</strong> before upload to S3-compatible storage) rotate out automatically after the latest <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (approx. <strong>${Number(info.cloud_backup_retention_days || 14)} days</strong>).`,
+                `Las copias de seguridad externas (<strong>cifradas con AES-256-GCM</strong> antes de subirlas a almacenamiento S3) rotan automáticamente tras los últimos <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (aprox. <strong>${Number(info.cloud_backup_retention_days || 14)} días</strong>).`
+            )
+            : L(
+                `Copie di sicurezza off-site su storage S3-compatibile vengono ruotate automaticamente dopo gli ultimi <strong>${Number(info.cloud_backup_retention_count || 14)} backup</strong> (circa <strong>${Number(info.cloud_backup_retention_days || 14)} giorni</strong>).`,
+                `Off-site disaster-recovery backups on S3-compatible storage rotate out automatically after the latest <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (approx. <strong>${Number(info.cloud_backup_retention_days || 14)} days</strong>).`,
+                `Las copias de seguridad externas en almacenamiento S3 rotan automáticamente tras los últimos <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (aprox. <strong>${Number(info.cloud_backup_retention_days || 14)} días</strong>).`
+            )}</li>`
+        : '';
 
     const extBanner = info.privacy_url ? `
         <div class="priv-ext-banner">
@@ -138,6 +151,7 @@ export async function openPrivacyModal(opts = {}) {
                                 'When you delete your account, all database records and disk attachments are erased immediately.',
                                 'Al eliminar tu cuenta, todos los registros de la base de datos y los adjuntos en disco se borran inmediatamente.'
                             )}</li>
+                        ${cloudBackupItem}
                     </ul>
                 </div>
 

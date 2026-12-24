@@ -121,6 +121,8 @@ Create a dedicated private bucket (e.g. `avledger-backups`) and an API key scope
 3. Your remote archives appear immediately under **Backups Stored in S3 Bucket**.
 4. Click **`↺ RESTORE`** on the desired backup (entering your AES-256 passphrase if encrypted) — AVLedger downloads, decrypts, validates, and restores the entire database **plus all PDF/photo attachments** live.
 
+> **GDPR Note for Public EU Instances:** When enabling Cloud Backup on a multi-user instance in the EU, choose an **EU bucket region** (e.g., Cloudflare R2 EU jurisdiction, Backblaze B2 EU Central, Hetzner Germany, or a self-hosted Garage/MinIO node in the EU), enable **AES-256-GCM encryption**, and optionally mention the backup storage provider in `PRIVACY_HOSTING`. AVLedger's built-in Privacy Notice automatically discloses active off-site backup rotation and encryption status without exposing any bucket or credential details.
+
 ---
 
 ### Method C — Manual CLI Restore *(Emergency / Stopped Container)*

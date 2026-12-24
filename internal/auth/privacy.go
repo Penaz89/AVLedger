@@ -42,18 +42,63 @@ func (s *Service) handlePrivacyInfo(w http.ResponseWriter, r *http.Request) {
 		demoResetHours = 0
 	}
 
+	cloudEnabled := false
+	cloudEncrypted := false
+	cloudRetCount := 0
+	cloudRetDays := 0
+	if s.DB != nil {
+		var raw string
+		if err := s.DB.QueryRow("SELECT value FROM app_settings WHERE key = 'cloud_backup_config'").Scan(&raw); err == nil && strings.TrimSpace(raw) != "" {
+			var cc struct {
+				Enabled              bool   `json:"enabled"`
+				Endpoint             string `json:"endpoint"`
+				Bucket               string `json:"bucket"`
+				AccessKey            string `json:"access_key"`
+				SecretKey            string `json:"secret_key"`
+				IntervalHours        int    `json:"interval_hours"`
+				RetentionCount       int    `json:"retention_count"`
+				EncryptionPassphrase string `json:"encryption_passphrase"`
+			}
+			if json.Unmarshal([]byte(raw), &cc) == nil &&
+				cc.Enabled &&
+				strings.TrimSpace(cc.Endpoint) != "" &&
+				strings.TrimSpace(cc.Bucket) != "" &&
+				strings.TrimSpace(cc.AccessKey) != "" &&
+				strings.TrimSpace(cc.SecretKey) != "" {
+				cloudEnabled = true
+				cloudEncrypted = cc.EncryptionPassphrase != ""
+				cloudRetCount = cc.RetentionCount
+				if cloudRetCount <= 0 {
+					cloudRetCount = 14
+				}
+				intervalH := cc.IntervalHours
+				if intervalH <= 0 {
+					intervalH = 24
+				}
+				cloudRetDays = (cloudRetCount*intervalH + 23) / 24
+				if cloudRetDays < 1 {
+					cloudRetDays = 1
+				}
+			}
+		}
+	}
+
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"privacy_url":           sanitizePrivacyURL(s.PrivacyURL),
-		"controller":            strings.TrimSpace(s.PrivacyController),
-		"hosting":               strings.TrimSpace(s.PrivacyHosting),
-		"contact_email":         strings.TrimSpace(s.AdminEmail),
-		"backup_enabled":        s.BackupIntervalHours > 0,
-		"backup_retention_days": retentionDays,
-		"session_ttl_days":      int(SessionTTL / (24 * time.Hour)),
-		"demo_enabled":          s.DemoEnabled,
-		"demo_reset_hours":      demoResetHours,
-		"registration_mode":     s.effectiveRegMode(),
+		"privacy_url":                  sanitizePrivacyURL(s.PrivacyURL),
+		"controller":                   strings.TrimSpace(s.PrivacyController),
+		"hosting":                      strings.TrimSpace(s.PrivacyHosting),
+		"contact_email":                strings.TrimSpace(s.AdminEmail),
+		"backup_enabled":               s.BackupIntervalHours > 0,
+		"backup_retention_days":        retentionDays,
+		"cloud_backup_enabled":         cloudEnabled,
+		"cloud_backup_encrypted":       cloudEncrypted,
+		"cloud_backup_retention_count": cloudRetCount,
+		"cloud_backup_retention_days":  cloudRetDays,
+		"session_ttl_days":             int(SessionTTL / (24 * time.Hour)),
+		"demo_enabled":                 s.DemoEnabled,
+		"demo_reset_hours":             demoResetHours,
+		"registration_mode":            s.effectiveRegMode(),
 	})
 }
 
