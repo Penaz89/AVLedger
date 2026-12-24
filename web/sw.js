@@ -156,7 +156,7 @@ self.addEventListener('fetch', (event) => {
                     }
                     return new Response(
                         JSON.stringify({
-                            error: 'Modalità offline — questo contenuto non è ancora presente in cache.',
+                            error: 'Offline mode — this content is not cached yet.',
                             offline: true,
                         }),
                         {

@@ -38,8 +38,18 @@ export async function apiFetch(url, options = {}) {
         data = { message: txt };
     }
     if (!res.ok) {
-        const err = new Error((data && (data.error || data.message)) || `HTTP ${res.status}`);
+        let errMsg = (data && (data.error || data.message)) || `HTTP ${res.status}`;
+        if (data && data.offline) {
+            const lang = localStorage.getItem('avledger_lang') || 'it';
+            errMsg = lang === 'es'
+                ? 'Modo offline — este contenido aún no está en caché.'
+                : lang === 'en'
+                    ? 'Offline mode — this content is not cached yet.'
+                    : 'Modalità offline — questo contenuto non è ancora presente in cache.';
+        }
+        const err = new Error(errMsg);
         err.status = res.status;
+        if (data && data.offline) err.offline = true;
         throw err;
     }
     return data;

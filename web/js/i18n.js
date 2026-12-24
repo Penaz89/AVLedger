@@ -515,7 +515,10 @@ export function applyStaticI18n() {
     document.querySelectorAll('[data-i18n-title]').forEach(el => {
         const key = el.dataset.i18nTitle;
         const val = (DICT[currentLang] && DICT[currentLang][key]) || DICT.en[key] || DICT.it[key];
-        if (val) el.setAttribute('title', val);
+        if (val) {
+            el.setAttribute('title', val);
+            if (el.hasAttribute('aria-label')) el.setAttribute('aria-label', val);
+        }
     });
     document.querySelectorAll('.lang-picker [data-set-lang]').forEach(btn => {
         const active = btn.dataset.setLang === currentLang;

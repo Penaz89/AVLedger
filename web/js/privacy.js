@@ -51,17 +51,25 @@ export async function openPrivacyModal(opts = {}) {
     const retentionDays = Number(info.backup_retention_days || 14);
     const sessionDays = Number(info.session_ttl_days || 30);
     const demoHours = Number(info.demo_reset_hours || 24);
+    const cloudCount = Number(info.cloud_backup_retention_count || 14);
+    const cloudDays = Number(info.cloud_backup_retention_days || 14);
+    const cloudDaysIT = `${cloudDays} ${cloudDays === 1 ? 'giorno' : 'giorni'}`;
+    const cloudDaysEN = `${cloudDays} ${cloudDays === 1 ? 'day' : 'days'}`;
+    const cloudDaysES = `${cloudDays} ${cloudDays === 1 ? 'día' : 'días'}`;
+    const cloudCountIT = cloudCount === 1 ? 'l\'ultimo <strong>1 backup</strong>' : `gli ultimi <strong>${cloudCount} backup</strong>`;
+    const cloudCountEN = cloudCount === 1 ? 'the latest <strong>1 backup</strong>' : `the latest <strong>${cloudCount} backups</strong>`;
+    const cloudCountES = cloudCount === 1 ? 'el último <strong>1 backup</strong>' : `los últimos <strong>${cloudCount} backups</strong>`;
     const cloudBackupItem = info.cloud_backup_enabled
         ? `<li>${info.cloud_backup_encrypted
             ? L(
-                `Copie di sicurezza off-site <strong>cifrate lato server (AES-256-GCM)</strong> su storage S3-compatibile vengono ruotate automaticamente dopo gli ultimi <strong>${Number(info.cloud_backup_retention_count || 14)} backup</strong> (circa <strong>${Number(info.cloud_backup_retention_days || 14)} giorni</strong>).`,
-                `Off-site disaster-recovery backups (<strong>AES-256-GCM encrypted</strong> before upload to S3-compatible storage) rotate out automatically after the latest <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (approx. <strong>${Number(info.cloud_backup_retention_days || 14)} days</strong>).`,
-                `Las copias de seguridad externas (<strong>cifradas con AES-256-GCM</strong> antes de subirlas a almacenamiento S3) rotan automáticamente tras los últimos <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (aprox. <strong>${Number(info.cloud_backup_retention_days || 14)} días</strong>).`
+                `Copie di sicurezza off-site (<strong>cifrate AES-256-GCM</strong> prima dell'upload su storage S3-compatibile) vengono ruotate automaticamente dopo ${cloudCountIT} (circa <strong>${cloudDaysIT}</strong>).`,
+                `Off-site disaster-recovery backups (<strong>AES-256-GCM encrypted</strong> before upload to S3-compatible storage) rotate out automatically after ${cloudCountEN} (approx. <strong>${cloudDaysEN}</strong>).`,
+                `Las copias de seguridad externas (<strong>cifradas con AES-256-GCM</strong> antes de subirlas a almacenamiento S3) rotan automáticamente tras ${cloudCountES} (aprox. <strong>${cloudDaysES}</strong>).`
             )
             : L(
-                `Copie di sicurezza off-site su storage S3-compatibile vengono ruotate automaticamente dopo gli ultimi <strong>${Number(info.cloud_backup_retention_count || 14)} backup</strong> (circa <strong>${Number(info.cloud_backup_retention_days || 14)} giorni</strong>).`,
-                `Off-site disaster-recovery backups on S3-compatible storage rotate out automatically after the latest <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (approx. <strong>${Number(info.cloud_backup_retention_days || 14)} days</strong>).`,
-                `Las copias de seguridad externas en almacenamiento S3 rotan automáticamente tras los últimos <strong>${Number(info.cloud_backup_retention_count || 14)} backups</strong> (aprox. <strong>${Number(info.cloud_backup_retention_days || 14)} días</strong>).`
+                `Copie di sicurezza off-site su storage S3-compatibile vengono ruotate automaticamente dopo ${cloudCountIT} (circa <strong>${cloudDaysIT}</strong>).`,
+                `Off-site disaster-recovery backups on S3-compatible storage rotate out automatically after ${cloudCountEN} (approx. <strong>${cloudDaysEN}</strong>).`,
+                `Las copias de seguridad externas en almacenamiento S3 rotan automáticamente tras ${cloudCountES} (aprox. <strong>${cloudDaysES}</strong>).`
             )}</li>`
         : '';
 
