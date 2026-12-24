@@ -4919,3 +4919,41 @@ html[data-theme="day"] .lb-pc-miss-tag {
     background: rgba(184, 93, 0, 0.1);
     border-color: rgba(184, 93, 0, 0.42);
 }
+
+/* ── Admin S3 Cloud Backup ── */
+.cloud-presets-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.cloud-status-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--surface-subtle);
+}
+.cloud-status-box.is-ok {
+    border-color: rgba(56, 217, 74, 0.42);
+    border-left: 3px solid var(--ok);
+    background: rgba(56, 217, 74, 0.06);
+}
+.cloud-status-box.is-err {
+    border-color: rgba(255, 77, 61, 0.48);
+    border-left: 3px solid var(--crit);
+    background: rgba(255, 77, 61, 0.07);
+}
+html[data-theme="day"] .cloud-status-box.is-ok {
+    border-color: rgba(14, 122, 50, 0.42);
+    background: rgba(14, 122, 50, 0.07);
+}
+html[data-theme="day"] .cloud-status-box.is-err {
+    border-color: rgba(196, 36, 27, 0.45);
+    background: rgba(196, 36, 27, 0.07);
+}

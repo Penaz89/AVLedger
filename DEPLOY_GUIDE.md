@@ -67,18 +67,63 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
   - `PRIVACY_URL`: optional external `https://...` Privacy Policy page (when set, clicking the Privacy link opens it in a new tab; when blank, AVLedger shows the built-in modal automatically populated with `ADMIN_EMAIL` and `BACKUP_RETENTION_DAYS`).
   - Users can also export their entire archive (`.ZIP`) or permanently delete their own account (including disk attachments) directly from **Settings → Privacy & Account (GDPR)**.
 - **Automatic SQLite Backups**: `BACKUP_INTERVAL_HOURS=24`, `BACKUP_RETENTION_DAYS=14`, `BACKUP_DIR=/app/data/backups`.
-- **Note Photo & PDF Attachments**: `ATTACHMENTS_DIR=/app/data/attachments` (stored inside the persistent `avledger_data` volume), `MAX_ATTACHMENT_MB=10` (clamped `1`–`50` MB; uploads are disabled on the public `demo` account).
+- **Photo & PDF Attachments**: `ATTACHMENTS_DIR=/app/data/attachments` (stored inside the persistent `avledger_data` volume for Notes, Certs, and Tooling), `MAX_ATTACHMENT_MB=10` (clamped `1`–`50` MB; uploads are disabled on the public `demo` account).
 
 ---
 
-## 5. Database Backup & Restore
+## 5. Full Instance Backup, S3 Cloud Backup & Restore
 
-### Method A — Web UI *(Recommended, 1-Click)*
+AVLedger supports **three complementary backup layers**: fast local SQLite snapshots (`.db`), 1-click **Full Instance `.ZIP` archives** (database + all PDF/photo attachments), and optional **automatic S3 Cloud Backup** with client-side AES-256 encryption.
+
+### Method A — Local Snapshots & Full `.ZIP` Backup/Restore *(1-Click Web UI)*
 1. Sign in as **Admin** → open **Admin Console (`/admin`)** → **Backup & Restore**.
-2. Click **`↺ RESTORE`** next to a saved snapshot, or **`↑ RESTORE FROM .DB FILE`** to upload a `.db` file.
-3. AVLedger runs `PRAGMA integrity_check`, creates an automatic **`PRE-RESTORE`** safety snapshot, and restores live without restarting the container.
+2. Choose what to back up:
+   - **`↓ FULL BACKUP (.ZIP)`** *(recommended for off-site copies)*: downloads a single consistent archive containing `manifest.json`, a compacted `VACUUM INTO` copy of `avledger.db` (with cloud secrets stripped), and all physical PDF/photo files referenced by Notes, Certs, and Tooling.
+   - **`+ CREATE DB SNAPSHOT`** / **`↓ DB ONLY (.DB)`**: fast SQLite-only backup without physical attachments.
+3. To restore: click **`↺ RESTORE`** next to any local snapshot, or click **`↑ RESTORE (.ZIP / .DB)`** to upload a `.zip`, encrypted `.zip.enc`, or `.db` file (up to 500 MB, streamed directly via the persistent volume without filling `/tmp`).
+4. AVLedger validates SQLite integrity and attachment magic bytes **before** modifying live data, automatically creates a **`PRE-RESTORE`** safety snapshot, preserves your active Admin session and live S3 settings, and reloads module policies live without restarting the container.
 
-### Method B — Manual CLI Restore *(Emergency / Stopped Container)*
+---
+
+### Method B — Automatic Off-Site Cloud Backup (S3 / R2 / B2 / Garage / MinIO)
+
+Built natively into AVLedger in pure Go (AWS Signature V4, path-style URLs, zero external sidecars), **disabled by default** and configurable entirely from **Admin Console → Backup & Restore → Cloud Backup**.
+
+#### What it does
+- Automatically builds a **Full Instance `.ZIP`** (`avledger.db` + all referenced Notes/Certs/Tooling attachments) on your chosen schedule (default every `24` hours).
+- Optionally encrypts the archive **client-side** before upload using streaming chunked **AES-256-GCM + scrypt** (`.zip.enc`), so neither your cloud provider nor anyone with bucket access can read your data.
+- Automatically prunes older remote archives, keeping the latest **`N` backups** (default `14`).
+- Strips S3 credentials and encryption passphrases from exported `avledger.db` snapshots so cloud backups never leak their own keys.
+
+#### Provider Setup Reference
+
+Create a dedicated private bucket (e.g. `avledger-backups`) and an API key scoped **only** to that bucket (`ListBucket`, `GetObject`, `PutObject`, `DeleteObject`):
+
+| Provider | Type | Endpoint URL Example | Region | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cloudflare R2** | Managed *(10 GB free)* | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | `auto` | Create an **R2 API Token** with *Object Read & Write* scoped to your bucket only. |
+| **Backblaze B2** | Managed *(10 GB free)* | `https://s3.eu-central-003.backblazeb2.com` | `eu-central-003` | Match the region in your bucket's S3 Endpoint; use a bucket-restricted **Application Key**. |
+| **Hetzner / Scaleway / AWS S3** | Managed | `https://fsn1.your-objectstorage.com` | `fsn1` | Use your regional S3 endpoint (e.g. `https://s3.eu-central-1.amazonaws.com` / `eu-central-1` for AWS). |
+| **Garage** | **FOSS Self-Hosted** *(AGPL-3.0)* | `http://garage:3900` *(or `https://s3.example.com`)* | `garage` | Set `Region` to match `s3_api.s3_region` in `garage.toml`; grant `--read --write` on the bucket. Works over Docker network, LAN, or Tailscale. |
+| **MinIO / SeaweedFS** | **FOSS Self-Hosted** | `http://minio:9000` *(or `https://s3.example.com`)* | `us-east-1` | Create a dedicated access key with read/write policy restricted to `avledger-backups`. Both `http://` (LAN/VPN) and `https://` are supported. |
+
+#### Step-by-Step Configuration
+1. Open **Admin Console → Backup & Restore → ☁ Automatic Cloud Backup**.
+2. Click one of the quick **Preset** buttons (`Cloudflare R2`, `Backblaze B2`, `Hetzner / S3`, `Garage`, or `MinIO`) to pre-fill the region and endpoint format.
+3. Fill in **Endpoint URL**, **Bucket**, **Access Key ID**, **Secret Access Key**, **Folder Prefix** (default `avledger/`), **Interval (hours)**, and **Keep Last N Backups**.
+4. *(Recommended)* Enter an **AES-256 Encryption Passphrase** and store it in your password manager — **without this passphrase, `.zip.enc` archives cannot be decrypted**.
+5. Click **`⚡ TEST CONNECTION`** to verify credentials and bucket access.
+6. Check **Enable scheduled automatic S3 Cloud backups**, click **`💾 SAVE SETTINGS`**, and run your first test upload with **`☁ BACKUP TO CLOUD NOW`**.
+
+#### Disaster Recovery on a Fresh Server (1-Click Cloud Restore)
+1. Deploy a fresh AVLedger container (`docker compose up -d`) and sign in as `admin` (`admin` / `admin`).
+2. Go to **Admin Console → Backup & Restore → ☁ Automatic Cloud Backup**, enter your S3 Endpoint, Bucket, Region, Prefix, Access Key, and Secret Key, then click **`💾 SAVE SETTINGS`**.
+3. Your remote archives appear immediately under **Backups Stored in S3 Bucket**.
+4. Click **`↺ RESTORE`** on the desired backup (entering your AES-256 passphrase if encrypted) — AVLedger downloads, decrypts, validates, and restores the entire database **plus all PDF/photo attachments** live.
+
+---
+
+### Method C — Manual CLI Restore *(Emergency / Stopped Container)*
 1. Locate your Docker volume path:
    ```bash
    docker volume inspect avledger_data --format '{{.Mountpoint}}'
@@ -95,13 +140,14 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
    cp backups/avledger_auto_YYYY-MM-DD_HHMMSS.db avledger.db
    chown -R 10001:10001 .
    ```
+   *(If restoring from an unencrypted Full `.ZIP` offline, also extract `attachments/*` into `<VOLUME_MOUNTPOINT>/attachments/` and run `chown -R 10001:10001 .`.)*
 4. Start the container and verify health:
    ```bash
    docker start avledger
    curl http://localhost:8090/api/health
    ```
 
-### Method C — Per-User Account Migration (`.ZIP` Bundle, No Admin Required)
+### Method D — Per-User Account Migration (`.ZIP` Bundle, No Admin Required)
 Any individual user can move their entire archive (Profile, Logbook, Fleet, Assessors, Notes & Ref, **all photo/PDF attachments**, Certs, Tooling, and Roster) from one AVLedger server to another directly from **Settings → Data Portability & Account Migration**:
 1. On the source server, click **Migration Bundle (`.ZIP`)** (optionally checking *Include shared Organization Notes, Attachments & Tooling*).
 2. On the new AVLedger server, upload the `.ZIP` bundle (or a standalone `.JSON` export) in the **Import / Migrate** box, review the live dry-run preview, choose **Merge** (skips duplicates) or **Replace**, and click **Run Migration**. Inter-note hyperlinks `(note:ID)` are remapped automatically.
@@ -117,3 +163,5 @@ Any individual user can move their entire archive (Profile, Logbook, Fleet, Asse
 | `attempt to write a readonly database` on startup | Data volume or host bind-mount is owned by `root` while the container runs as non-root `10001:10001`. | Run once: `docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app/data`. |
 | Temp file write error during live backup/restore | Container runs with `read_only: true` without writable `/tmp`. | Keep `tmpfs: - /tmp:size=128m,mode=1777` in `docker-compose.yml`. |
 | Mobile PWA still displays old assets after update | Service Worker caches static assets by `main.AppVersion`. | Reload or close and reopen the PWA after deploying a new version tag. |
+| S3 Cloud Backup returns `SignatureDoesNotMatch` or `RequestTimeTooSkewed` | Wrong `Region` (e.g. Garage requires the exact `s3_region` from `garage.toml`; R2 requires `auto`), wrong Secret Key, or host clock drift > 15 min. | Verify host NTP time sync, double-check Region & keys, and test with **`⚡ TEST CONNECTION`**. |
+| Restoring a `.zip.enc` archive fails with wrong passphrase | The archive was encrypted with a different AES-256 passphrase than the one entered or currently saved. | Enter the exact passphrase that was active when that specific `.zip.enc` archive was created. |

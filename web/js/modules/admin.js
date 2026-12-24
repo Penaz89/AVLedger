@@ -1,9 +1,11 @@
-import { apiFetch, downloadFile, esc, toast } from '../api.js';
+import { apiFetch, downloadFile, esc, toast, openModal, closeModal } from '../api.js';
 import { t, L, getLang } from '../i18n.js';
 import { openDeleteOrgModal } from './orgs.js?v=__APP_VERSION__';
 
 const state = {
     activeTab: 'users', // 'users' | 'invites' | 'modules' | 'backups' | 'orgs'
+    cloudConfigured: false,
+    cloudHasPassphrase: false,
 };
 
 export async function renderAdmin(root, ctx, params = {}) {
@@ -193,7 +195,7 @@ export async function renderAdmin(root, ctx, params = {}) {
                     <button type="button" class="btn-primary btn-sm" id="adm-backup-now-btn">${L('+ CREA SNAPSHOT DB', '+ CREATE DB SNAPSHOT', '+ CREAR SNAPSHOT BD')}</button>
                     <button type="button" class="btn-ghost btn-sm" id="adm-backup-live-btn">${L('↓ SOLO DB (.DB)', '↓ DB ONLY (.DB)', '↓ SOLO BD (.DB)')}</button>
                     <button type="button" class="btn-ghost btn-sm" id="adm-backup-upload-btn">${L('↑ RIPRISTINA (.ZIP / .DB)', '↑ RESTORE (.ZIP / .DB)', '↑ RESTAURAR (.ZIP / .DB)')}</button>
-                    <input type="file" id="adm-backup-file-input" accept=".zip,.db,.sqlite,.sqlite3" style="display:none;">
+                    <input type="file" id="adm-backup-file-input" accept=".zip,.enc,.db,.sqlite,.sqlite3" style="display:none;">
                 </div>
                 <div class="dim-small" style="margin-bottom:12px; line-height:1.5;">
                     ${L(
@@ -203,6 +205,107 @@ export async function renderAdmin(root, ctx, params = {}) {
                     )}
                 </div>
                 <div id="admin-backups-list"></div>
+            </div>
+
+            <!-- CLOUD BACKUP (S3 / R2 / B2 / GARAGE / MINIO) -->
+            <div class="panel" style="margin-top:14px;" id="adm-cloud-panel">
+                <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="panel-label text-warn" style="margin:0;">☁ ${L('CLOUD BACKUP AUTOMATICO (S3 / R2 / B2 / GARAGE / MINIO)', 'AUTOMATIC CLOUD BACKUP (S3 / R2 / B2 / GARAGE / MINIO)', 'BACKUP AUTOMÁTICO EN LA NUBE (S3 / R2 / B2 / GARAGE / MINIO)')}</span>
+                        <span class="badge badge-dim" id="adm-cloud-badge">${L('DISATTIVO', 'DISABLED', 'DESACTIVADO')}</span>
+                    </div>
+                    <div class="cloud-presets-row">
+                        <span class="dim-small">${L('PRESET:', 'PRESET:', 'PRESET:')}</span>
+                        <button type="button" class="btn-ghost btn-sm" data-cl-preset="r2">Cloudflare R2</button>
+                        <button type="button" class="btn-ghost btn-sm" data-cl-preset="b2">Backblaze B2</button>
+                        <button type="button" class="btn-ghost btn-sm" data-cl-preset="s3">Hetzner / S3</button>
+                        <button type="button" class="btn-ghost btn-sm" data-cl-preset="garage">Garage</button>
+                        <button type="button" class="btn-ghost btn-sm" data-cl-preset="minio">MinIO</button>
+                    </div>
+                </div>
+
+                <div id="adm-cloud-status-bar"></div>
+
+                <form id="adm-cloud-form" autocomplete="off">
+                    <label class="check-row" style="margin-bottom:12px;">
+                        <input type="checkbox" id="adm-cl-enabled">
+                        <span><strong>${L('Abilita upload automatico su Cloud S3', 'Enable scheduled automatic S3 Cloud backups', 'Activar copias automáticas programadas en S3')}</strong></span>
+                    </label>
+
+                    <div class="form-grid-3">
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-endpoint">ENDPOINT URL *</label>
+                            <input type="text" id="adm-cl-endpoint" class="field-input" placeholder="https://<account>.r2.cloudflarestorage.com">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-bucket">BUCKET *</label>
+                            <input type="text" id="adm-cl-bucket" class="field-input" placeholder="avledger-backups">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-region">REGION</label>
+                            <input type="text" id="adm-cl-region" class="field-input" value="auto" placeholder="auto">
+                        </div>
+                    </div>
+
+                    <div class="form-grid-3" style="margin-top:10px;">
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-ak">ACCESS KEY ID *</label>
+                            <input type="text" id="adm-cl-ak" class="field-input" placeholder="Access Key ID" autocomplete="off">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-sk">SECRET ACCESS KEY *</label>
+                            <input type="password" id="adm-cl-sk" class="field-input" placeholder="Secret Access Key" autocomplete="new-password">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-prefix">${L('PREFISSO CARTELLA', 'FOLDER PREFIX', 'PREFIJO DE CARPETA')}</label>
+                            <input type="text" id="adm-cl-prefix" class="field-input" value="avledger/" placeholder="avledger/">
+                        </div>
+                    </div>
+
+                    <div class="form-grid-3" style="margin-top:10px;">
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-interval">${L('INTERVALLO (ORE)', 'INTERVAL (HOURS)', 'INTERVALO (HORAS)')}</label>
+                            <input type="number" id="adm-cl-interval" class="field-input" min="1" max="720" value="24">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-retain">${L('MANTIENI ULTIMI N BACKUP', 'KEEP LAST N BACKUPS', 'CONSERVAR ÚLTIMOS N BACKUPS')}</label>
+                            <input type="number" id="adm-cl-retain" class="field-input" min="1" max="365" value="14">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="adm-cl-pass">${L('CIFRATURA AES-256 (PASSPHRASE OPZ.)', 'AES-256 ENCRYPTION (OPT. PASSPHRASE)', 'CIFRADO AES-256 (PASSPHRASE OPC.)')}</label>
+                            <input type="password" id="adm-cl-pass" class="field-input" placeholder="${L('Opzionale — lascia vuoto per .zip', 'Optional — leave blank for plain .zip', 'Opcional — dejar vacío para .zip')}" autocomplete="new-password">
+                        </div>
+                    </div>
+
+                    <div id="adm-cl-clear-pass-wrap" class="hidden" style="margin-top:8px;">
+                        <label class="check-row" style="font-size:11px; color:var(--warn);">
+                            <input type="checkbox" id="adm-cl-clear-pass">
+                            <span>${L('Rimuovi passphrase salvata (disattiva cifratura sui prossimi backup)', 'Remove saved passphrase (disable encryption for future backups)', 'Eliminar passphrase guardada (desactivar cifrado en próximos backups)')}</span>
+                        </label>
+                    </div>
+
+                    <div class="dim-small" style="margin-top:10px; line-height:1.5;">
+                        ${L(
+                            'Carica il <strong>Backup Completo (.zip o .zip.enc)</strong> con DB + tutti gli allegati. Le chiavi S3 e la passphrase non vengono mai salvate dentro gli archivi esportati. Se attivi la cifratura AES-256, conserva la passphrase in un luogo sicuro.',
+                            'Uploads the <strong>Full Backup (.zip or .zip.enc)</strong> with DB + all attachments. S3 keys and passphrases are never stored inside exported archives. If AES-256 encryption is enabled, keep your passphrase in a safe place.',
+                            'Sube el <strong>Backup Completo (.zip o .zip.enc)</strong> con BD + todos los adjuntos. Las claves S3 y la passphrase nunca se guardan dentro de los archivos exportados. Si activas el cifrado AES-256, guarda la passphrase en un lugar seguro.'
+                        )}
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+                        <button type="button" class="btn-ghost btn-sm" id="adm-cl-test-btn">⚡ ${L('TEST CONNESSIONE', 'TEST CONNECTION', 'PROBAR CONEXIÓN')}</button>
+                        <button type="submit" class="btn-primary btn-sm" id="adm-cl-save-btn">💾 ${L('SALVA CONFIGURAZIONE', 'SAVE SETTINGS', 'GUARDAR CONFIGURACIÓN')}</button>
+                        <button type="button" class="btn-amber btn-sm" id="adm-cl-run-btn" disabled>☁ ${L('BACKUP SU CLOUD ORA', 'BACKUP TO CLOUD NOW', 'SUBIR BACKUP AHORA')}</button>
+                    </div>
+                </form>
+
+                <div id="adm-cloud-list-wrap" style="margin-top:16px; padding-top:14px; border-top:1px solid var(--line);">
+                    <div class="panel-header" style="margin-bottom:8px;">
+                        <span class="panel-label" style="margin:0;">${L('ARCHIVI PRESENTI NEL BUCKET S3', 'BACKUPS STORED IN S3 BUCKET', 'ARCHIVOS EN EL BUCKET S3')}</span>
+                        <button type="button" class="btn-ghost btn-sm" id="adm-cl-refresh-btn">↻ ${L('AGGIORNA', 'REFRESH', 'ACTUALIZAR')}</button>
+                    </div>
+                    <div id="adm-cloud-list"></div>
+                </div>
             </div>
         </div>
 
@@ -220,7 +323,7 @@ export async function renderAdmin(root, ctx, params = {}) {
 
     applyTab();
     bindEvents(ctx);
-    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminModules(ctx), loadAdminBackups(), loadAdminOrgs(ctx)]);
+    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminModules(ctx), loadAdminBackups(), loadAdminCloudBackup(), loadAdminOrgs(ctx)]);
 }
 
 function applyTab() {
@@ -361,7 +464,44 @@ function bindEvents(ctx) {
     fileInput?.addEventListener('change', async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
-        const isZip = file.name.toLowerCase().endsWith('.zip');
+        const lowName = file.name.toLowerCase();
+        const isEnc = lowName.endsWith('.enc');
+        const isZip = lowName.endsWith('.zip') || isEnc;
+        const runUpload = async (passphrase = '') => {
+            const btn = document.getElementById('adm-backup-upload-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const fd = new FormData();
+                if (passphrase) fd.append('passphrase', passphrase);
+                fd.append('file', file);
+                const resp = await fetch('/api/admin/backups/restore-upload', {
+                    method: 'POST',
+                    body: fd,
+                    credentials: 'same-origin',
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+                const msg = data.format === 'zip'
+                    ? L(
+                        `Backup completo ripristinato (${data.attachments_restored || 0} allegati)! Ricaricamento...`,
+                        `Full backup restored (${data.attachments_restored || 0} attachments)! Reloading...`,
+                        `¡Backup completo restaurado (${data.attachments_restored || 0} adjuntos)! Recargando...`
+                    )
+                    : L('Database ripristinato! Ricaricamento...', 'Database restored! Reloading...', '¡Base de datos restaurada! Recargando...');
+                toast(msg, 'ok');
+                setTimeout(() => window.location.reload(), 900);
+            } catch (err) {
+                toast(err.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        };
+
+        if (isEnc) {
+            openDecryptRestoreModal(file.name, state.cloudHasPassphrase, (pass) => runUpload(pass));
+            return;
+        }
+
         const ok = confirm(isZip
             ? L(
                 `Ripristinare l'intera istanza (database + tutti gli allegati PDF/foto) dal backup completo "${file.name}"?\n\nVerrà creato automaticamente uno snapshot DB di sicurezza pre-ripristino prima di sovrascrivere i dati attuali.`,
@@ -374,34 +514,10 @@ function bindEvents(ctx) {
                 `¿Restaurar solo la base de datos desde el archivo "${file.name}"?\n\nSe creará automáticamente un snapshot de seguridad previo antes de sobrescribir los datos actuales.`
             ));
         if (!ok) return;
-
-        const btn = document.getElementById('adm-backup-upload-btn');
-        if (btn) btn.disabled = true;
-        try {
-            const fd = new FormData();
-            fd.append('file', file);
-            const resp = await fetch('/api/admin/backups/restore-upload', {
-                method: 'POST',
-                body: fd,
-                credentials: 'same-origin',
-            });
-            const data = await resp.json().catch(() => ({}));
-            if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
-            const msg = data.format === 'zip'
-                ? L(
-                    `Backup completo ripristinato (${data.attachments_restored || 0} allegati)! Ricaricamento...`,
-                    `Full backup restored (${data.attachments_restored || 0} attachments)! Reloading...`,
-                    `¡Backup completo restaurado (${data.attachments_restored || 0} adjuntos)! Recargando...`
-                )
-                : L('Database ripristinato! Ricaricamento...', 'Database restored! Reloading...', '¡Base de datos restaurada! Recargando...');
-            toast(msg, 'ok');
-            setTimeout(() => window.location.reload(), 900);
-        } catch (err) {
-            toast(err.message, 'error');
-        } finally {
-            if (btn) btn.disabled = false;
-        }
+        await runUpload('');
     });
+
+    bindCloudBackupEvents();
 }
 
 function formatBytes(bytes) {
@@ -954,5 +1070,344 @@ async function loadAdminInvites() {
         });
     } catch (err) {
         list.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
+    }
+}
+
+function openDecryptRestoreModal(filename, hasSavedPassphrase, onConfirm) {
+    openModal(`
+        <div class="modal-card modal-sm">
+            <div class="modal-header">
+                <span class="panel-label text-warn" style="margin:0;">🔒 ${L('RIPRISTINA BACKUP CIFRATO', 'RESTORE ENCRYPTED BACKUP', 'RESTAURAR BACKUP CIFRADO')}</span>
+                <button type="button" class="btn-icon" id="dec-modal-close">✕</button>
+            </div>
+            <form id="dec-restore-form">
+                <div class="modal-body">
+                    <div class="dim-small" style="margin-bottom:10px; line-height:1.5;">
+                        ${L(
+                            `Stai per ripristinare l'intera istanza (DB + allegati) dal backup cifrato <strong class="mono">${esc(filename)}</strong>. Verrà creato automaticamente uno snapshot DB di sicurezza prima di sovrascrivere i dati.`,
+                            `You are about to restore the full instance (DB + attachments) from encrypted backup <strong class="mono">${esc(filename)}</strong>. An automatic pre-restore DB safety snapshot will be created first.`,
+                            `Vas a restaurar toda la instancia (BD + adjuntos) desde el backup cifrado <strong class="mono">${esc(filename)}</strong>. Se creará automáticamente un snapshot de seguridad previo.`
+                        )}
+                    </div>
+                    <div class="field-group">
+                        <label class="field-label" for="dec-pass-input">${L('PASSPHRASE DI DECIFRATURA', 'DECRYPTION PASSPHRASE', 'PASSPHRASE DE DESCIFRADO')}</label>
+                        <input type="password" id="dec-pass-input" class="field-input" ${hasSavedPassphrase ? '' : 'required'}
+                               placeholder="${hasSavedPassphrase ? L('Lascia vuoto per usare la passphrase salvata', 'Leave blank to use saved passphrase', 'Dejar vacío para usar la passphrase guardada') : L('Inserisci la passphrase AES-256', 'Enter AES-256 passphrase', 'Introduce la passphrase AES-256')}" autocomplete="off">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn-ghost" id="dec-modal-cancel">${esc(t('btn_cancel'))}</button>
+                    <button type="submit" class="btn-amber">↺ ${L('DECIFRA E RIPRISTINA', 'DECRYPT & RESTORE', 'DESCIFRAR Y RESTAURAR')}</button>
+                </div>
+            </form>
+        </div>
+    `);
+    document.getElementById('dec-modal-close')?.addEventListener('click', closeModal);
+    document.getElementById('dec-modal-cancel')?.addEventListener('click', closeModal);
+    document.getElementById('dec-pass-input')?.focus();
+    document.getElementById('dec-restore-form')?.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const pass = document.getElementById('dec-pass-input')?.value || '';
+        closeModal();
+        onConfirm(pass);
+    });
+}
+
+function readCloudFormPayload() {
+    return {
+        enabled: Boolean(document.getElementById('adm-cl-enabled')?.checked),
+        endpoint: (document.getElementById('adm-cl-endpoint')?.value || '').trim(),
+        bucket: (document.getElementById('adm-cl-bucket')?.value || '').trim(),
+        region: (document.getElementById('adm-cl-region')?.value || '').trim() || 'auto',
+        access_key: (document.getElementById('adm-cl-ak')?.value || '').trim(),
+        secret_key: (document.getElementById('adm-cl-sk')?.value || '').trim(),
+        prefix: (document.getElementById('adm-cl-prefix')?.value || '').trim(),
+        interval_hours: parseInt(document.getElementById('adm-cl-interval')?.value, 10) || 24,
+        retention_count: parseInt(document.getElementById('adm-cl-retain')?.value, 10) || 14,
+        encryption_passphrase: document.getElementById('adm-cl-pass')?.value || '',
+        clear_passphrase: Boolean(document.getElementById('adm-cl-clear-pass')?.checked),
+    };
+}
+
+function bindCloudBackupEvents() {
+    const presets = {
+        r2: { endpointPh: 'https://<ACCOUNT_ID>.r2.cloudflarestorage.com', region: 'auto' },
+        b2: { endpointPh: 'https://s3.eu-central-003.backblazeb2.com', region: 'eu-central-003' },
+        s3: { endpointPh: 'https://fsn1.your-objectstorage.com', region: 'fsn1' },
+        garage: { endpointPh: 'http://garage:3900', region: 'garage' },
+        minio: { endpointPh: 'http://minio:9000', region: 'us-east-1' },
+    };
+
+    document.querySelectorAll('[data-cl-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const p = presets[btn.dataset.clPreset];
+            if (!p) return;
+            const epEl = document.getElementById('adm-cl-endpoint');
+            const regEl = document.getElementById('adm-cl-region');
+            if (epEl) {
+                epEl.placeholder = p.endpointPh;
+                epEl.focus();
+            }
+            if (regEl) regEl.value = p.region;
+            toast(`${L('Preset selezionato', 'Preset applied', 'Preset aplicado')}: ${btn.textContent}`, 'info');
+        });
+    });
+
+    document.getElementById('adm-cl-test-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            await apiFetch('/api/admin/backups/cloud/test', {
+                method: 'POST',
+                body: JSON.stringify(readCloudFormPayload()),
+            });
+            toast(L('✓ Connessione al bucket S3 riuscita!', '✓ S3 bucket connection succeeded!', '✓ ¡Conexión al bucket S3 correcta!'), 'ok');
+        } catch (err) {
+            toast(err.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    document.getElementById('adm-cloud-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = document.getElementById('adm-cl-save-btn');
+        if (btn) btn.disabled = true;
+        try {
+            const res = await apiFetch('/api/admin/backups/cloud', {
+                method: 'PUT',
+                body: JSON.stringify(readCloudFormPayload()),
+            });
+            applyCloudConfigToUI(res.config, res.status);
+            toast(L('Configurazione Cloud Backup salvata', 'Cloud Backup settings saved', 'Configuración de Cloud Backup guardada'), 'ok');
+            if (res.config?.configured) {
+                await loadAdminCloudList();
+            } else {
+                renderCloudListEmpty(false);
+            }
+        } catch (err) {
+            toast(err.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    document.getElementById('adm-cl-run-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (btn) btn.disabled = true;
+        toast(L('Generazione e upload backup completo su S3 in corso…', 'Building and uploading full backup to S3…', 'Generando y subiendo backup completo a S3…'), 'info');
+        try {
+            const res = await apiFetch('/api/admin/backups/cloud/run', { method: 'POST' });
+            toast(L(
+                `☁ Backup caricato su S3 (${formatBytes(res.size_bytes)}${res.encrypted ? ' · AES-256' : ''})`,
+                `☁ Backup uploaded to S3 (${formatBytes(res.size_bytes)}${res.encrypted ? ' · AES-256' : ''})`,
+                `☁ Backup subido a S3 (${formatBytes(res.size_bytes)}${res.encrypted ? ' · AES-256' : ''})`
+            ), 'ok');
+            await loadAdminCloudBackup();
+        } catch (err) {
+            toast(err.message, 'error');
+            await loadAdminCloudBackup();
+        } finally {
+            if (btn) btn.disabled = !state.cloudConfigured;
+        }
+    });
+
+    document.getElementById('adm-cl-refresh-btn')?.addEventListener('click', () => {
+        loadAdminCloudList();
+    });
+}
+
+function applyCloudConfigToUI(cfg = {}, st = {}) {
+    state.cloudConfigured = Boolean(cfg.configured);
+    state.cloudHasPassphrase = Boolean(cfg.has_passphrase);
+
+    const setVal = (id, v) => {
+        const el = document.getElementById(id);
+        if (el) el.value = v ?? '';
+    };
+    const enEl = document.getElementById('adm-cl-enabled');
+    if (enEl) enEl.checked = Boolean(cfg.enabled);
+    setVal('adm-cl-endpoint', cfg.endpoint || '');
+    setVal('adm-cl-bucket', cfg.bucket || '');
+    setVal('adm-cl-region', cfg.region || 'auto');
+    setVal('adm-cl-ak', cfg.access_key || '');
+    setVal('adm-cl-prefix', cfg.prefix || 'avledger/');
+    setVal('adm-cl-interval', cfg.interval_hours || 24);
+    setVal('adm-cl-retain', cfg.retention_count || 14);
+
+    const skEl = document.getElementById('adm-cl-sk');
+    if (skEl) {
+        skEl.value = '';
+        skEl.placeholder = cfg.has_secret_key
+            ? L('•••••••• (salvata — lascia vuoto per mantenere)', '•••••••• (saved — leave blank to keep)', '•••••••• (guardada — dejar vacío para mantener)')
+            : 'Secret Access Key';
+    }
+    const passEl = document.getElementById('adm-cl-pass');
+    if (passEl) {
+        passEl.value = '';
+        passEl.placeholder = cfg.has_passphrase
+            ? L('🔒 Cifratura attiva — lascia vuoto per mantenere', '🔒 Encryption active — leave blank to keep', '🔒 Cifrado activo — dejar vacío para mantener')
+            : L('Opzionale — lascia vuoto per .zip', 'Optional — leave blank for plain .zip', 'Opcional — dejar vacío para .zip');
+    }
+    const clearPassWrap = document.getElementById('adm-cl-clear-pass-wrap');
+    const clearPassCb = document.getElementById('adm-cl-clear-pass');
+    if (clearPassWrap) clearPassWrap.classList.toggle('hidden', !cfg.has_passphrase);
+    if (clearPassCb) clearPassCb.checked = false;
+
+    const runBtn = document.getElementById('adm-cl-run-btn');
+    if (runBtn) runBtn.disabled = !cfg.configured;
+
+    const badge = document.getElementById('adm-cloud-badge');
+    if (badge) {
+        if (cfg.enabled && cfg.configured) {
+            badge.className = 'badge badge-ok';
+            badge.textContent = `● ${L('ATTIVO', 'ENABLED', 'ACTIVO')}${cfg.has_passphrase ? ' · 🔒 AES-256' : ''}`;
+        } else if (cfg.configured) {
+            badge.className = 'badge badge-warn';
+            badge.textContent = L('MANUALE (AUTO SPENTO)', 'MANUAL ONLY', 'SOLO MANUAL');
+        } else {
+            badge.className = 'badge badge-dim';
+            badge.textContent = L('DISATTIVO', 'DISABLED', 'DESACTIVADO');
+        }
+    }
+
+    const bar = document.getElementById('adm-cloud-status-bar');
+    if (bar) {
+        if (st.last_error) {
+            bar.innerHTML = `
+                <div class="cloud-status-box is-err">
+                    <span class="mono text-crit" style="font-size:10.5px; font-weight:700;">✕ ${L('ULTIMO ERRORE', 'LAST ERROR', 'ÚLTIMO ERROR')}${st.last_run_at ? ` (${formatBackupTime(st.last_run_at)})` : ''}:</span>
+                    <span class="dim-small">${esc(st.last_error)}</span>
+                </div>
+            `;
+        } else if (st.last_success_at) {
+            bar.innerHTML = `
+                <div class="cloud-status-box is-ok">
+                    <span class="mono text-ok" style="font-size:10.5px; font-weight:700;">✓ ${L('ULTIMO BACKUP CLOUD', 'LAST CLOUD BACKUP', 'ÚLTIMO BACKUP EN LA NUBE')}: ${formatBackupTime(st.last_success_at)}</span>
+                    <span class="dim-small">${formatBytes(st.last_size_bytes || 0)}${st.last_encrypted ? ' · 🔒 AES-256' : ''} · <span class="mono">${esc(st.last_key || '')}</span></span>
+                </div>
+            `;
+        } else {
+            bar.innerHTML = '';
+        }
+    }
+}
+
+function renderCloudListEmpty(configured) {
+    const el = document.getElementById('adm-cloud-list');
+    if (!el) return;
+    el.innerHTML = `<div class="empty-state">${configured
+        ? L('Nessun backup AVLedger ancora presente nel bucket S3. Clicca "☁ BACKUP SU CLOUD ORA" per il primo upload.', 'No AVLedger backups in the S3 bucket yet. Click "☁ BACKUP TO CLOUD NOW" for the first upload.', 'Aún no hay backups de AVLedger en el bucket S3. Pulsa "☁ SUBIR BACKUP AHORA" para el primero.')
+        : L('Configura endpoint, bucket e chiavi S3 qui sopra per visualizzare e ripristinare i backup remoti.', 'Configure S3 endpoint, bucket and keys above to browse and restore remote backups.', 'Configura endpoint, bucket y claves S3 arriba para ver y restaurar backups remotos.')
+    }</div>`;
+}
+
+async function loadAdminCloudBackup() {
+    try {
+        const res = await apiFetch('/api/admin/backups/cloud');
+        applyCloudConfigToUI(res.config || {}, res.status || {});
+        if (res.config?.configured) {
+            await loadAdminCloudList();
+        } else {
+            renderCloudListEmpty(false);
+        }
+    } catch (err) {
+        const el = document.getElementById('adm-cloud-list');
+        if (el) el.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
+    }
+}
+
+async function loadAdminCloudList() {
+    const el = document.getElementById('adm-cloud-list');
+    if (!el) return;
+    if (!state.cloudConfigured) {
+        renderCloudListEmpty(false);
+        return;
+    }
+    el.innerHTML = `<div class="dim-small mono" style="padding:8px 0;">${L('Caricamento archivi dal bucket S3…', 'Loading archives from S3 bucket…', 'Cargando archivos del bucket S3…')}</div>`;
+    try {
+        const res = await apiFetch('/api/admin/backups/cloud/list');
+        const objs = res.objects || [];
+        if (objs.length === 0) {
+            renderCloudListEmpty(true);
+            return;
+        }
+        el.innerHTML = objs.map(o => `
+            <div class="admin-user-row">
+                <div style="min-width:0;">
+                    <div class="mono" style="font-size:11.5px; font-weight:600; word-break:break-all;">${esc(o.name)}</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:3px;">
+                        <span class="badge ${o.encrypted ? 'badge-ok' : 'badge-dim'}">${o.encrypted ? '🔒 AES-256' : 'ZIP'}</span>
+                        <span class="dim-small">${formatBackupTime(o.last_modified)}</span>
+                        <span class="dim-small">${formatBytes(o.size_bytes)}</span>
+                    </div>
+                </div>
+                <div style="display:flex; gap:6px; flex-shrink:0; flex-wrap:wrap;">
+                    <button type="button" class="btn-amber btn-sm" data-cl-restore="${esc(o.key)}" data-cl-name="${esc(o.name)}" data-cl-enc="${o.encrypted ? '1' : '0'}">${L('↺ RIPRISTINA', '↺ RESTORE', '↺ RESTAURAR')}</button>
+                    <button type="button" class="btn-icon danger" data-cl-del="${esc(o.key)}" data-cl-name="${esc(o.name)}" title="${L('Elimina dal bucket', 'Delete from bucket', 'Eliminar del bucket')}">✕</button>
+                </div>
+            </div>
+        `).join('');
+
+        el.querySelectorAll('[data-cl-restore]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const key = btn.dataset.clRestore;
+                const name = btn.dataset.clName;
+                const encrypted = btn.dataset.clEnc === '1';
+
+                const execRestore = async (passphrase = '') => {
+                    btn.disabled = true;
+                    toast(L('Download e ripristino backup dal Cloud in corso…', 'Downloading and restoring backup from Cloud…', 'Descargando y restaurando backup desde la nube…'), 'info');
+                    try {
+                        const data = await apiFetch('/api/admin/backups/cloud/restore', {
+                            method: 'POST',
+                            body: JSON.stringify({ key, passphrase }),
+                        });
+                        toast(L(
+                            `Backup Cloud ripristinato (${data.attachments_restored || 0} allegati)! Ricaricamento...`,
+                            `Cloud backup restored (${data.attachments_restored || 0} attachments)! Reloading...`,
+                            `¡Backup en la nube restaurado (${data.attachments_restored || 0} adjuntos)! Recargando...`
+                        ), 'ok');
+                        setTimeout(() => window.location.reload(), 900);
+                    } catch (err) {
+                        toast(err.message, 'error');
+                        btn.disabled = false;
+                    }
+                };
+
+                if (encrypted) {
+                    openDecryptRestoreModal(name, state.cloudHasPassphrase, (pass) => execRestore(pass));
+                } else {
+                    const ok = confirm(L(
+                        `Scaricare e ripristinare l'intera istanza (database + allegati) dal backup Cloud "${name}"?\n\nVerrà creato automaticamente uno snapshot DB di sicurezza prima di sovrascrivere i dati attuali.`,
+                        `Download and restore the full instance (database + attachments) from Cloud backup "${name}"?\n\nAn automatic pre-restore DB safety snapshot will be created before overwriting current data.`,
+                        `¿Descargar y restaurar toda la instancia (base de datos + adjuntos) desde el backup en la nube "${name}"?\n\nSe creará automáticamente un snapshot de seguridad previo.`
+                    ));
+                    if (ok) execRestore('');
+                }
+            });
+        });
+
+        el.querySelectorAll('[data-cl-del]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const key = btn.dataset.clDel;
+                const name = btn.dataset.clName;
+                if (!confirm(L(`Eliminare dal bucket S3 il backup "${name}"?`, `Delete backup "${name}" from S3 bucket?`, `¿Eliminar del bucket S3 el backup "${name}"?`))) return;
+                btn.disabled = true;
+                try {
+                    await apiFetch('/api/admin/backups/cloud/object', {
+                        method: 'DELETE',
+                        body: JSON.stringify({ key }),
+                    });
+                    toast(L('Backup remoto eliminato', 'Remote backup deleted', 'Backup remoto eliminado'), 'warn');
+                    loadAdminCloudList();
+                } catch (err) {
+                    toast(err.message, 'error');
+                    btn.disabled = false;
+                }
+            });
+        });
+    } catch (err) {
+        el.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
     }
 }

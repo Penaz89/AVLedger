@@ -143,25 +143,43 @@ func isZipArchiveFile(filePath string) bool {
 	return err == nil && n == 4 && magic[0] == 'P' && magic[1] == 'K' && (magic[2] == 3 || magic[2] == 5)
 }
 
-func (s *Service) streamUploadedBackupPart(mr *multipart.Reader, maxBytes int64) (string, string, int, string) {
+func (s *Service) streamUploadedBackupPart(mr *multipart.Reader, maxBytes int64) (string, string, string, int, string) {
+	var (
+		tmpPath    string
+		origName   string
+		passphrase string
+	)
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
-			return "", "", http.StatusBadRequest, "File .db o .zip mancante"
+			break
 		}
 		if err != nil {
+			if tmpPath != "" {
+				_ = os.Remove(tmpPath)
+			}
 			var maxErr *http.MaxBytesError
 			if errors.As(err, &maxErr) {
-				return "", "", http.StatusRequestEntityTooLarge, "File troppo grande (max 500 MB)"
+				return "", "", "", http.StatusRequestEntityTooLarge, "File troppo grande (max 500 MB)"
 			}
-			return "", "", http.StatusBadRequest, "Errore lettura upload multipart"
+			return "", "", "", http.StatusBadRequest, "Errore lettura upload multipart"
+		}
+		if part.FormName() == "passphrase" {
+			raw, _ := io.ReadAll(io.LimitReader(part, 1024))
+			_ = part.Close()
+			passphrase = string(raw)
+			continue
 		}
 		if part.FormName() != "file" {
 			_ = part.Close()
 			continue
 		}
+		if tmpPath != "" {
+			_ = part.Close()
+			continue
+		}
 
-		origName := part.FileName()
+		origName = part.FileName()
 		if strings.TrimSpace(origName) == "" {
 			origName = "backup_upload"
 		}
@@ -169,9 +187,9 @@ func (s *Service) streamUploadedBackupPart(mr *multipart.Reader, maxBytes int64)
 		tmpFile, err := os.CreateTemp(s.tempWorkDir(), ".avledger_restore_upload_*.tmp")
 		if err != nil {
 			_ = part.Close()
-			return "", "", http.StatusInternalServerError, "Errore salvataggio file temporaneo"
+			return "", "", "", http.StatusInternalServerError, "Errore salvataggio file temporaneo"
 		}
-		tmpPath := tmpFile.Name()
+		tmpPath = tmpFile.Name()
 
 		written, copyErr := io.Copy(tmpFile, io.LimitReader(part, maxBytes+1))
 		_ = part.Close()
@@ -180,20 +198,23 @@ func (s *Service) streamUploadedBackupPart(mr *multipart.Reader, maxBytes int64)
 			_ = os.Remove(tmpPath)
 			var maxErr *http.MaxBytesError
 			if errors.As(copyErr, &maxErr) {
-				return "", "", http.StatusRequestEntityTooLarge, "File troppo grande (max 500 MB)"
+				return "", "", "", http.StatusRequestEntityTooLarge, "File troppo grande (max 500 MB)"
 			}
-			return "", "", http.StatusBadRequest, "Errore lettura file caricato"
+			return "", "", "", http.StatusBadRequest, "Errore lettura file caricato"
 		}
 		if written == 0 {
 			_ = os.Remove(tmpPath)
-			return "", "", http.StatusBadRequest, "Il file di backup è vuoto"
+			return "", "", "", http.StatusBadRequest, "Il file di backup è vuoto"
 		}
 		if written > maxBytes {
 			_ = os.Remove(tmpPath)
-			return "", "", http.StatusRequestEntityTooLarge, "File troppo grande (max 500 MB)"
+			return "", "", "", http.StatusRequestEntityTooLarge, "File troppo grande (max 500 MB)"
 		}
-		return tmpPath, origName, 0, ""
 	}
+	if tmpPath == "" {
+		return "", "", "", http.StatusBadRequest, "File .db, .zip o .zip.enc mancante"
+	}
+	return tmpPath, origName, passphrase, 0, ""
 }
 
 // WriteFullBackupZip creates a consistent full-instance .zip archive containing:
@@ -216,6 +237,9 @@ func (s *Service) WriteFullBackupZip(w io.Writer) (FullBackupManifest, error) {
 	if err != nil {
 		return FullBackupManifest{}, fmt.Errorf("errore generazione snapshot SQLite: %w", err)
 	}
+
+	// Never embed S3 credentials or encryption passphrase inside exported full backup archives
+	_ = stripCloudSecretsFromSnapshot(snapPath)
 
 	snapStat, err := os.Stat(snapPath)
 	if err != nil {

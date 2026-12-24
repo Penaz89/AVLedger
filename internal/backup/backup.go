@@ -39,10 +39,12 @@ type BackupInfo struct {
 }
 
 type Service struct {
-	DB   *sql.DB
-	Auth *auth.Service
-	Opts Options
-	mu   sync.Mutex
+	DB           *sql.DB
+	Auth         *auth.Service
+	Opts         Options
+	S3HTTPClient *http.Client // optional custom HTTP client (used in tests)
+	mu           sync.Mutex
+	cloudMu      sync.Mutex
 }
 
 func NewService(db *sql.DB, authSvc *auth.Service, opts Options) *Service {
@@ -65,15 +67,24 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/admin/backups/live", s.Auth.RequireAdmin(s.handleDownloadLive))
 	mux.HandleFunc("GET /api/admin/backups/full", s.Auth.RequireAdmin(s.handleDownloadFullZip))
 	mux.HandleFunc("POST /api/admin/backups/restore-upload", s.Auth.RequireAdmin(s.handleRestoreUpload))
+	mux.HandleFunc("GET /api/admin/backups/cloud", s.Auth.RequireAdmin(s.handleCloudGetConfig))
+	mux.HandleFunc("PUT /api/admin/backups/cloud", s.Auth.RequireAdmin(s.handleCloudSaveConfig))
+	mux.HandleFunc("POST /api/admin/backups/cloud/test", s.Auth.RequireAdmin(s.handleCloudTest))
+	mux.HandleFunc("POST /api/admin/backups/cloud/run", s.Auth.RequireAdmin(s.handleCloudRunNow))
+	mux.HandleFunc("GET /api/admin/backups/cloud/list", s.Auth.RequireAdmin(s.handleCloudList))
+	mux.HandleFunc("POST /api/admin/backups/cloud/restore", s.Auth.RequireAdmin(s.handleCloudRestore))
+	mux.HandleFunc("DELETE /api/admin/backups/cloud/object", s.Auth.RequireAdmin(s.handleCloudDeleteObject))
 	mux.HandleFunc("GET /api/admin/backups/{name}/download", s.Auth.RequireAdmin(s.handleDownloadFile))
 	mux.HandleFunc("POST /api/admin/backups/{name}/restore", s.Auth.RequireAdmin(s.handleRestoreFile))
 	mux.HandleFunc("DELETE /api/admin/backups/{name}", s.Auth.RequireAdmin(s.handleDelete))
 }
 
-// Start launches the automatic background SQLite backup scheduler until ctx is cancelled.
+// Start launches the automatic background SQLite & optional S3 cloud backup schedulers until ctx is cancelled.
 func (s *Service) Start(ctx context.Context) {
+	s.startCloudScheduler(ctx)
+
 	if s.Opts.IntervalHours <= 0 {
-		log.Println("backup: automatic SQLite backups disabled (BACKUP_INTERVAL_HOURS=0)")
+		log.Println("backup: automatic local SQLite backups disabled (BACKUP_INTERVAL_HOURS=0)")
 		return
 	}
 
@@ -414,7 +425,7 @@ func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tmpPath, origFilename, status, errMsg := s.streamUploadedBackupPart(mr, maxUploadBytes)
+	tmpPath, origFilename, passphrase, status, errMsg := s.streamUploadedBackupPart(mr, maxUploadBytes)
 	if errMsg != "" {
 		writeJSONError(w, status, errMsg)
 		return
@@ -426,8 +437,29 @@ func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		sessToken = c.Value
 	}
 
-	if isZipArchiveFile(tmpPath) {
-		res, err := s.RestoreFromZip(r.Context(), tmpPath, sessToken)
+	restorePath := tmpPath
+	if isEncryptedBackupFile(tmpPath) {
+		if passphrase == "" {
+			passphrase = s.LoadCloudConfig().EncryptionPassphrase
+		}
+		decFile, err := os.CreateTemp(s.tempWorkDir(), ".avledger_upload_dec_*.zip")
+		if err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "Errore file temporaneo decifratura")
+			return
+		}
+		decPath := decFile.Name()
+		_ = decFile.Close()
+		defer os.Remove(decPath)
+
+		if err := decryptFileStreaming(tmpPath, decPath, passphrase); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		restorePath = decPath
+	}
+
+	if isZipArchiveFile(restorePath) {
+		res, err := s.RestoreFromZip(r.Context(), restorePath, sessToken)
 		if err != nil {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
@@ -445,7 +477,7 @@ func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	safety, tables, err := s.RestoreFromFile(r.Context(), tmpPath, sessToken)
+	safety, tables, err := s.RestoreFromFile(r.Context(), restorePath, sessToken)
 	if err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
@@ -533,6 +565,15 @@ func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionTo
 		return safety, 0, fmt.Errorf("connessione DB fallita: %w", err)
 	}
 	defer conn.Close()
+
+	// Remember live cloud backup config so restoring a backup (which strips cloud secrets) keeps S3 settings intact
+	var keepCloudCfg string
+	hasKeepCloudCfg := false
+	if err := conn.QueryRowContext(ctx,
+		"SELECT value FROM main.app_settings WHERE key = ?", appSettingCloudConfigKey,
+	).Scan(&keepCloudCfg); err == nil && strings.TrimSpace(keepCloudCfg) != "" {
+		hasKeepCloudCfg = true
+	}
 
 	// Remember current admin session (full metadata) so the admin stays logged in after restore if user still exists
 	var (
@@ -663,6 +704,16 @@ func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionTo
 				return safety, 0, fmt.Errorf("ripristino sessione admin fallito: %w", err)
 			}
 		}
+	}
+
+	// Preserve live cloud backup config across restore (since exported backups strip S3 secrets for safety)
+	if hasKeepCloudCfg {
+		_, _ = conn.ExecContext(ctx, `
+			INSERT INTO main.app_settings (key, value, updated_at)
+			VALUES (?, ?, CURRENT_TIMESTAMP)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
+			appSettingCloudConfigKey, keepCloudCfg,
+		)
 	}
 
 	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
