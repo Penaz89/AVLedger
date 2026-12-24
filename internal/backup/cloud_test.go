@@ -77,6 +77,95 @@ func TestStreamingEncryptDecryptAndTamperDetection(t *testing.T) {
 	if err := decryptFileStreaming(truncPath, decPath+".trunc", "my-strong-passphrase-123"); err == nil {
 		t.Fatalf("expected error on truncated ciphertext")
 	}
+
+	// 5. Trailing garbage bytes after final authenticated block fails
+	extraPath := filepath.Join(tmp, "extra.enc")
+	origEnc, _ := os.ReadFile(encPath)
+	_ = os.WriteFile(extraPath, append(origEnc, 0x00), 0o600)
+	if err := decryptFileStreaming(extraPath, decPath+".extra", "my-strong-passphrase-123"); err == nil {
+		t.Fatalf("expected error on trailing bytes after final chunk")
+	}
+
+	// 6. Edge sizes: 0 bytes and exact 64 KB chunk multiple
+	for _, sz := range []int{0, encChunkSize, encChunkSize * 2} {
+		edgeSrc := filepath.Join(tmp, fmt.Sprintf("edge_%d.bin", sz))
+		edgeEnc := filepath.Join(tmp, fmt.Sprintf("edge_%d.enc", sz))
+		edgeDec := filepath.Join(tmp, fmt.Sprintf("edge_%d.dec", sz))
+		data := make([]byte, sz)
+		if sz > 0 {
+			_, _ = rand.Read(data)
+		}
+		_ = os.WriteFile(edgeSrc, data, 0o600)
+		if err := encryptFileStreaming(edgeSrc, edgeEnc, "edge-pass"); err != nil {
+			t.Fatalf("encrypt edge %d: %v", sz, err)
+		}
+		if err := decryptFileStreaming(edgeEnc, edgeDec, "edge-pass"); err != nil {
+			t.Fatalf("decrypt edge %d: %v", sz, err)
+		}
+		out, err := os.ReadFile(edgeDec)
+		if err != nil || !bytes.Equal(out, data) {
+			t.Fatalf("edge %d roundtrip mismatch", sz)
+		}
+	}
+}
+
+func TestS3HostNormalization(t *testing.T) {
+	cases := []struct {
+		endpoint string
+		wantHost string
+	}{
+		{"https://S3.Example.COM:443", "s3.example.com"},
+		{"http://s3.local:80/sub", "s3.local"},
+		{"http://Garage:3900", "garage:3900"},
+		{"http://minio:9000", "minio:9000"},
+		{"https://acc.r2.cloudflarestorage.com", "acc.r2.cloudflarestorage.com"},
+		{"http://[::1]:9000", "[::1]:9000"},
+		{"http://[::1]:80", "[::1]"},
+	}
+	for _, tc := range cases {
+		cl, err := newS3Client(S3Config{
+			Endpoint:  tc.endpoint,
+			Bucket:    "bkt",
+			AccessKey: "ak",
+			SecretKey: "sk",
+		}, nil)
+		if err != nil {
+			t.Fatalf("newS3Client(%q): %v", tc.endpoint, err)
+		}
+		if cl.baseURL.Host != tc.wantHost {
+			t.Fatalf("endpoint %q: got host %q, want %q", tc.endpoint, cl.baseURL.Host, tc.wantHost)
+		}
+	}
+}
+
+func TestCleanStaleTempFiles(t *testing.T) {
+	tmp := t.TempDir()
+	bdir := filepath.Join(tmp, "backups")
+	_ = os.MkdirAll(bdir, 0o755)
+
+	oldTmp1 := filepath.Join(bdir, ".avledger_cloud_zip_stale.zip")
+	oldTmp2 := filepath.Join(bdir, ".tmp_123_avledger_manual.db")
+	freshTmp := filepath.Join(bdir, ".avledger_cloud_zip_fresh.zip")
+	validSnap := filepath.Join(bdir, "avledger_manual_2026-12-24_120000.db")
+	for _, p := range []string{oldTmp1, oldTmp2, freshTmp, validSnap} {
+		_ = os.WriteFile(p, []byte("x"), 0o600)
+	}
+	staleTime := time.Now().Add(-2 * time.Hour)
+	_ = os.Chtimes(oldTmp1, staleTime, staleTime)
+	_ = os.Chtimes(oldTmp2, staleTime, staleTime)
+	_ = os.Chtimes(validSnap, staleTime, staleTime)
+
+	svc := &Service{Opts: Options{BackupDir: bdir}}
+	removed := svc.cleanStaleTempFiles()
+	if removed != 2 {
+		t.Fatalf("expected 2 stale temp files removed, got %d", removed)
+	}
+	if _, err := os.Stat(freshTmp); err != nil {
+		t.Fatalf("fresh temp file should not be removed: %v", err)
+	}
+	if _, err := os.Stat(validSnap); err != nil {
+		t.Fatalf("valid snapshot should not be removed: %v", err)
+	}
 }
 
 type mockS3Obj struct {
@@ -293,7 +382,8 @@ func TestS3CloudBackupEndToEndEncryptedAndRestore(t *testing.T) {
 		t.Fatalf("unexpected cloud run result: %+v", runRes)
 	}
 
-	// Verify decrypted archive's avledger.db does NOT contain cloud_backup_config secrets!
+	// Verify decrypted archive's avledger.db does NOT contain cloud_backup_config secrets
+	// in SQL rows NOR in raw SQLite file bytes (PRAGMA secure_delete = ON)!
 	s3Mu.Lock()
 	encArchiveBytes := append([]byte(nil), s3Store[runRes.Key].data...)
 	remainingCount := len(s3Store)
@@ -326,9 +416,33 @@ func TestS3CloudBackupEndToEndEncryptedAndRestore(t *testing.T) {
 			if cnt != 0 {
 				t.Fatalf("exported cloud backup leaked cloud_backup_config into avledger.db!")
 			}
+			rawDBBytes, _ := os.ReadFile(dbTmp)
+			if bytes.Contains(rawDBBytes, []byte("super-secret-s3-key")) || bytes.Contains(rawDBBytes, []byte("vault-password-2026")) {
+				t.Fatalf("exported avledger.db raw bytes still contain plaintext S3 secrets (secure_delete failed)!")
+			}
 		}
 	}
 	_ = zr.Close()
+
+	// Verify live .db download and local CreateSnapshot also strip secrets from raw bytes!
+	liveReq := httptest.NewRequest(http.MethodGet, "/api/admin/backups/live", nil)
+	liveReq.AddCookie(adminCk)
+	liveRec := httptest.NewRecorder()
+	mux.ServeHTTP(liveRec, liveReq)
+	if liveRec.Code != http.StatusOK {
+		t.Fatalf("live db download failed: %d", liveRec.Code)
+	}
+	if bytes.Contains(liveRec.Body.Bytes(), []byte("super-secret-s3-key")) || bytes.Contains(liveRec.Body.Bytes(), []byte("vault-password-2026")) {
+		t.Fatalf("live .db download leaked plaintext S3 secrets!")
+	}
+	snapInfo, err := svc.CreateSnapshot("manual")
+	if err != nil {
+		t.Fatalf("CreateSnapshot: %v", err)
+	}
+	snapBytes, _ := os.ReadFile(filepath.Join(backupDir, snapInfo.Name))
+	if bytes.Contains(snapBytes, []byte("super-secret-s3-key")) || bytes.Contains(snapBytes, []byte("vault-password-2026")) {
+		t.Fatalf("local snapshot .db leaked plaintext S3 secrets!")
+	}
 
 	// 4. Simulate total data loss, then restore directly from Cloud S3!
 	_, _ = conn.Exec("DELETE FROM user_notes")
@@ -390,5 +504,27 @@ func TestS3CloudBackupEndToEndEncryptedAndRestore(t *testing.T) {
 	mux.ServeHTTP(delRec, delReq)
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("cloud delete failed: %d %s", delRec.Code, delRec.Body.String())
+	}
+
+	// 7. Saving empty prefix ("") and clearing secret key works cleanly
+	clrReq := httptest.NewRequest(http.MethodPut, "/api/admin/backups/cloud", strings.NewReader(`{
+		"enabled": false,
+		"endpoint": "",
+		"bucket": "",
+		"region": "auto",
+		"access_key": "",
+		"clear_secret_key": true,
+		"clear_passphrase": true,
+		"prefix": ""
+	}`))
+	clrReq.AddCookie(adminCk)
+	clrRec := httptest.NewRecorder()
+	mux.ServeHTTP(clrRec, clrReq)
+	if clrRec.Code != http.StatusOK {
+		t.Fatalf("clear cloud config failed: %d %s", clrRec.Code, clrRec.Body.String())
+	}
+	cleared := svc.LoadCloudConfig()
+	if cleared.Prefix != "" || cleared.SecretKey != "" || cleared.EncryptionPassphrase != "" || cleared.isConfigured() {
+		t.Fatalf("expected cleared cloud config & empty prefix, got %+v", cleared)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -53,6 +54,8 @@ func newS3Client(cfg S3Config, httpClient *http.Client) (*s3Client, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return nil, fmt.Errorf("endpoint S3 non valido")
 	}
+	u.Scheme = strings.ToLower(u.Scheme)
+	u.Host = normalizeS3Host(u.Scheme, u.Host)
 	u.Path = strings.TrimRight(u.Path, "/")
 	u.RawQuery = ""
 	u.Fragment = ""
@@ -79,6 +82,21 @@ func newS3Client(cfg S3Config, httpClient *http.Client) (*s3Client, error) {
 		httpClient = &http.Client{Timeout: 10 * time.Minute}
 	}
 	return &s3Client{cfg: cfg, baseURL: u, httpClient: httpClient}, nil
+}
+
+func normalizeS3Host(scheme, rawHost string) string {
+	h, port, err := net.SplitHostPort(rawHost)
+	if err != nil {
+		return strings.ToLower(rawHost)
+	}
+	h = strings.ToLower(h)
+	if (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+		if strings.Contains(h, ":") {
+			return "[" + h + "]"
+		}
+		return h
+	}
+	return net.JoinHostPort(h, port)
 }
 
 func normalizeS3Prefix(raw string) string {

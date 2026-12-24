@@ -395,6 +395,7 @@ func (s *Service) handleCloudGetConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleCloudSaveConfig(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var req cloudConfigPayload
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "Payload JSON non valido")
@@ -441,6 +442,7 @@ func nonEmptyFallback(v, fb string) string {
 func (s *Service) handleCloudTest(w http.ResponseWriter, r *http.Request) {
 	var req cloudConfigPayload
 	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 		_ = json.NewDecoder(r.Body).Decode(&req)
 	}
 
@@ -505,6 +507,7 @@ func (s *Service) handleCloudList(w http.ResponseWriter, r *http.Request) {
 func (s *Service) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Minute))
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 
 	var req struct {
 		Key        string `json:"key"`
@@ -594,6 +597,7 @@ func (s *Service) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleCloudDeleteObject(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var req struct {
 		Key string `json:"key"`
 	}
@@ -627,13 +631,21 @@ func (s *Service) handleCloudDeleteObject(w http.ResponseWriter, r *http.Request
 }
 
 // stripCloudSecretsFromSnapshot removes S3 credentials and passphrases from an exported
-// SQLite snapshot file so exported backup archives never leak cloud keys.
+// SQLite snapshot file with PRAGMA secure_delete = ON so raw database pages never retain
+// plaintext cloud keys or passphrases.
 func stripCloudSecretsFromSnapshot(snapPath string) error {
 	db, err := sql.Open("sqlite", snapPath)
 	if err != nil {
 		return err
 	}
 	defer db.Close()
-	_, _ = db.Exec("DELETE FROM app_settings WHERE key IN (?, ?)", appSettingCloudConfigKey, appSettingCloudStatusKey)
-	return nil
+	if _, err := db.Exec("PRAGMA secure_delete = ON"); err != nil {
+		return fmt.Errorf("enable secure_delete: %w", err)
+	}
+	if _, err := db.Exec("DELETE FROM app_settings WHERE key IN (?, ?)", appSettingCloudConfigKey, appSettingCloudStatusKey); err != nil {
+		if !strings.Contains(strings.ToLower(err.Error()), "no such table") {
+			return fmt.Errorf("strip cloud settings: %w", err)
+		}
+	}
+	return db.Close()
 }

@@ -277,7 +277,13 @@ export async function renderAdmin(root, ctx, params = {}) {
                         </div>
                     </div>
 
-                    <div id="adm-cl-clear-pass-wrap" class="hidden" style="margin-top:8px;">
+                    <div id="adm-cl-clear-sk-wrap" class="hidden" style="margin-top:8px;">
+                        <label class="check-row" style="font-size:11px; color:var(--warn);">
+                            <input type="checkbox" id="adm-cl-clear-sk">
+                            <span>${L('Rimuovi Secret Access Key salvata (scollega bucket S3)', 'Remove saved Secret Access Key (disconnect S3 bucket)', 'Eliminar Secret Access Key guardada (desconectar bucket S3)')}</span>
+                        </label>
+                    </div>
+                    <div id="adm-cl-clear-pass-wrap" class="hidden" style="margin-top:6px;">
                         <label class="check-row" style="font-size:11px; color:var(--warn);">
                             <input type="checkbox" id="adm-cl-clear-pass">
                             <span>${L('Rimuovi passphrase salvata (disattiva cifratura sui prossimi backup)', 'Remove saved passphrase (disable encryption for future backups)', 'Eliminar passphrase guardada (desactivar cifrado en próximos backups)')}</span>
@@ -787,7 +793,7 @@ async function loadAdminBackups() {
             meta.textContent = `DB ${formatBytes(cfg.db_size_bytes)} · 📎 ${attCount} (${formatBytes(attBytes)}) · ${sched}`;
         }
         if (backups.length === 0) {
-            list.innerHTML = `<div class="empty-state">${L('Nessuno snapshot presente. Clicca "+ CREA SNAPSHOT ORA" per il primo backup.', 'No snapshots yet. Click "+ CREATE SNAPSHOT NOW" to create the first backup.', 'No hay ningún snapshot todavía. Pulsa "+ CREAR SNAPSHOT AHORA" para crear el primer backup.')}</div>`;
+            list.innerHTML = `<div class="empty-state">${L('Nessuno snapshot presente. Clicca "+ CREA SNAPSHOT DB" per il primo backup.', 'No snapshots yet. Click "+ CREATE DB SNAPSHOT" to create the first backup.', 'No hay ningún snapshot todavía. Pulsa "+ CREAR SNAPSHOT BD" para crear el primer backup.')}</div>`;
             return;
         }
         list.innerHTML = backups.map(b => {
@@ -1121,6 +1127,7 @@ function readCloudFormPayload() {
         region: (document.getElementById('adm-cl-region')?.value || '').trim() || 'auto',
         access_key: (document.getElementById('adm-cl-ak')?.value || '').trim(),
         secret_key: (document.getElementById('adm-cl-sk')?.value || '').trim(),
+        clear_secret_key: Boolean(document.getElementById('adm-cl-clear-sk')?.checked),
         prefix: (document.getElementById('adm-cl-prefix')?.value || '').trim(),
         interval_hours: parseInt(document.getElementById('adm-cl-interval')?.value, 10) || 24,
         retention_count: parseInt(document.getElementById('adm-cl-retain')?.value, 10) || 14,
@@ -1231,7 +1238,7 @@ function applyCloudConfigToUI(cfg = {}, st = {}) {
     setVal('adm-cl-bucket', cfg.bucket || '');
     setVal('adm-cl-region', cfg.region || 'auto');
     setVal('adm-cl-ak', cfg.access_key || '');
-    setVal('adm-cl-prefix', cfg.prefix || 'avledger/');
+    setVal('adm-cl-prefix', typeof cfg.prefix === 'string' ? cfg.prefix : 'avledger/');
     setVal('adm-cl-interval', cfg.interval_hours || 24);
     setVal('adm-cl-retain', cfg.retention_count || 14);
 
@@ -1242,6 +1249,10 @@ function applyCloudConfigToUI(cfg = {}, st = {}) {
             ? L('•••••••• (salvata — lascia vuoto per mantenere)', '•••••••• (saved — leave blank to keep)', '•••••••• (guardada — dejar vacío para mantener)')
             : 'Secret Access Key';
     }
+    const clearSkWrap = document.getElementById('adm-cl-clear-sk-wrap');
+    const clearSkCb = document.getElementById('adm-cl-clear-sk');
+    if (clearSkWrap) clearSkWrap.classList.toggle('hidden', !cfg.has_secret_key);
+    if (clearSkCb) clearSkCb.checked = false;
     const passEl = document.getElementById('adm-cl-pass');
     if (passEl) {
         passEl.value = '';

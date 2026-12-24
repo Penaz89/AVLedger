@@ -81,6 +81,7 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 
 // Start launches the automatic background SQLite & optional S3 cloud backup schedulers until ctx is cancelled.
 func (s *Service) Start(ctx context.Context) {
+	s.cleanStaleTempFiles()
 	s.startCloudScheduler(ctx)
 
 	if s.Opts.IntervalHours <= 0 {
@@ -175,6 +176,11 @@ func (s *Service) CreateSnapshot(kind string) (BackupInfo, error) {
 	if err := s.vacuumInto(tmpPath); err != nil {
 		_ = os.Remove(tmpPath)
 		return BackupInfo{}, err
+	}
+
+	if err := stripCloudSecretsFromSnapshot(tmpPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return BackupInfo{}, fmt.Errorf("strip cloud secrets: %w", err)
 	}
 
 	if err := os.Rename(tmpPath, finalPath); err != nil {
@@ -283,6 +289,39 @@ func (s *Service) ListBackups() ([]BackupInfo, error) {
 	return items, nil
 }
 
+func (s *Service) cleanStaleTempFiles() int {
+	dir := strings.TrimSpace(s.Opts.BackupDir)
+	if dir == "" {
+		return 0
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	cutoff := time.Now().Add(-1 * time.Hour)
+	removed := 0
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, ".avledger_") && !strings.HasPrefix(name, ".tmp_") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		if os.Remove(filepath.Join(dir, name)) == nil {
+			removed++
+		}
+	}
+	if removed > 0 {
+		log.Printf("backup: cleaned %d stale temporary file(s) from %s", removed, dir)
+	}
+	return removed
+}
+
 func (s *Service) currentDBSize() int64 {
 	var total int64
 	for _, p := range []string{s.Opts.DBPath, s.Opts.DBPath + "-wal"} {
@@ -326,7 +365,10 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) handleDownloadLive(w http.ResponseWriter, r *http.Request) {
-	tmpFile, err := os.CreateTemp("", "avledger_live_*.db")
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Minute))
+
+	tmpFile, err := os.CreateTemp(s.tempWorkDir(), ".avledger_live_*.db")
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore file temporaneo")
 		return
@@ -343,12 +385,19 @@ func (s *Service) handleDownloadLive(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Errore generazione snapshot live")
 		return
 	}
+	if err := stripCloudSecretsFromSnapshot(tmpPath); err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "Errore pulizia credenziali snapshot live")
+		return
+	}
 
 	filename := fmt.Sprintf("avledger_backup_%s.db", time.Now().Format("2006-01-02_150405"))
 	streamSQLiteFile(w, tmpPath, filename)
 }
 
 func (s *Service) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
+	rc := http.NewResponseController(w)
+	_ = rc.SetWriteDeadline(time.Now().Add(10 * time.Minute))
+
 	name := r.PathValue("name")
 	if !validBackupName.MatchString(name) {
 		writeJSONError(w, http.StatusBadRequest, "Nome file backup non valido")

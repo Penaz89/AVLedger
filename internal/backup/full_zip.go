@@ -239,7 +239,9 @@ func (s *Service) WriteFullBackupZip(w io.Writer) (FullBackupManifest, error) {
 	}
 
 	// Never embed S3 credentials or encryption passphrase inside exported full backup archives
-	_ = stripCloudSecretsFromSnapshot(snapPath)
+	if err := stripCloudSecretsFromSnapshot(snapPath); err != nil {
+		return FullBackupManifest{}, fmt.Errorf("errore rimozione credenziali cloud dallo snapshot: %w", err)
+	}
 
 	snapStat, err := os.Stat(snapPath)
 	if err != nil {
@@ -558,25 +560,33 @@ func (s *Service) RestoreFromZip(ctx context.Context, zipPath, keepSessionToken 
 		for _, item := range toRestore {
 			rc, err := item.zf.Open()
 			if err != nil {
-				continue
+				return FullRestoreResult{SafetyBackup: safety, TablesRestored: tables, AttachmentsRestored: restoredAtts},
+					fmt.Errorf("database ripristinato ma impossibile leggere allegato %s dallo ZIP: %w", item.name, err)
 			}
 			finalPath := filepath.Join(attDir, item.name)
 			tmpAttPath := finalPath + ".tmp"
 			outF, err := os.OpenFile(tmpAttPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o640)
 			if err != nil {
 				_ = rc.Close()
-				continue
+				return FullRestoreResult{SafetyBackup: safety, TablesRestored: tables, AttachmentsRestored: restoredAtts},
+					fmt.Errorf("database ripristinato ma errore scrittura allegato %s: %w", item.name, err)
 			}
 			_, copyErr := io.Copy(outF, io.LimitReader(rc, maxFullBackupAttFile))
 			_ = rc.Close()
 			closeErr := outF.Close()
 			if copyErr != nil || closeErr != nil {
 				_ = os.Remove(tmpAttPath)
-				continue
+				if copyErr != nil {
+					return FullRestoreResult{SafetyBackup: safety, TablesRestored: tables, AttachmentsRestored: restoredAtts},
+						fmt.Errorf("database ripristinato ma errore copia allegato %s: %w", item.name, copyErr)
+				}
+				return FullRestoreResult{SafetyBackup: safety, TablesRestored: tables, AttachmentsRestored: restoredAtts},
+					fmt.Errorf("database ripristinato ma errore salvataggio allegato %s: %w", item.name, closeErr)
 			}
 			if err := os.Rename(tmpAttPath, finalPath); err != nil {
 				_ = os.Remove(tmpAttPath)
-				continue
+				return FullRestoreResult{SafetyBackup: safety, TablesRestored: tables, AttachmentsRestored: restoredAtts},
+					fmt.Errorf("database ripristinato ma errore finalizzazione allegato %s: %w", item.name, err)
 			}
 			restoredAtts++
 		}
