@@ -17,6 +17,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"avledger/internal/audit"
 	"avledger/internal/auth"
 )
 
@@ -27,10 +28,11 @@ type Options struct {
 }
 
 type Service struct {
-	DB   *sql.DB
-	Auth *auth.Service
-	Opts Options
-	mu   sync.Mutex
+	DB    *sql.DB
+	Auth  *auth.Service
+	Audit *audit.Service
+	Opts  Options
+	mu    sync.Mutex
 }
 
 func NewService(db *sql.DB, authSvc *auth.Service, opts Options) *Service {
@@ -72,8 +74,14 @@ func (s *Service) Start(ctx context.Context) {
 			case <-ticker.C:
 				if err := s.Reset(); err != nil {
 					log.Printf("demo: scheduled reset failed: %v", err)
+					if s.Audit != nil {
+						s.Audit.Record(audit.SeverityCrit, audit.CatSystem, "DEMO_RESET_FAIL", "system", "demo", "", err.Error())
+					}
 				} else {
 					log.Println("demo: account and sample data reset cleanly")
+					if s.Audit != nil {
+						s.Audit.Record(audit.SeverityInfo, audit.CatSystem, "DEMO_RESET", "system", "demo", "", "Scheduled demo sandbox reset")
+					}
 				}
 			case <-ctx.Done():
 				return
@@ -630,6 +638,13 @@ func (s *Service) handleAdminReset(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Errore reset account demo: " + err.Error()})
 		return
+	}
+	if s.Audit != nil {
+		actor := "admin"
+		if u := auth.CurrentUser(r); u != nil {
+			actor = u.Username
+		}
+		s.Audit.Record(audit.SeverityInfo, audit.CatSystem, "DEMO_RESET", actor, "demo", audit.ClientIP(r), "Manual demo sandbox reset")
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

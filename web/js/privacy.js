@@ -118,10 +118,10 @@ export async function openPrivacyModal(opts = {}) {
                             'username, password cifrata (bcrypt), profilo facoltativo (nome, licenza AML, compagnia) e dati operativi inseriti volontariamente (Logbook, Note & allegati, Certificati, Tooling, Roster, Organizzazioni).',
                             'username, bcrypt-hashed password, optional profile details (full name, AML licence, organization), and operational records you voluntarily enter (Logbook, Notes & attachments, Certs, Tooling, Roster, Organizations).'
                         , 'nombre de usuario, contraseña cifrada (bcrypt), perfil opcional (nombre, licencia AML, organización) y registros operativos introducidos voluntariamente (Logbook, Notas y adjuntos, Certificados, Tooling, Roster, Organizaciones).')}</li>
-                        <li><strong>${L('Sicurezza & sessioni (Art. 6(1)(f) GDPR)', 'Security & sessions (GDPR Art. 6(1)(f))', 'Seguridad y sesiones (Art. 6(1)(f) RGPD)')}:</strong> ${L(
-                            'indirizzo IP, tipo di browser/dispositivo (User-Agent) e timestamp di attività per proteggere l\'account da abusi (rate-limiting) e consentirti di vedere e disconnettere da remoto i tuoi dispositivi in Impostazioni.',
-                            'IP address, browser/device string (User-Agent), and activity timestamps strictly for rate-limiting, abuse prevention, and letting you inspect and remotely sign out your devices in Settings.',
-                            'dirección IP, navegador/dispositivo (User-Agent) y marcas de actividad estrictamente para limitación de intentos, prevención de abusos y permitirte ver y cerrar tus dispositivos en Ajustes.'
+                        <li><strong>${L('Sicurezza, sessioni & log di audit (Art. 6(1)(f) GDPR)', 'Security, sessions & audit logs (GDPR Art. 6(1)(f))', 'Seguridad, sesiones y registros de auditoría (Art. 6(1)(f) RGPD)')}:</strong> ${L(
+                            'indirizzo IP, tipo di browser/dispositivo (User-Agent) e timestamp degli eventi di sicurezza (accessi, tentativi falliti, modifiche account/2FA) per proteggere l\'account da abusi (rate-limiting), prevenire intrusioni e consentirti di vedere e disconnettere da remoto i tuoi dispositivi in Impostazioni.',
+                            'IP address, browser/device string (User-Agent), and security audit timestamps (sign-ins, failed attempts, account/2FA changes) strictly for rate-limiting, abuse prevention, security auditing, and letting you inspect and remotely sign out your devices in Settings.',
+                            'dirección IP, navegador/dispositivo (User-Agent) y marcas de eventos de seguridad (accesos, intentos fallidos, cambios de cuenta/2FA) estrictamente para limitación de intentos, prevención de abusos, auditoría de seguridad y gestión remota de tus dispositivos en Ajustes.'
                         )}</li>
                         <li><strong>${L('Destinatari', 'Intended audience', 'Destinatarios')}:</strong> ${L(
                             'servizio rivolto a professionisti maggiorenni (18+) del settore aeronautico; non inserire dati particolari/sanitari (Art. 9 GDPR) o informazioni riservate di terzi senza autorizzazione.',
@@ -144,9 +144,9 @@ export async function openPrivacyModal(opts = {}) {
                     <div class="priv-sec-title">4. ${L('CONSERVAZIONE DEI DATI & BACKUP', 'DATA RETENTION & BACKUPS', 'CONSERVACIÓN DE DATOS Y COPIAS')}</div>
                     <ul class="priv-list">
                         <li>${L(
-                            `I dati del tuo account restano salvati finché l'account è attivo. Le sessioni scadute (max <strong>${sessionDays} giorni</strong>) e i relativi IP vengono ripuliti automaticamente.`,
-                            `Your account data is kept while your account remains active. Expired sessions (max <strong>${sessionDays} days</strong>) and their IP metadata are automatically purged.`,
-                            `Los datos de tu cuenta se conservan mientras esté activa. Las sesiones caducadas (máx. <strong>${sessionDays} días</strong>) y sus IP se eliminan automáticamente.`
+                            `I dati del tuo account restano salvati finché l'account è attivo. Le sessioni scadute, i log di sicurezza/audit e i relativi IP (max <strong>${sessionDays} giorni</strong>) vengono ripuliti automaticamente.`,
+                            `Your account data is kept while your account remains active. Expired sessions, security audit logs, and their IP metadata (max <strong>${sessionDays} days</strong>) are automatically purged.`,
+                            `Los datos de tu cuenta se conservan mientras esté activa. Las sesiones caducadas, los registros de auditoría de seguridad y sus IP (máx. <strong>${sessionDays} días</strong>) se eliminan automáticamente.`
                         )}</li>
                         <li>${info.backup_enabled
                             ? L(

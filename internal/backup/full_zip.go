@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"avledger/internal/attach"
+	"avledger/internal/audit"
 )
 
 const (
@@ -407,6 +408,8 @@ func (s *Service) handleDownloadFullZip(w http.ResponseWriter, r *http.Request) 
 	}
 
 	filename := fmt.Sprintf("avledger_full_backup_%s.zip", time.Now().Format("2006-01-02_150405"))
+	s.logAudit(audit.SeverityInfo, "BACKUP_DOWNLOAD", backupActor(r), filename, audit.ClientIP(r),
+		fmt.Sprintf("Full ZIP download (%d bytes)", st.Size()))
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))

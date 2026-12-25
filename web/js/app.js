@@ -12,7 +12,7 @@ import { renderTooling } from './modules/tooling.js?v=__APP_VERSION__';
 import { renderRoster } from './modules/roster.js?v=__APP_VERSION__';
 import { renderOrgs } from './modules/orgs.js?v=__APP_VERSION__';
 import { renderProfile } from './modules/profile.js?v=__APP_VERSION__';
-import { renderAdmin } from './modules/admin.js?v=__APP_VERSION__';
+import { renderAdmin, destroyAdmin } from './modules/admin.js?v=__APP_VERSION__';
 
 const THEME_STORAGE_KEY = 'avledger_theme';
 
@@ -435,6 +435,7 @@ async function navigateTo(route, params = {}, pushHistory = true) {
     }
     destroyTools();
     destroyMel();
+    destroyAdmin();
     appState.route = route;
     closeModal();
     setMoreSheetOpen(false);
@@ -649,6 +650,9 @@ function setupHorizontalScrollWatcher() {
 }
 
 function finishSignedOutState() {
+    destroyTools();
+    destroyMel();
+    destroyAdmin();
     setMoreSheetOpen(false);
     document.getElementById('nav-admin-item')?.classList.add('hidden');
     document.getElementById('mob-sheet-admin-tile')?.classList.add('hidden');

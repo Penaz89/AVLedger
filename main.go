@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"log"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"avledger/internal/attach"
+	"avledger/internal/audit"
 	"avledger/internal/auth"
 	"avledger/internal/backup"
 	"avledger/internal/certs"
@@ -32,7 +34,7 @@ import (
 
 // AppVersion is the single source of truth for UI labels, cache-busting, SW cache version, and /api/health.
 // Can also be overridden at build time via: go build -ldflags="-X main.AppVersion=x.y.z"
-var AppVersion = "4.6.0"
+var AppVersion = "4.7.0"
 
 //go:embed all:web
 var webFS embed.FS
@@ -48,7 +50,10 @@ func main() {
 	}
 	defer conn.Close()
 
+	auditSvc := audit.NewService(conn)
+
 	authSvc := auth.NewService(conn, cfg.CookieSecure)
+	authSvc.Audit = auditSvc
 	authSvc.AppVersion = AppVersion
 	authSvc.DemoEnabled = cfg.DemoEnabled
 	authSvc.DemoResetHours = cfg.DemoResetHours
@@ -90,15 +95,20 @@ func main() {
 		IntervalHours:  cfg.BackupIntervalHours,
 		RetentionDays:  cfg.BackupRetentionDays,
 	})
+	backupSvc.Audit = auditSvc
 
 	demoSvc := demo.NewService(conn, authSvc, demo.Options{
 		Enabled:        cfg.DemoEnabled,
 		ResetHours:     cfg.DemoResetHours,
 		AttachmentsDir: cfg.AttachmentsDir,
 	})
+	demoSvc.Audit = auditSvc
 
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	defer bgCancel()
+	auditSvc.Start(bgCtx)
+	auditSvc.Record(audit.SeverityInfo, audit.CatSystem, "SERVER_START", "system", "", "",
+		fmt.Sprintf("AVLedger v%s started (reg=%s, demo=%v)", AppVersion, cfg.RegistrationMode, cfg.DemoEnabled))
 	backupSvc.Start(bgCtx)
 	demoSvc.Start(bgCtx)
 	authSvc.StartSessionCleaner(bgCtx)
@@ -134,6 +144,12 @@ func main() {
 	hubSvc.RegisterRoutes(mux)
 	backupSvc.RegisterRoutes(mux)
 	demoSvc.RegisterRoutes(mux)
+	auditSvc.RegisterRoutes(mux, authSvc.RequireAdmin, func(r *http.Request) string {
+		if u := auth.CurrentUser(r); u != nil {
+			return u.Username
+		}
+		return ""
+	})
 
 	// Embedded frontend static assets + SPA fallback
 	staticSub, err := fs.Sub(webFS, "web")
@@ -194,7 +210,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           securityHeaders(mux, cfg.CookieSecure),
+		Handler:           securityHeaders(auditSvc.Middleware(mux), cfg.CookieSecure),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

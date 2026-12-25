@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"avledger/internal/audit"
 )
 
 // ToggleableModules is the canonical list of modular Hub apps that can be toggled
@@ -259,6 +261,12 @@ func (s *Service) handleAdminUpdateModules(w http.ResponseWriter, r *http.Reques
 	s.instanceDisabled = m
 	s.modLoaded = true
 	s.modMu.Unlock()
+
+	detail := "All modules enabled"
+	if len(norm) > 0 {
+		detail = "Disabled: " + strings.Join(norm, ", ")
+	}
+	s.logAudit(audit.SeverityWarn, audit.CatAdmin, "MODULES_UPDATE", CurrentUser(r).Username, "", clientIP(r), detail)
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"all_modules":      ToggleableModules,

@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"avledger/internal/audit"
 )
 
 const (
@@ -197,6 +199,8 @@ func (s *Service) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 		if ok, retrySec := s.loginLimiter.check(ip, now); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 			mins := (retrySec + 59) / 60
+			s.logAudit(audit.SeverityCrit, audit.CatAuth, "LOGIN_RATE_LIMIT", "", "", ip,
+				fmt.Sprintf("2FA rate limit active (%d min)", mins))
 			writeJSONError(w, http.StatusTooManyRequests,
 				fmt.Sprintf("Troppi tentativi di accesso. Riprova tra %d min.", mins))
 			return
@@ -226,6 +230,7 @@ func (s *Service) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	if entry.Attempts >= max2FAChallengeTries {
 		delete(s.pending2FALogins, chalTok)
 		s.totpMu.Unlock()
+		s.logAudit(audit.SeverityCrit, audit.CatAuth, "LOGIN_2FA_LOCKED", entry.Username, "", ip, "Challenge invalidated after max invalid tries")
 		writeJSONError(w, http.StatusTooManyRequests, "Troppi tentativi 2FA falliti. Effettua nuovamente il login.")
 		return
 	}
@@ -243,6 +248,7 @@ func (s *Service) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 			delete(s.pending2FALogins, chalTok)
 			s.totpMu.Unlock()
 		}
+		s.logAudit(audit.SeverityWarn, audit.CatAuth, "LOGIN_2FA_FAIL", entry.Username, "", ip, "Invalid TOTP or recovery code")
 		writeJSONError(w, http.StatusUnauthorized, "Codice 2FA o di recupero non valido")
 		return
 	}
@@ -295,13 +301,20 @@ func (s *Service) handleLogin2FA(w http.ResponseWriter, r *http.Request) {
 	})
 
 	s.touchPresence(u.ID, true)
+	remCodes := s.countRemainingRecoveryCodes(u.ID)
+	if usedRecovery {
+		s.logAudit(audit.SeverityWarn, audit.CatAuth, "LOGIN_2FA_RECOVERY", u.Username, "", ip,
+			fmt.Sprintf("Recovery code consumed (%d remaining)", remCodes))
+	} else {
+		s.logAudit(audit.SeverityInfo, audit.CatAuth, "LOGIN_OK", u.Username, "", ip, "2FA verified")
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":                      u,
 		"admin_email":               s.AdminEmail,
 		"instance_disabled_modules": s.InstanceDisabledModules(),
 		"used_recovery_code":        usedRecovery,
-		"remaining_recovery_codes":  s.countRemainingRecoveryCodes(u.ID),
+		"remaining_recovery_codes":  remCodes,
 	})
 }
 
@@ -423,6 +436,7 @@ func (s *Service) handleTOTPEnable(w http.ResponseWriter, r *http.Request) {
 	delete(s.pendingTOTP, u.ID)
 	s.totpMu.Unlock()
 
+	s.logAudit(audit.SeverityInfo, audit.CatAuth, "2FA_ENABLE", u.Username, "", clientIP(r), "TOTP 2FA enabled")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enabled":        true,
@@ -489,6 +503,7 @@ func (s *Service) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.logAudit(audit.SeverityWarn, audit.CatAuth, "2FA_DISABLE", u.Username, "", clientIP(r), "TOTP 2FA disabled by user")
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
 }
 
@@ -544,6 +559,7 @@ func (s *Service) handleTOTPRegenerateRecovery(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	s.logAudit(audit.SeverityWarn, audit.CatAuth, "2FA_RECOVERY_REGEN", u.Username, "", clientIP(r), "Recovery codes regenerated")
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"recovery_codes":           codes,
@@ -558,6 +574,12 @@ func (s *Service) handleAdminReset2FA(w http.ResponseWriter, r *http.Request) {
 	if err != nil || id <= 0 {
 		writeJSONError(w, http.StatusBadRequest, "Invalid user ID")
 		return
+	}
+
+	var targetUser string
+	_ = s.DB.QueryRow("SELECT username FROM users WHERE id = ?", id).Scan(&targetUser)
+	if targetUser == "" {
+		targetUser = fmt.Sprintf("#%d", id)
 	}
 
 	tx, err := s.DB.Begin()
@@ -596,5 +618,6 @@ func (s *Service) handleAdminReset2FA(w http.ResponseWriter, r *http.Request) {
 	}
 	s.totpMu.Unlock()
 
+	s.logAudit(audit.SeverityWarn, audit.CatUser, "USER_RESET_2FA", CurrentUser(r).Username, targetUser, clientIP(r), "Admin emergency 2FA reset; sessions revoked")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "2fa_reset"})
 }

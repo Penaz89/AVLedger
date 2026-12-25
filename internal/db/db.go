@@ -349,6 +349,21 @@ func migrate(conn *sql.DB) error {
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_user_roster_feeds_token ON user_roster_feeds(token);
+
+	CREATE TABLE IF NOT EXISTS audit_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		created_at TEXT NOT NULL,
+		severity TEXT NOT NULL DEFAULT 'INFO',
+		category TEXT NOT NULL DEFAULT 'SYSTEM',
+		action TEXT NOT NULL,
+		actor TEXT NOT NULL DEFAULT '',
+		target TEXT NOT NULL DEFAULT '',
+		ip_address TEXT NOT NULL DEFAULT '',
+		detail TEXT NOT NULL DEFAULT ''
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC, id DESC);
+	CREATE INDEX IF NOT EXISTS idx_audit_logs_cat_sev ON audit_logs(category, severity, id DESC);
 	`
 	if _, err := conn.Exec(schema); err != nil {
 		return err

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"avledger/internal/audit"
 )
 
 const (
@@ -61,6 +63,7 @@ type Service struct {
 	AttachmentsDir      string
 	MaxAttachmentBytes  int64
 	OnUserDeleted       func()
+	Audit               *audit.Service
 	loginLimiter        *loginRateLimiter
 	registerLimiter     *registerRateLimiter
 
@@ -91,6 +94,12 @@ func NewService(db *sql.DB, cookieSecure bool) *Service {
 		sessSeen:         make(map[string]time.Time),
 		pendingTOTP:      make(map[int64]pendingTOTPSetup),
 		pending2FALogins: make(map[string]pending2FALogin),
+	}
+}
+
+func (s *Service) logAudit(severity, category, action, actor, target, ip, detail string) {
+	if s != nil && s.Audit != nil {
+		s.Audit.Record(severity, category, action, actor, target, ip, detail)
 	}
 }
 

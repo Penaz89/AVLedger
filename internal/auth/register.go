@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"avledger/internal/audit"
 )
 
 const (
@@ -142,6 +144,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 	// Silent anti-bot honeypot check
 	if strings.TrimSpace(req.Website) != "" {
+		s.logAudit(audit.SeverityWarn, audit.CatAuth, "REGISTER_HONEYPOT", "", "", clientIP(r), "Anti-bot honeypot triggered")
 		writeJSONError(w, http.StatusBadRequest, "Richiesta non valida")
 		return
 	}
@@ -150,6 +153,8 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 	if s.registerLimiter != nil {
 		if ok, retrySec := s.registerLimiter.allow(ip, time.Now()); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
+			s.logAudit(audit.SeverityCrit, audit.CatAuth, "REGISTER_RATE_LIMIT", "", "", ip,
+				fmt.Sprintf("Registration rate limited (%ds)", retrySec))
 			writeJSONError(w, http.StatusTooManyRequests, fmt.Sprintf("Troppi tentativi di registrazione. Riprova tra %d secondi.", retrySec))
 			return
 		}
@@ -293,6 +298,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !u.IsApproved {
+		s.logAudit(audit.SeverityInfo, audit.CatAuth, "REGISTER_PENDING", username, "", ip, "New account awaiting admin approval")
 		writeJSON(w, http.StatusCreated, map[string]any{
 			"status":           "pending",
 			"pending_approval": true,
@@ -317,6 +323,7 @@ func (s *Service) handleRegister(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 	s.touchPresence(u.ID, true)
+	s.logAudit(audit.SeverityInfo, audit.CatAuth, "REGISTER_OK", username, "", ip, fmt.Sprintf("mode=%s", mode))
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"status":                    "registered",
@@ -333,6 +340,11 @@ func (s *Service) handleAdminApproveUser(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusBadRequest, "ID utente non valido")
 		return
 	}
+	var targetUser string
+	_ = s.DB.QueryRow("SELECT username FROM users WHERE id = ?", id).Scan(&targetUser)
+	if targetUser == "" {
+		targetUser = fmt.Sprintf("#%d", id)
+	}
 	res, err := s.DB.Exec("UPDATE users SET is_approved = 1 WHERE id = ?", id)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore approvazione utente")
@@ -342,6 +354,7 @@ func (s *Service) handleAdminApproveUser(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusNotFound, "Utente non trovato")
 		return
 	}
+	s.logAudit(audit.SeverityInfo, audit.CatUser, "USER_APPROVE", CurrentUser(r).Username, targetUser, clientIP(r), "Registration approved")
 	writeJSON(w, http.StatusOK, map[string]any{"status": "approved", "id": id})
 }
 
@@ -432,6 +445,9 @@ func (s *Service) handleAdminCreateInvite(w http.ResponseWriter, r *http.Request
 	today := time.Now().UTC().Format("2006-01-02")
 	isExpired := expiresAt != "" && expiresAt < today
 
+	s.logAudit(audit.SeverityInfo, audit.CatAdmin, "INVITE_CREATE", adminUser.Username, code, clientIP(r),
+		fmt.Sprintf("max_uses=%d expires=%s", req.MaxUses, expiresAt))
+
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"invite": registrationInvite{
 			ID:        id,
@@ -455,6 +471,11 @@ func (s *Service) handleAdminDeleteInvite(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadRequest, "ID invito non valido")
 		return
 	}
+	var targetCode string
+	_ = s.DB.QueryRow("SELECT code FROM registration_invites WHERE id = ?", id).Scan(&targetCode)
+	if targetCode == "" {
+		targetCode = fmt.Sprintf("#%d", id)
+	}
 	res, err := s.DB.Exec("DELETE FROM registration_invites WHERE id = ?", id)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore revoca invito")
@@ -464,5 +485,6 @@ func (s *Service) handleAdminDeleteInvite(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusNotFound, "Codice invito non trovato")
 		return
 	}
+	s.logAudit(audit.SeverityWarn, audit.CatAdmin, "INVITE_REVOKE", CurrentUser(r).Username, targetCode, clientIP(r), "")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

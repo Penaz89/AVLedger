@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"avledger/internal/audit"
 )
 
 type deleteAccountRequest struct {
@@ -188,6 +190,7 @@ func (s *Service) handleDeleteOwnAccount(w http.ResponseWriter, r *http.Request)
 	if s.OnUserDeleted != nil {
 		s.OnUserDeleted()
 	}
+	s.logAudit(audit.SeverityWarn, audit.CatUser, "SELF_DELETE", u.Username, "", clientIP(r), "GDPR Art. 17 self-service account erasure")
 
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,

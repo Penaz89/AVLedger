@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"avledger/internal/audit"
 	"avledger/internal/auth"
 )
 
@@ -211,10 +212,13 @@ func (s *Service) startCloudScheduler(ctx context.Context) {
 		res, err := s.RunCloudBackup(ctx)
 		if err != nil {
 			log.Printf("backup(cloud): automatic S3 upload failed: %v", err)
+			s.logAudit(audit.SeverityCrit, "CLOUD_UPLOAD_FAIL", "system", "", "", "Scheduled S3 backup failed: "+err.Error())
 			return
 		}
 		log.Printf("backup(cloud): automatic S3 backup uploaded (%s, %d bytes, encrypted=%v, pruned=%d)",
 			res.Key, res.SizeBytes, res.Encrypted, res.Pruned)
+		s.logAudit(audit.SeverityInfo, "CLOUD_UPLOAD", "system", res.Name, "",
+			fmt.Sprintf("Scheduled S3 upload (%d bytes, enc=%v, pruned=%d)", res.SizeBytes, res.Encrypted, res.Pruned))
 	}
 
 	go func() {
@@ -426,6 +430,9 @@ func (s *Service) handleCloudSaveConfig(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio configurazione cloud")
 		return
 	}
+	s.logAudit(audit.SeverityWarn, "CLOUD_CONFIG", backupActor(r), next.Bucket, audit.ClientIP(r),
+		fmt.Sprintf("enabled=%v configured=%v encrypted=%v interval=%dh retain=%d",
+			next.Enabled, next.isConfigured(), next.EncryptionPassphrase != "", next.IntervalHours, next.RetentionCount))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"config": next.toPublic(),
 		"status": s.LoadCloudStatus(),
@@ -474,9 +481,12 @@ func (s *Service) handleCloudRunNow(w http.ResponseWriter, r *http.Request) {
 
 	res, err := s.RunCloudBackup(r.Context())
 	if err != nil {
+		s.logAudit(audit.SeverityCrit, "CLOUD_UPLOAD_FAIL", backupActor(r), "", audit.ClientIP(r), "Manual S3 backup failed: "+err.Error())
 		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	s.logAudit(audit.SeverityInfo, "CLOUD_UPLOAD", backupActor(r), res.Name, audit.ClientIP(r),
+		fmt.Sprintf("Manual S3 upload (%d bytes, enc=%v, pruned=%d)", res.SizeBytes, res.Encrypted, res.Pruned))
 	writeJSON(w, http.StatusOK, res)
 }
 
@@ -586,6 +596,8 @@ func (s *Service) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 
 	log.Printf("backup(cloud): restored %q from S3 (tables=%d, attachments=%d, safety=%s)",
 		key, res.TablesRestored, res.AttachmentsRestored, res.SafetyBackup.Name)
+	s.logAudit(audit.SeverityWarn, "CLOUD_RESTORE", backupActor(r), name, audit.ClientIP(r),
+		fmt.Sprintf("S3 restore complete (tables=%d, attachments=%d, safety=%s)", res.TablesRestored, res.AttachmentsRestored, res.SafetyBackup.Name))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":               "restored",
 		"format":               "zip",
@@ -627,6 +639,7 @@ func (s *Service) handleCloudDeleteObject(w http.ResponseWriter, r *http.Request
 		writeJSONError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	s.logAudit(audit.SeverityWarn, "CLOUD_DELETE", backupActor(r), name, audit.ClientIP(r), "Remote S3 backup deleted")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 

@@ -3,12 +3,33 @@ import { t, L, getLang } from '../i18n.js';
 import { openDeleteOrgModal } from './orgs.js?v=__APP_VERSION__';
 
 const state = {
-    activeTab: 'users', // 'users' | 'invites' | 'modules' | 'backups' | 'orgs'
+    activeTab: 'users', // 'users' | 'invites' | 'modules' | 'backups' | 'orgs' | 'audit'
     cloudConfigured: false,
     cloudHasPassphrase: false,
+    auditES: null,
+    auditConnected: false,
+    auditPaused: false,
+    auditSeverity: 'ALL',
+    auditCategory: 'ALL',
+    auditQuery: '',
+    auditEntries: [],
+    auditQueued: [],
+    auditHasMore: false,
+    auditLoadingMore: false,
+    auditStats: { total: 0, warn_count: 0, crit_count: 0, retention_days: 30, max_rows: 5000 },
+    auditSearchTimer: null,
 };
 
+export function destroyAdmin() {
+    closeAuditStream();
+    if (state.auditSearchTimer) {
+        clearTimeout(state.auditSearchTimer);
+        state.auditSearchTimer = null;
+    }
+}
+
 export async function renderAdmin(root, ctx, params = {}) {
+    destroyAdmin();
     const user = ctx?.user || {};
     if (!user.is_admin) {
         root.innerHTML = `<div class="empty-state text-crit">${L('Accesso riservato agli amministratori.', 'Administrator access required.', 'Acceso reservado a administradores.')}</div>`;
@@ -16,7 +37,7 @@ export async function renderAdmin(root, ctx, params = {}) {
         return;
     }
 
-    if (params && ['users', 'invites', 'modules', 'backups', 'orgs'].includes(params.tab)) {
+    if (params && ['users', 'invites', 'modules', 'backups', 'orgs', 'audit'].includes(params.tab)) {
         state.activeTab = params.tab;
     }
 
@@ -28,9 +49,9 @@ export async function renderAdmin(root, ctx, params = {}) {
             <div>
                 <div class="header-title">ADMIN CONSOLE</div>
                 <div class="header-sub">${L(
-                    'GESTIONE UTENTI & INVITI · BACKUP & RIPRISTINO SQLITE · ORGANIZZAZIONI',
-                    'USERS & INVITES · SQLITE BACKUP & RESTORE · ORGANIZATIONS',
-                    'USUARIOS E INVITACIONES · BACKUP Y RESTAURACIÓN SQLITE · ORGANIZACIONES'
+                    'GESTIONE UTENTI & INVITI · BACKUP & RIPRISTINO SQLITE · ORGANIZZAZIONI · SECURITY AUDIT LIVE',
+                    'USERS & INVITES · SQLITE BACKUP & RESTORE · ORGANIZATIONS · LIVE SECURITY AUDIT',
+                    'USUARIOS E INVITACIONES · BACKUP Y RESTAURACIÓN SQLITE · ORGANIZACIONES · AUDITORÍA EN VIVO'
                 )}</div>
             </div>
             <div class="header-actions">
@@ -78,6 +99,10 @@ export async function renderAdmin(root, ctx, params = {}) {
             </button>
             <button type="button" class="subtab-btn" data-adm-tab="backups"><span>⛁ ${L('BACKUP & RESTORE', 'BACKUP & RESTORE', 'BACKUP Y RESTAURACIÓN')}</span></button>
             <button type="button" class="subtab-btn" data-adm-tab="orgs"><span>⬡ ${L('ORGANIZZAZIONI', 'ORGANIZATIONS', 'ORGANIZACIONES')}</span></button>
+            <button type="button" class="subtab-btn" data-adm-tab="audit">
+                <span>▸ ${L('SECURITY & AUDIT', 'SECURITY & AUDIT', 'SEGURIDAD Y AUDITORÍA')}</span>
+                <span class="subtab-count hidden" id="adm-tab-audit-badge" style="color:var(--crit); border-color:rgba(255,77,61,0.55);">0</span>
+            </button>
         </div>
 
         <!-- TAB 1: USERS & ROLES -->
@@ -325,20 +350,79 @@ export async function renderAdmin(root, ctx, params = {}) {
                 <div id="admin-orgs-list"></div>
             </div>
         </div>
+
+        <!-- TAB 4: SECURITY & AUDIT LIVE CONSOLE -->
+        <div id="adm-pane-audit" class="hidden">
+            <div class="panel">
+                <div class="panel-header audit-head-row">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="panel-label text-label" style="margin:0;">▸ ${L('CONSOLE LIVE · SECURITY & AUDIT LOG', 'LIVE CONSOLE · SECURITY & AUDIT LOG', 'CONSOLA EN VIVO · SEGURIDAD Y AUDITORÍA')}</span>
+                        <span class="audit-live-pill" id="adm-audit-live-pill">● ${L('DISCONNESSO', 'OFFLINE', 'DESCONECTADO')}</span>
+                    </div>
+                    <div class="audit-head-actions">
+                        <button type="button" class="btn-ghost btn-sm" id="adm-audit-pause-btn">⏸ ${L('PAUSA', 'PAUSE', 'PAUSA')}</button>
+                        <button type="button" class="btn-ghost btn-sm" id="adm-audit-refresh-btn">↻ ${L('AGGIORNA', 'REFRESH', 'ACTUALIZAR')}</button>
+                        <button type="button" class="btn-primary btn-sm" id="adm-audit-export-btn">↓ CSV</button>
+                        <button type="button" class="btn-ghost btn-sm" id="adm-audit-prune-btn" title="${L('Elimina log più vecchi di 7 giorni', 'Delete logs older than 7 days', 'Eliminar registros con más de 7 días')}">${L('PULISCI >7G', 'PRUNE >7D', 'LIMPIAR >7D')}</button>
+                        <button type="button" class="btn-danger btn-sm" id="adm-audit-clear-btn">${L('SVUOTA', 'CLEAR', 'VACIAR')}</button>
+                    </div>
+                </div>
+
+                <div class="audit-stats-strip" id="adm-audit-stats-strip"></div>
+
+                <div class="audit-filters-bar">
+                    <div class="audit-sev-pills" role="group" aria-label="${L('Filtro severità', 'Severity filter', 'Filtro de severidad')}">
+                        <button type="button" class="audit-sev-btn active" data-audit-sev="ALL">${L('TUTTI', 'ALL', 'TODOS')}</button>
+                        <button type="button" class="audit-sev-btn is-info" data-audit-sev="INFO">INFO</button>
+                        <button type="button" class="audit-sev-btn is-warn" data-audit-sev="WARN">WARN</button>
+                        <button type="button" class="audit-sev-btn is-crit" data-audit-sev="CRIT">CRIT</button>
+                    </div>
+                    <select id="adm-audit-cat" class="field-input audit-cat-select" aria-label="${L('Categoria', 'Category', 'Categoría')}">
+                        <option value="ALL">${L('Tutte le categorie', 'All categories', 'Todas las categorías')}</option>
+                        <option value="AUTH">AUTH</option>
+                        <option value="USER">USER</option>
+                        <option value="BACKUP">BACKUP</option>
+                        <option value="ADMIN">ADMIN</option>
+                        <option value="SYSTEM">SYSTEM</option>
+                    </select>
+                    <input type="search" id="adm-audit-search" class="field-input audit-search-input" placeholder="${L('Filtra azione, utente, IP, dettaglio…', 'Filter action, user, IP, detail…', 'Filtrar acción, usuario, IP, detalle…')}" autocomplete="off">
+                </div>
+
+                <button type="button" class="audit-queued-banner hidden" id="adm-audit-queued-btn"></button>
+
+                <div class="audit-console-wrap">
+                    <div class="audit-console" id="adm-audit-console" role="log" aria-live="polite" tabindex="0"></div>
+                    <button type="button" class="audit-top-btn hidden" id="adm-audit-top-btn">↑ ${L('TORNA IN CIMA', 'BACK TO TOP', 'VOLVER ARRIBA')}</button>
+                </div>
+
+                <div class="dim-small" style="margin-top:10px; line-height:1.5;">
+                    ${L(
+                        'Traccia solo eventi di sicurezza, amministrazione, backup e anomalie HTTP 5xx (mai password, chiavi S3 o contenuti privati). Gli IP dell\'account pubblico demo vengono oscurati automaticamente; conservazione massima 30 giorni (GDPR Art. 6(1)(f)).',
+                        'Tracks security, administration, backup, and HTTP 5xx events only (never passwords, S3 keys, or private operational records). Public demo visitor IPs are automatically masked; auto-pruned after 30 days (GDPR Art. 6(1)(f)).',
+                        'Registra solo eventos de seguridad, administración, backups y errores HTTP 5xx (nunca contraseñas, claves S3 ni datos operativos privados). Las IP de la cuenta demo pública se ocultan automáticamente; retención máxima de 30 días (RGPD Art. 6(1)(f)).'
+                    )}
+                </div>
+            </div>
+        </div>
     `;
 
     applyTab();
     bindEvents(ctx);
-    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminModules(ctx), loadAdminBackups(), loadAdminCloudBackup(), loadAdminOrgs(ctx)]);
+    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminModules(ctx), loadAdminBackups(), loadAdminCloudBackup(), loadAdminOrgs(ctx), loadAdminAudit()]);
 }
 
 function applyTab() {
     document.querySelectorAll('[data-adm-tab]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.admTab === state.activeTab);
     });
-    ['users', 'invites', 'modules', 'backups', 'orgs'].forEach(id => {
+    ['users', 'invites', 'modules', 'backups', 'orgs', 'audit'].forEach(id => {
         document.getElementById(`adm-pane-${id}`)?.classList.toggle('hidden', id !== state.activeTab);
     });
+    if (state.activeTab === 'audit') {
+        openAuditStream();
+    } else {
+        closeAuditStream();
+    }
 }
 
 function bindEvents(ctx) {
@@ -524,6 +608,7 @@ function bindEvents(ctx) {
     });
 
     bindCloudBackupEvents();
+    bindAuditConsoleEvents();
 }
 
 function formatBytes(bytes) {
@@ -1421,4 +1506,403 @@ async function loadAdminCloudList() {
     } catch (err) {
         el.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
     }
+}
+
+// ── Security & Audit Live Console (SSE) ──
+
+function formatAuditTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function matchesAuditFilter(e) {
+    if (state.auditSeverity !== 'ALL' && e.severity !== state.auditSeverity) return false;
+    if (state.auditCategory !== 'ALL' && e.category !== state.auditCategory) return false;
+    const q = state.auditQuery.trim().toLowerCase();
+    if (q) {
+        const hay = `${e.action || ''} ${e.actor || ''} ${e.target || ''} ${e.ip_address || ''} ${e.detail || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+    }
+    return true;
+}
+
+function renderAuditLineHTML(e, isNew = false) {
+    const sev = (e.severity || 'INFO').toUpperCase();
+    const sevCls = sev === 'CRIT' ? 'is-crit' : (sev === 'WARN' ? 'is-warn' : 'is-info');
+    const actorPart = e.actor
+        ? (e.target
+            ? `<span class="audit-actor">${esc(e.actor)}</span><span class="audit-arrow">→</span><span class="audit-target">${esc(e.target)}</span>`
+            : `<span class="audit-actor">${esc(e.actor)}</span>`)
+        : (e.target ? `<span class="audit-target">${esc(e.target)}</span>` : '');
+    return `
+        <div class="audit-line ${sevCls}${isNew ? ' is-new' : ''}">
+            <span class="audit-ts tabular" title="${esc(e.created_at || '')}">${esc(formatAuditTime(e.created_at))}</span>
+            <span class="audit-sev ${sevCls}">${esc(sev)}</span>
+            <span class="audit-cat">${esc(e.category || 'SYSTEM')}</span>
+            <span class="audit-act">${esc(e.action || '')}</span>
+            ${actorPart ? `<span class="audit-who">${actorPart}</span>` : ''}
+            ${e.ip_address ? `<span class="audit-ip tabular">${esc(e.ip_address)}</span>` : ''}
+            ${e.detail ? `<span class="audit-detail">${esc(e.detail)}</span>` : ''}
+        </div>
+    `;
+}
+
+function updateAuditLiveUI() {
+    const pill = document.getElementById('adm-audit-live-pill');
+    const pauseBtn = document.getElementById('adm-audit-pause-btn');
+    const queuedBtn = document.getElementById('adm-audit-queued-btn');
+
+    if (pill) {
+        pill.classList.remove('is-live', 'is-paused', 'is-reconn');
+        if (state.auditPaused) {
+            pill.classList.add('is-paused');
+            pill.textContent = `⏸ ${L('IN PAUSA', 'PAUSED', 'EN PAUSA')}`;
+        } else if (state.auditConnected) {
+            pill.classList.add('is-live');
+            pill.textContent = '● LIVE';
+        } else if (state.auditES) {
+            pill.classList.add('is-reconn');
+            pill.textContent = `↻ ${L('CONNESSIONE…', 'CONNECTING…', 'CONECTANDO…')}`;
+        } else {
+            pill.textContent = `○ ${L('DISCONNESSO', 'OFFLINE', 'DESCONECTADO')}`;
+        }
+    }
+
+    if (pauseBtn) {
+        pauseBtn.textContent = state.auditPaused
+            ? `▶ ${L('RIPRENDI LIVE', 'RESUME LIVE', 'REANUDAR LIVE')}`
+            : `⏸ ${L('PAUSA', 'PAUSE', 'PAUSA')}`;
+    }
+
+    if (queuedBtn) {
+        const qn = state.auditQueued.length;
+        queuedBtn.classList.toggle('hidden', qn === 0);
+        if (qn > 0) {
+            queuedBtn.textContent = L(
+                `↑ ${qn} ${qn === 1 ? 'nuovo evento live' : 'nuovi eventi live'} in pausa — clicca per mostrare e riprendere`,
+                `↑ ${qn} new live ${qn === 1 ? 'event' : 'events'} queued while paused — click to show & resume`,
+                `↑ ${qn} ${qn === 1 ? 'nuevo evento en vivo' : 'nuevos eventos en vivo'} en pausa — pulsa para mostrar y reanudar`
+            );
+        }
+    }
+}
+
+function renderAuditStats() {
+    const strip = document.getElementById('adm-audit-stats-strip');
+    const tabBadge = document.getElementById('adm-tab-audit-badge');
+    const st = state.auditStats || {};
+
+    if (tabBadge) {
+        const crits = Number(st.crit_count || 0);
+        tabBadge.textContent = `!${crits}`;
+        tabBadge.classList.toggle('hidden', crits === 0);
+    }
+
+    if (!strip) return;
+    strip.innerHTML = `
+        <span class="badge badge-dim tabular">${L('EVENTI', 'EVENTS', 'EVENTOS')}: <strong>${Number(st.total || 0)}</strong></span>
+        <span class="badge ${st.warn_count ? 'badge-warn' : 'badge-dim'} tabular">WARN: <strong>${Number(st.warn_count || 0)}</strong></span>
+        <span class="badge ${st.crit_count ? 'badge-crit' : 'badge-dim'} tabular">CRIT: <strong>${Number(st.crit_count || 0)}</strong></span>
+        <span class="badge badge-dim tabular">${L('RETENTION', 'RETENTION', 'RETENCIÓN')}: ${Number(st.retention_days || 30)}${L('G', 'D', 'D')} · MAX ${Number(st.max_rows || 5000)}</span>
+    `;
+}
+
+function renderAuditConsole() {
+    const el = document.getElementById('adm-audit-console');
+    if (!el) return;
+    const filtered = state.auditEntries.filter(matchesAuditFilter);
+    if (filtered.length === 0) {
+        el.innerHTML = `<div class="audit-empty">${L(
+            'Nessun evento corrispondente ai filtri attuali. I nuovi eventi appariranno qui in tempo reale.',
+            'No audit events match the current filters. New events will stream here in real time.',
+            'No hay eventos que coincidan con los filtros actuales. Los nuevos eventos aparecerán aquí en tiempo real.'
+        )}</div>`;
+        return;
+    }
+    const moreBtn = state.auditHasMore
+        ? `<div class="audit-more-bar"><button type="button" class="btn-ghost btn-sm" id="adm-audit-more-btn">${L('↓ CARICA EVENTI PIÙ VECCHI', '↓ LOAD OLDER EVENTS', '↓ CARGAR EVENTOS ANTERIORES')}</button></div>`
+        : '';
+    el.innerHTML = filtered.map(e => renderAuditLineHTML(e, false)).join('') + moreBtn;
+    document.getElementById('adm-audit-more-btn')?.addEventListener('click', () => loadMoreAdminAudit());
+}
+
+function closeAuditStream() {
+    if (state.auditES) {
+        try {
+            state.auditES.close();
+        } catch {
+            // ignore
+        }
+        state.auditES = null;
+    }
+    state.auditConnected = false;
+    updateAuditLiveUI();
+}
+
+function openAuditStream() {
+    if (state.auditES || typeof EventSource === 'undefined') {
+        updateAuditLiveUI();
+        return;
+    }
+    try {
+        const es = new EventSource('/api/admin/audit/stream', { withCredentials: true });
+        state.auditES = es;
+        state.auditConnected = false;
+        updateAuditLiveUI();
+
+        es.addEventListener('ready', () => {
+            state.auditConnected = true;
+            updateAuditLiveUI();
+        });
+
+        es.addEventListener('audit', (ev) => {
+            let entry = null;
+            try {
+                entry = JSON.parse(ev.data);
+            } catch {
+                return;
+            }
+            if (!entry) return;
+
+            // Avoid duplicates if initial fetch already included this ID
+            if (entry.id && state.auditEntries.some(x => x.id === entry.id)) return;
+
+            state.auditStats.total = Number(state.auditStats.total || 0) + 1;
+            if (entry.severity === 'WARN') state.auditStats.warn_count = Number(state.auditStats.warn_count || 0) + 1;
+            if (entry.severity === 'CRIT') state.auditStats.crit_count = Number(state.auditStats.crit_count || 0) + 1;
+            renderAuditStats();
+
+            if (state.auditPaused) {
+                state.auditQueued.unshift(entry);
+                if (state.auditQueued.length > 200) state.auditQueued.pop();
+                updateAuditLiveUI();
+                return;
+            }
+
+            state.auditEntries.unshift(entry);
+            if (state.auditEntries.length > 1000) state.auditEntries.pop();
+
+            if (matchesAuditFilter(entry)) {
+                const consoleEl = document.getElementById('adm-audit-console');
+                if (consoleEl) {
+                    const emptyEl = consoleEl.querySelector('.audit-empty');
+                    if (emptyEl) emptyEl.remove();
+                    const prevScrollTop = consoleEl.scrollTop;
+                    const prevScrollHeight = consoleEl.scrollHeight;
+                    consoleEl.insertAdjacentHTML('afterbegin', renderAuditLineHTML(entry, true));
+                    // Preserve reading position if admin is scrolled down inspecting older logs
+                    if (prevScrollTop > 16) {
+                        const delta = consoleEl.scrollHeight - prevScrollHeight;
+                        if (delta > 0) consoleEl.scrollTop = prevScrollTop + delta;
+                    }
+                    const lines = consoleEl.querySelectorAll('.audit-line');
+                    if (lines.length > 1000) {
+                        lines[lines.length - 1]?.remove();
+                    }
+                }
+            }
+        });
+
+        es.onerror = () => {
+            state.auditConnected = false;
+            updateAuditLiveUI();
+        };
+    } catch {
+        state.auditES = null;
+        state.auditConnected = false;
+        updateAuditLiveUI();
+    }
+}
+
+function flushQueuedAuditEvents() {
+    if (state.auditQueued.length > 0) {
+        const seen = new Set(state.auditEntries.map(x => x.id).filter(Boolean));
+        const toAdd = state.auditQueued.filter(x => !x.id || !seen.has(x.id));
+        state.auditEntries = [...toAdd, ...state.auditEntries].slice(0, 300);
+        state.auditQueued = [];
+    }
+    state.auditPaused = false;
+    updateAuditLiveUI();
+    renderAuditConsole();
+}
+
+function buildAuditQueryString() {
+    const qs = new URLSearchParams();
+    if (state.auditCategory && state.auditCategory !== 'ALL') qs.set('category', state.auditCategory);
+    if (state.auditSeverity && state.auditSeverity !== 'ALL') qs.set('severity', state.auditSeverity);
+    if (state.auditQuery.trim()) qs.set('q', state.auditQuery.trim());
+    return qs.toString();
+}
+
+async function loadAdminAudit() {
+    const consoleEl = document.getElementById('adm-audit-console');
+    try {
+        const qs = buildAuditQueryString();
+        const url = qs ? `/api/admin/audit?${qs}&limit=200` : '/api/admin/audit?limit=200';
+        const res = await apiFetch(url);
+        state.auditEntries = res.entries || [];
+        state.auditHasMore = Boolean(res.has_more);
+        state.auditQueued = [];
+        state.auditStats = res.stats || state.auditStats;
+        renderAuditStats();
+        renderAuditConsole();
+        updateAuditLiveUI();
+        if (consoleEl) consoleEl.scrollTop = 0;
+        document.getElementById('adm-audit-top-btn')?.classList.add('hidden');
+    } catch (err) {
+        if (consoleEl) consoleEl.innerHTML = `<div class="error-msg">${esc(err.message)}</div>`;
+    }
+}
+
+async function loadMoreAdminAudit() {
+    if (state.auditLoadingMore || !state.auditHasMore || state.auditEntries.length === 0) return;
+    const oldest = state.auditEntries[state.auditEntries.length - 1];
+    if (!oldest?.id) return;
+    state.auditLoadingMore = true;
+    const btn = document.getElementById('adm-audit-more-btn');
+    if (btn) btn.disabled = true;
+    try {
+        const qs = buildAuditQueryString();
+        const prefix = qs ? `/api/admin/audit?${qs}&` : '/api/admin/audit?';
+        const res = await apiFetch(`${prefix}before_id=${encodeURIComponent(oldest.id)}&limit=200`);
+        const more = res.entries || [];
+        const seen = new Set(state.auditEntries.map(x => x.id));
+        const unique = more.filter(x => !seen.has(x.id));
+        state.auditEntries = [...state.auditEntries, ...unique];
+        state.auditHasMore = Boolean(res.has_more) && unique.length > 0;
+        const consoleEl = document.getElementById('adm-audit-console');
+        const prevTop = consoleEl ? consoleEl.scrollTop : 0;
+        renderAuditConsole();
+        if (consoleEl) consoleEl.scrollTop = prevTop;
+    } catch (err) {
+        toast(err.message, 'error');
+        if (btn) btn.disabled = false;
+    } finally {
+        state.auditLoadingMore = false;
+    }
+}
+
+function bindAuditConsoleEvents() {
+    document.querySelectorAll('[data-audit-sev]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.auditSev === state.auditSeverity);
+        btn.addEventListener('click', () => {
+            state.auditSeverity = btn.dataset.auditSev;
+            document.querySelectorAll('[data-audit-sev]').forEach(b => {
+                b.classList.toggle('active', b.dataset.auditSev === state.auditSeverity);
+            });
+            loadAdminAudit();
+        });
+    });
+
+    const catEl = document.getElementById('adm-audit-cat');
+    if (catEl) {
+        catEl.value = state.auditCategory;
+        catEl.addEventListener('change', () => {
+            state.auditCategory = catEl.value || 'ALL';
+            loadAdminAudit();
+        });
+    }
+
+    const searchEl = document.getElementById('adm-audit-search');
+    if (searchEl) {
+        searchEl.value = state.auditQuery;
+        searchEl.addEventListener('input', () => {
+            state.auditQuery = searchEl.value || '';
+            renderAuditConsole();
+            if (state.auditSearchTimer) clearTimeout(state.auditSearchTimer);
+            state.auditSearchTimer = setTimeout(() => {
+                loadAdminAudit();
+            }, 280);
+        });
+    }
+
+    document.getElementById('adm-audit-pause-btn')?.addEventListener('click', () => {
+        if (state.auditPaused) {
+            flushQueuedAuditEvents();
+        } else {
+            state.auditPaused = true;
+            updateAuditLiveUI();
+        }
+    });
+
+    document.getElementById('adm-audit-queued-btn')?.addEventListener('click', () => {
+        flushQueuedAuditEvents();
+    });
+
+    document.getElementById('adm-audit-refresh-btn')?.addEventListener('click', () => {
+        loadAdminAudit();
+    });
+
+    const consoleEl = document.getElementById('adm-audit-console');
+    const topBtn = document.getElementById('adm-audit-top-btn');
+    consoleEl?.addEventListener('scroll', () => {
+        if (topBtn) topBtn.classList.toggle('hidden', consoleEl.scrollTop < 120);
+    }, { passive: true });
+    topBtn?.addEventListener('click', () => {
+        consoleEl?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    document.getElementById('adm-audit-export-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            const qs = buildAuditQueryString();
+            const url = qs ? `/api/admin/audit/export?${qs}` : '/api/admin/audit/export';
+            await downloadFile(url, 'avledger_audit.csv');
+            toast(L('Audit log CSV esportato', 'Audit log CSV exported', 'Audit log CSV exportado'), 'ok');
+        } catch (err) {
+            toast(err.message || L('Errore export CSV', 'CSV export failed', 'Error al exportar CSV'), 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    document.getElementById('adm-audit-prune-btn')?.addEventListener('click', async (ev) => {
+        if (!confirm(L(
+            'Eliminare tutti gli eventi di audit più vecchi di 7 giorni?',
+            'Delete all audit log events older than 7 days?',
+            '¿Eliminar todos los eventos de auditoría con más de 7 días?'
+        ))) return;
+        const btn = ev.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            const res = await apiFetch('/api/admin/audit?older_than_days=7', { method: 'DELETE' });
+            toast(L(
+                `Rimossi ${res.deleted || 0} eventi (>7 giorni)`,
+                `Pruned ${res.deleted || 0} events (>7 days)`,
+                `Eliminados ${res.deleted || 0} eventos (>7 días)`
+            ), 'warn');
+            await loadAdminAudit();
+        } catch (err) {
+            toast(err.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    document.getElementById('adm-audit-clear-btn')?.addEventListener('click', async (ev) => {
+        if (!confirm(L(
+            'Svuotare l\'intero storico Security & Audit Log? (Verrà registrato un evento AUDIT_CLEARED)',
+            'Clear the entire Security & Audit Log history? (An AUDIT_CLEARED entry will be recorded)',
+            '¿Vaciar todo el historial de Seguridad y Auditoría? (Se registrará un evento AUDIT_CLEARED)'
+        ))) return;
+        const btn = ev.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            const res = await apiFetch('/api/admin/audit', { method: 'DELETE' });
+            toast(L(
+                `Audit log svuotato (${res.deleted || 0} eventi rimossi)`,
+                `Audit log cleared (${res.deleted || 0} events removed)`,
+                `Registro vaciado (${res.deleted || 0} eventos eliminados)`
+            ), 'warn');
+            await loadAdminAudit();
+        } catch (err) {
+            toast(err.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
 }

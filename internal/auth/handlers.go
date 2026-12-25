@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"avledger/internal/audit"
 )
 
 type loginRequest struct {
@@ -97,6 +99,8 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if ok, retrySec := s.loginLimiter.check(ip, now); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 			mins := (retrySec + 59) / 60
+			s.logAudit(audit.SeverityCrit, audit.CatAuth, "LOGIN_RATE_LIMIT", "", "", ip,
+				fmt.Sprintf("Rate limit active (%d min)", mins))
 			writeJSONError(w, http.StatusTooManyRequests,
 				fmt.Sprintf("Troppi tentativi di accesso. Riprova tra %d min.", mins))
 			return
@@ -138,6 +142,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if s.loginLimiter != nil {
 			s.loginLimiter.recordFailure(ip, now)
 		}
+		s.logAudit(audit.SeverityWarn, audit.CatAuth, "LOGIN_FAIL", req.Username, "", ip, "Unknown user or invalid credentials")
 		writeJSONError(w, http.StatusUnauthorized, "Credenziali non valide")
 		return
 	}
@@ -147,11 +152,13 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 		if s.loginLimiter != nil {
 			s.loginLimiter.recordFailure(ip, now)
 		}
+		s.logAudit(audit.SeverityWarn, audit.CatAuth, "LOGIN_FAIL", u.Username, "", ip, "Wrong password")
 		writeJSONError(w, http.StatusUnauthorized, "Credenziali non valide")
 		return
 	}
 
 	if !u.IsApproved {
+		s.logAudit(audit.SeverityWarn, audit.CatAuth, "LOGIN_BLOCKED", u.Username, "", ip, "Account pending admin approval")
 		writeJSONError(w, http.StatusForbidden, "Account in attesa di approvazione da parte dell'amministratore")
 		return
 	}
@@ -199,6 +206,7 @@ func (s *Service) handleLogin(w http.ResponseWriter, r *http.Request) {
 	})
 
 	s.touchPresence(u.ID, true)
+	s.logAudit(audit.SeverityInfo, audit.CatAuth, "LOGIN_OK", u.Username, "", ip, "")
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":                      u,
@@ -274,6 +282,7 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(currentHash), []byte(req.OldPassword)); err != nil {
+		s.logAudit(audit.SeverityWarn, audit.CatAuth, "PW_CHANGE_FAIL", u.Username, "", clientIP(r), "Wrong current password")
 		writeJSONError(w, http.StatusUnauthorized, "Password attuale errata")
 		return
 	}
@@ -295,6 +304,7 @@ func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	u.MustChangePW = false
+	s.logAudit(audit.SeverityInfo, audit.CatAuth, "PW_CHANGE", u.Username, "", clientIP(r), "Password updated; other sessions revoked")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"message": "Password aggiornata",
 		"user":    u,
@@ -470,6 +480,8 @@ func (s *Service) handleAdminCreateUser(w http.ResponseWriter, r *http.Request) 
 	if !strings.EqualFold(req.Username, "demo") {
 		seedWelcomeMarkdownNote(s.DB, id, req.Lang)
 	}
+	s.logAudit(audit.SeverityInfo, audit.CatUser, "USER_CREATE", CurrentUser(r).Username, req.Username, clientIP(r),
+		fmt.Sprintf("admin=%v mod=%v", isAdminInt == 1, isModInt == 1))
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":       id,
 		"username": req.Username,
@@ -526,6 +538,9 @@ func (s *Service) handleAdminUpdateUserRole(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	s.logAudit(audit.SeverityWarn, audit.CatUser, "USER_ROLE_CHANGE", me.Username, username, clientIP(r),
+		fmt.Sprintf("admin=%v mod=%v", nextAdmin, nextMod))
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":           id,
 		"is_admin":     nextAdmin,
@@ -545,6 +560,12 @@ func (s *Service) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	var targetUser string
+	_ = s.DB.QueryRow("SELECT username FROM users WHERE id = ?", id).Scan(&targetUser)
+	if targetUser == "" {
+		targetUser = fmt.Sprintf("#%d", id)
+	}
+
 	res, err := s.DB.Exec("DELETE FROM users WHERE id = ?", id)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Database error")
@@ -559,6 +580,7 @@ func (s *Service) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) 
 		go s.OnUserDeleted()
 	}
 
+	s.logAudit(audit.SeverityWarn, audit.CatUser, "USER_DELETE", me.Username, targetUser, clientIP(r), "Account & data deleted by admin")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
@@ -595,8 +617,15 @@ func (s *Service) handleAdminResetPassword(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	var targetUser string
+	_ = s.DB.QueryRow("SELECT username FROM users WHERE id = ?", id).Scan(&targetUser)
+	if targetUser == "" {
+		targetUser = fmt.Sprintf("#%d", id)
+	}
+
 	// Invalidate existing sessions for the reset user
 	_, _ = s.DB.Exec("DELETE FROM sessions WHERE user_id = ?", id)
 
+	s.logAudit(audit.SeverityWarn, audit.CatUser, "USER_RESET_PW", CurrentUser(r).Username, targetUser, clientIP(r), "Temporary password set; sessions revoked")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "reset"})
 }

@@ -4957,3 +4957,353 @@ html[data-theme="day"] .cloud-status-box.is-err {
     border-color: rgba(196, 36, 27, 0.45);
     background: rgba(196, 36, 27, 0.07);
 }
+
+/* ── Admin Security & Audit Live Console (ECAM Terminal) ── */
+.audit-head-row {
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.audit-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.audit-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: var(--radius-sm);
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    border: 1px solid var(--line2);
+    color: var(--dim);
+    background: var(--surface-subtle);
+}
+.audit-live-pill.is-live {
+    color: var(--ok);
+    border-color: rgba(56, 217, 74, 0.55);
+    background: rgba(56, 217, 74, 0.12);
+    animation: auditPulse 2.4s ease-in-out infinite;
+}
+.audit-live-pill.is-paused {
+    color: var(--warn);
+    border-color: rgba(255, 165, 31, 0.55);
+    background: rgba(255, 165, 31, 0.12);
+}
+.audit-live-pill.is-reconn {
+    color: var(--label);
+    border-color: rgba(56, 197, 220, 0.45);
+    background: rgba(56, 197, 220, 0.1);
+}
+@keyframes auditPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(56, 217, 74, 0.28); }
+    50% { box-shadow: 0 0 0 4px rgba(56, 217, 74, 0); }
+}
+.audit-stats-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+.audit-filters-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+.audit-sev-pills {
+    display: inline-flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.audit-sev-btn {
+    padding: 5px 9px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line2);
+    background: var(--bg-input);
+    color: var(--dim);
+    cursor: pointer;
+    transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+.audit-sev-btn.active {
+    color: var(--text);
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.14);
+}
+.audit-sev-btn.is-info.active {
+    color: var(--label);
+    border-color: var(--label);
+    background: rgba(56, 197, 220, 0.15);
+}
+.audit-sev-btn.is-warn.active {
+    color: var(--warn);
+    border-color: var(--warn);
+    background: rgba(255, 165, 31, 0.16);
+}
+.audit-sev-btn.is-crit.active {
+    color: var(--crit);
+    border-color: var(--crit);
+    background: rgba(255, 77, 61, 0.16);
+}
+.audit-cat-select {
+    width: auto;
+    min-width: 145px;
+    padding: 5px 8px;
+    font-size: 11.5px;
+}
+.audit-search-input {
+    flex: 1;
+    min-width: 180px;
+    padding: 5px 10px;
+    font-size: 12px;
+}
+.audit-queued-banner {
+    display: block;
+    width: 100%;
+    text-align: center;
+    margin-bottom: 8px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(255, 165, 31, 0.55);
+    background: rgba(255, 165, 31, 0.12);
+    color: var(--warn);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.audit-console-wrap {
+    position: relative;
+}
+.audit-console {
+    background: #05090C;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    height: 420px;
+    min-height: 220px;
+    max-height: 75vh;
+    resize: vertical;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: #2B4558 #081117;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.45;
+}
+.audit-console::-webkit-scrollbar {
+    width: 9px;
+}
+.audit-console::-webkit-scrollbar-track {
+    background: #081117;
+}
+.audit-console::-webkit-scrollbar-thumb {
+    background: #2B4558;
+    border-radius: 4px;
+    border: 2px solid #081117;
+}
+.audit-console::-webkit-scrollbar-thumb:hover {
+    background: #3D627C;
+}
+.audit-top-btn {
+    position: absolute;
+    right: 16px;
+    bottom: 12px;
+    padding: 5px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid rgba(56, 197, 220, 0.55);
+    background: rgba(8, 17, 23, 0.92);
+    color: #38C5DC;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    z-index: 2;
+}
+.audit-top-btn:hover {
+    background: rgba(56, 197, 220, 0.2);
+}
+.audit-more-bar {
+    padding: 10px;
+    text-align: center;
+    border-top: 1px solid rgba(114, 152, 178, 0.16);
+}
+.audit-empty {
+    padding: 28px 14px;
+    text-align: center;
+    color: #7D95A6;
+    font-size: 11.5px;
+}
+.audit-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(114, 152, 178, 0.12);
+    border-left: 2px solid transparent;
+    color: #DCE8F0;
+}
+.audit-line:last-child {
+    border-bottom: none;
+}
+.audit-line.is-info {
+    border-left-color: rgba(56, 197, 220, 0.45);
+}
+.audit-line.is-warn {
+    border-left-color: #FFA51F;
+    background: rgba(255, 165, 31, 0.06);
+}
+.audit-line.is-crit {
+    border-left-color: #FF4D3D;
+    background: rgba(255, 77, 61, 0.1);
+}
+.audit-line.is-new {
+    animation: auditFlash 1.4s ease-out;
+}
+@keyframes auditFlash {
+    0% { background: rgba(56, 197, 220, 0.28); }
+    100% { background: transparent; }
+}
+.audit-ts {
+    color: #7D95A6;
+    font-size: 10px;
+    flex-shrink: 0;
+}
+.audit-sev {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 0 5px;
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+.audit-sev.is-info {
+    color: #38C5DC;
+    background: rgba(56, 197, 220, 0.14);
+    border: 1px solid rgba(56, 197, 220, 0.35);
+}
+.audit-sev.is-warn {
+    color: #FFA51F;
+    background: rgba(255, 165, 31, 0.16);
+    border: 1px solid rgba(255, 165, 31, 0.45);
+}
+.audit-sev.is-crit {
+    color: #FF6B5E;
+    background: rgba(255, 77, 61, 0.2);
+    border: 1px solid rgba(255, 77, 61, 0.55);
+}
+.audit-cat {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #9BB3C4;
+    background: rgba(155, 179, 196, 0.1);
+    padding: 0 5px;
+    border-radius: 2px;
+    flex-shrink: 0;
+}
+.audit-act {
+    font-weight: 700;
+    color: #F0F6FA;
+    letter-spacing: 0.03em;
+    flex-shrink: 0;
+}
+.audit-who {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #7CE4F4;
+    word-break: break-all;
+}
+.audit-arrow {
+    color: #7D95A6;
+}
+.audit-target {
+    color: #FFD180;
+}
+.audit-ip {
+    color: #8BA4B6;
+    font-size: 10px;
+    background: rgba(139, 164, 182, 0.1);
+    padding: 0 5px;
+    border-radius: 2px;
+}
+.audit-detail {
+    color: #B4C8D6;
+    word-break: break-word;
+    flex: 1 1 200px;
+}
+.badge-crit {
+    color: var(--crit);
+    border-color: rgba(255, 77, 61, 0.5);
+    background: rgba(255, 77, 61, 0.1);
+}
+html[data-theme="day"] .audit-live-pill.is-live {
+    color: #0E7A32;
+    border-color: rgba(14, 122, 50, 0.5);
+    background: rgba(14, 122, 50, 0.1);
+}
+html[data-theme="day"] .audit-live-pill.is-paused {
+    color: #9A4A00;
+    border-color: rgba(184, 93, 0, 0.5);
+    background: rgba(184, 93, 0, 0.1);
+}
+html[data-theme="day"] .audit-sev-btn {
+    background: #FFFFFF;
+    border-color: #9FB1C0;
+    color: #3E5363;
+}
+html[data-theme="day"] .audit-sev-btn.active {
+    background: rgba(11, 108, 134, 0.12);
+    color: #0B6C86;
+    border-color: #0B6C86;
+}
+html[data-theme="day"] .audit-sev-btn.is-warn.active {
+    color: #9A4A00;
+    border-color: #B85D00;
+    background: rgba(184, 93, 0, 0.12);
+}
+html[data-theme="day"] .audit-sev-btn.is-crit.active {
+    color: #B51E15;
+    border-color: #C4241B;
+    background: rgba(196, 36, 27, 0.12);
+}
+html[data-theme="day"] .audit-queued-banner {
+    color: #9A4A00;
+    border-color: rgba(184, 93, 0, 0.5);
+    background: rgba(184, 93, 0, 0.1);
+}
+html[data-theme="day"] .audit-console {
+    background: #0D151B;
+    border-color: #2A3D4C;
+}
+html[data-theme="day"] .badge-crit {
+    color: #B51E15;
+    border-color: rgba(196, 36, 27, 0.45);
+    background: rgba(196, 36, 27, 0.08);
+}
+@media (max-width: 680px) {
+    .audit-cat-select,
+    .audit-search-input {
+        width: 100%;
+        flex: 1 1 100%;
+    }
+    .audit-console {
+        height: 360px;
+        max-height: 60vh;
+        resize: none;
+        font-size: 10.5px;
+    }
+}

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"avledger/internal/audit"
 	"avledger/internal/auth"
 )
 
@@ -41,10 +42,24 @@ type BackupInfo struct {
 type Service struct {
 	DB           *sql.DB
 	Auth         *auth.Service
+	Audit        *audit.Service
 	Opts         Options
 	S3HTTPClient *http.Client // optional custom HTTP client (used in tests)
 	mu           sync.Mutex
 	cloudMu      sync.Mutex
+}
+
+func (s *Service) logAudit(severity, action, actor, target, ip, detail string) {
+	if s != nil && s.Audit != nil {
+		s.Audit.Record(severity, audit.CatBackup, action, actor, target, ip, detail)
+	}
+}
+
+func backupActor(r *http.Request) string {
+	if u := auth.CurrentUser(r); u != nil {
+		return u.Username
+	}
+	return "admin"
 }
 
 func NewService(db *sql.DB, authSvc *auth.Service, opts Options) *Service {
@@ -103,11 +118,14 @@ func (s *Service) Start(ctx context.Context) {
 			info, err := s.CreateSnapshot("auto")
 			if err != nil {
 				log.Printf("backup: automatic snapshot failed: %v", err)
+				s.logAudit(audit.SeverityCrit, "BACKUP_FAIL", "system", "", "", "Auto snapshot failed: "+err.Error())
 				return
 			}
 			pruned := s.PruneOldAutoBackups()
 			log.Printf("backup: automatic snapshot saved (%s, %d bytes, pruned=%d)",
 				info.Name, info.SizeBytes, pruned)
+			s.logAudit(audit.SeverityInfo, "BACKUP_SNAPSHOT", "system", info.Name, "",
+				fmt.Sprintf("Auto snapshot (%d bytes, pruned=%d)", info.SizeBytes, pruned))
 		}
 	}
 
@@ -359,6 +377,8 @@ func (s *Service) handleCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Errore creazione backup: "+err.Error())
 		return
 	}
+	s.logAudit(audit.SeverityInfo, "BACKUP_SNAPSHOT", backupActor(r), info.Name, audit.ClientIP(r),
+		fmt.Sprintf("Manual DB snapshot (%d bytes)", info.SizeBytes))
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"backup": info,
 	})
@@ -391,6 +411,7 @@ func (s *Service) handleDownloadLive(w http.ResponseWriter, r *http.Request) {
 	}
 
 	filename := fmt.Sprintf("avledger_backup_%s.db", time.Now().Format("2006-01-02_150405"))
+	s.logAudit(audit.SeverityInfo, "BACKUP_DOWNLOAD", backupActor(r), filename, audit.ClientIP(r), "Live SQLite DB download")
 	streamSQLiteFile(w, tmpPath, filename)
 }
 
@@ -408,6 +429,7 @@ func (s *Service) handleDownloadFile(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusNotFound, "Backup non trovato")
 		return
 	}
+	s.logAudit(audit.SeverityInfo, "BACKUP_DOWNLOAD", backupActor(r), name, audit.ClientIP(r), "Snapshot DB download")
 	streamSQLiteFile(w, fullPath, name)
 }
 
@@ -426,6 +448,7 @@ func (s *Service) handleDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusInternalServerError, "Errore eliminazione backup")
 		return
 	}
+	s.logAudit(audit.SeverityWarn, "BACKUP_DELETE", backupActor(r), name, audit.ClientIP(r), "Local snapshot deleted")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
@@ -453,6 +476,8 @@ func (s *Service) handleRestoreFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("backup: restored from snapshot %s (tables=%d, safety=%s)", name, tables, safety.Name)
+	s.logAudit(audit.SeverityWarn, "BACKUP_RESTORE", backupActor(r), name, audit.ClientIP(r),
+		fmt.Sprintf("Snapshot restored (tables=%d, safety=%s)", tables, safety.Name))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":          "restored",
 		"restored_from":   name,
@@ -515,6 +540,8 @@ func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		log.Printf("backup: restored FULL ZIP %q (tables=%d, attachments=%d, safety=%s)",
 			origFilename, res.TablesRestored, res.AttachmentsRestored, res.SafetyBackup.Name)
+		s.logAudit(audit.SeverityWarn, "BACKUP_RESTORE", backupActor(r), origFilename, audit.ClientIP(r),
+			fmt.Sprintf("Full ZIP restored (tables=%d, attachments=%d, safety=%s)", res.TablesRestored, res.AttachmentsRestored, res.SafetyBackup.Name))
 		writeJSON(w, http.StatusOK, map[string]any{
 			"status":               "restored",
 			"format":               "zip",
@@ -533,6 +560,8 @@ func (s *Service) handleRestoreUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("backup: restored from uploaded DB file %q (tables=%d, safety=%s)", origFilename, tables, safety.Name)
+	s.logAudit(audit.SeverityWarn, "BACKUP_RESTORE", backupActor(r), origFilename, audit.ClientIP(r),
+		fmt.Sprintf("Uploaded DB restored (tables=%d, safety=%s)", tables, safety.Name))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":               "restored",
 		"format":               "db",
