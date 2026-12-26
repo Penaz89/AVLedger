@@ -1,6 +1,6 @@
 import { esc, toast } from '../api.js';
 import { L } from '../i18n.js';
-import { AN_BOLTS, RIVET_REF, ALL_DRILLS, AWG_TABLE, M39029_CONTACTS, PIDG_TERMINALS } from '../tools_data.js';
+import { AN_BOLTS, RIVET_REF, ALL_DRILLS, AWG_TABLE, M39029_CONTACTS, PIDG_TERMINALS, LOCKWIRE_REF, ARINC429_LABELS, ATA_ZONES, NATO_PHONETIC, AVIATION_ACRONYMS } from '../tools_data.js';
 
 const M39029_LABEL_ES = {
     '22D': 'Verde / Blanco',
@@ -12,7 +12,7 @@ const M39029_LABEL_ES = {
 const RAMP_TIMERS_STORAGE_KEY = 'avledger_ramp_timers_v1';
 
 const state = {
-    activeTab: 'torque', // 'torque' | 'conv' | 'tires' | 'hardware' | 'avionics' | 'timers' | 'mix'
+    activeTab: 'torque', // 'torque' | 'conv' | 'tires' | 'hardware' | 'avionics' | 'timers' | 'mix' | 'airdata'
     fuelDensity: 0.80,
     n2Unit: 'psi',
     n2LoadMode: 'same', // 'same' | 'to_loaded' | 'to_unloaded'
@@ -21,6 +21,8 @@ const state = {
     boltQuery: '',
     ohmHistory: ['v', 'i'],
     wireReturn: '2wire', // '2wire' | 'ground'
+    arincBitOrder: 'bus', // 'bus' (reversed label, ARINC standard) | 'direct'
+    acronymQuery: '',
     rampTimers: [],
     rampTimerInterval: null,
     rampSoundEnabled: true,
@@ -83,7 +85,7 @@ export function destroyTools() {
 
 export function renderTools(root, _ctx, params = {}) {
     destroyTools();
-    if (params && ['torque', 'conv', 'tires', 'hardware', 'avionics', 'timers', 'mix'].includes(params.tab)) {
+    if (params && ['torque', 'conv', 'tires', 'hardware', 'avionics', 'timers', 'mix', 'airdata'].includes(params.tab)) {
         state.activeTab = params.tab;
     }
 
@@ -91,21 +93,22 @@ export function renderTools(root, _ctx, params = {}) {
         <div class="header-bar">
             <div>
                 <div class="header-title">UTILITIES</div>
-                <div class="header-sub">${L('CALCOLATORI DA RAMPA AME · TORQUE · CONVERTER · N₂ · HARDWARE · AVIONICS · TIMERS · MIX', 'AME FIELD CALCULATORS · TORQUE · CONVERTERS · N₂ · HARDWARE · AVIONICS · TIMERS · MIX', 'CALCULADORAS DE LÍNEA TMA/AME · TORQUE · CONVERSORES · N₂ · HARDWARE · AVIONICS · TIMERS · MIX')}</div>
+                <div class="header-sub">${L('CALCOLATORI DA RAMPA AME · TORQUE · CONVERTER · N₂ · HARDWARE · AVIONICS · TIMERS · MIX · AIR DATA', 'AME FIELD CALCULATORS · TORQUE · CONVERTERS · N₂ · HARDWARE · AVIONICS · TIMERS · MIX · AIR DATA', 'CALCULADORAS DE LÍNEA TMA/AME · TORQUE · CONVERSORES · N₂ · HARDWARE · AVIONICS · TIMERS · MIX · AIR DATA')}</div>
             </div>
         </div>
 
         <div class="subtabs-bar" role="tablist">
-            <button type="button" class="subtab-btn" data-tool-tab="torque"><span>⚙ TORQUE &amp; CROWFOOT</span></button>
-            <button type="button" class="subtab-btn" data-tool-tab="conv"><span>⇄ CONVERTER</span></button>
-            <button type="button" class="subtab-btn" data-tool-tab="tires"><span>◎ TIRES / N₂</span></button>
-            <button type="button" class="subtab-btn" data-tool-tab="hardware"><span>🔩 HARDWARE &amp; DRILL</span></button>
-            <button type="button" class="subtab-btn" data-tool-tab="avionics"><span>⚡ AVIONICS / ELEC</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="torque"><span>TORQUE &amp; CROWFOOT</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="conv"><span>CONVERTER</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="tires"><span>TIRES / N₂</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="hardware"><span>HARDWARE &amp; SHEET METAL</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="avionics"><span>AVIONICS / ELEC</span></button>
             <button type="button" class="subtab-btn" data-tool-tab="timers">
-                <span>⏱ ${L('TIMERS & LEAK', 'TIMERS & LEAK', 'TIMERS Y FUGAS')}</span>
+                <span>${L('TIMERS & LEAK', 'TIMERS & LEAK', 'TIMERS Y FUGAS')}</span>
                 <span class="subtab-count hidden" id="tool-tab-timers-badge" style="color:var(--ok); border-color:rgba(56,217,74,0.5);">0</span>
             </button>
-            <button type="button" class="subtab-btn" data-tool-tab="mix"><span>🧪 ${L('SEALANT / MIX', 'SEALANT / MIX', 'SELLANTE / MIX')}</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="mix"><span>${L('SEALANT / MIX', 'SEALANT / MIX', 'SELLANTE / MIX')}</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="airdata"><span>${L('AIR DATA & REF', 'AIR DATA & REF', 'AIR DATA Y REF')}</span></button>
         </div>
 
         <!-- TAB 1: TORQUE & CROWFOOT -->
@@ -654,6 +657,127 @@ export function renderTools(root, _ctx, params = {}) {
                     </div>
                 </div>
             </div>
+
+            <!-- Sheet Metal (Bend Allowance / Setback / Rivet Patch Layout) & Safety Wire / Lockwire -->
+            <div class="tools-grid-2" style="margin-top:12px;">
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('SHEET METAL · BEND ALLOWANCE & RIVET LAYOUT', 'SHEET METAL · BEND ALLOWANCE & RIVET LAYOUT', 'CHAPA · BEND ALLOWANCE Y DISTRIBUCIÓN REMACHES')}</span>
+                        <span class="dim-small">AC 43.13-1B</span>
+                    </div>
+
+                    <div class="form-grid-3">
+                        <div class="field-group">
+                            <label class="field-label" for="sm-thick">${L('SPESSORE (T)', 'THICKNESS (T)', 'ESPESOR (T)')}</label>
+                            <input type="number" id="sm-thick" class="field-input" step="any" min="0.001" value="1.0">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="sm-rad">${L('RAGGIO INT. (R)', 'BEND RADIUS (R)', 'RADIO INT. (R)')}</label>
+                            <input type="number" id="sm-rad" class="field-input" step="any" min="0" value="3.0">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="sm-unit">${L('UNITÀ', 'UNIT', 'UNIDAD')}</label>
+                            <select id="sm-unit" class="field-select">
+                                <option value="mm" selected>mm</option>
+                                <option value="in">in</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2" style="margin-top:8px;">
+                        <div class="field-group">
+                            <label class="field-label" for="sm-ang">${L('ANGOLO PIEGA (A °)', 'BEND ANGLE (A °)', 'ÁNGULO PLIEGUE (A °)')}</label>
+                            <input type="number" id="sm-ang" class="field-input" step="any" min="1" max="179" value="90">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="sm-k">K-FACTOR</label>
+                            <select id="sm-k" class="field-select">
+                                <option value="0.446" selected>0.446 (AC 43.13-1B std)</option>
+                                <option value="0.33">0.33 (R &lt; 2T tight)</option>
+                                <option value="0.50">0.50 (R ≥ 2T neutral)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="readout-box ok" id="sm-ba-out" style="margin-top:10px; padding:10px 12px;"></div>
+
+                    <div style="border-top:1px solid var(--line); margin-top:12px; padding-top:10px;">
+                        <div class="field-label" style="margin-bottom:6px;">${L('PASSO RIVETTI SU PATCH (EDGE 2D · PITCH 4D–6D)', 'RIVET PATCH LAYOUT (EDGE 2D · PITCH 4D–6D)', 'DISTRIBUCIÓN DE REMACHES (BORDE 2D · PASO 4D–6D)')}</div>
+                        <div class="form-grid-3">
+                            <div class="field-group">
+                                <label class="field-label" for="sm-patch-len">${L('LUNGHEZZA BORDO', 'EDGE LENGTH', 'LONGITUD BORDE')}</label>
+                                <input type="number" id="sm-patch-len" class="field-input" step="any" min="1" value="100">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="sm-patch-unit">${L('UNITÀ', 'UNIT', 'UNIDAD')}</label>
+                                <select id="sm-patch-unit" class="field-select">
+                                    <option value="mm" selected>mm</option>
+                                    <option value="in">in</option>
+                                </select>
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="sm-patch-dash">${L('RIVETTO', 'RIVET DASH', 'REMACHE')}</label>
+                                <select id="sm-patch-dash" class="field-select">
+                                    <option value="-3">-3 (3/32")</option>
+                                    <option value="-4" selected>-4 (1/8")</option>
+                                    <option value="-5">-5 (5/32")</option>
+                                    <option value="-6">-6 (3/16")</option>
+                                    <option value="-8">-8 (1/4")</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="readout-box cyan" id="sm-patch-out" style="margin-top:8px; padding:9px 11px;"></div>
+                    </div>
+                </div>
+
+                <!-- Right: Safety Wire / Lockwire Reference -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('LOCKWIRE / SAFETY WIRE (MS20995C)', 'LOCKWIRE / SAFETY WIRE (MS20995C)', 'FRENADO CON ALAMBRE / LOCKWIRE (MS20995C)')}</span>
+                        <span class="dim-small">NASM20995C · AC 43.13-1B</span>
+                    </div>
+
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>P/N</th>
+                                    <th>DIA</th>
+                                    <th>${L('SPIRE/IN', 'TWISTS/IN', 'VUELTAS/IN')}</th>
+                                    <th>HOLE</th>
+                                    <th>${L('APPLICAZIONE TIPICA', 'TYPICAL APPLICATION', 'APLICACIÓN TÍPICA')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${LOCKWIRE_REF.map(w => `
+                                    <tr>
+                                        <td class="mono text-warn"><strong>${w.part}</strong></td>
+                                        <td class="mono">${w.diaIn} <span class="dim">(${w.diaMm})</span></td>
+                                        <td class="mono text-ok">${w.tpi}</td>
+                                        <td class="mono dim">${w.hole}</td>
+                                        <td>${L(w.useIT, w.useEN, w.useES)}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="bus-cheat-strip" style="margin-top:12px;">
+                        <div class="bus-cheat-item">
+                            <span class="badge badge-ok">${L('DIREZIONE', 'PULL DIR.', 'DIRECCIÓN')}</span>
+                            <span>${L('Tensione sempre nel senso di serraggio (orario)', 'Tension must always pull in tightening direction (CW)', 'La tensión debe tirar siempre en sentido de apriete')}</span>
+                        </div>
+                        <div class="bus-cheat-item">
+                            <span class="badge">PIGTAIL</span>
+                            <span>${L('4–6 spire (1/4"–1/2"), piegato verso l\'interno anti-graffio', '4–6 twists (1/4"–1/2"), bent inward to prevent snags', '4–6 vueltas (1/4"–1/2"), doblado hacia dentro')}</span>
+                        </div>
+                        <div class="bus-cheat-item">
+                            <span class="badge badge-warn">LIMITS</span>
+                            <span>${L('Max 24" (60 cm) o 3 bulloni in serie (salvo AMM/SRM)', 'Max 24" span or 3 bolts in series unless AMM specifies', 'Máx. 24" o 3 pernos en serie salvo indicación AMM')}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- TAB 5: AVIONICS / ELECTRICAL -->
@@ -816,6 +940,83 @@ export function renderTools(root, _ctx, params = {}) {
                 </div>
             </div>
 
+            <!-- B2 Deep-Dive: ARINC 429 Word Decoder + 3-Phase 400Hz AC & RF VSWR -->
+            <div class="tools-grid-2" style="margin-top:12px;">
+                <!-- ARINC 429 32-Bit Word Decoder -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('DECODER WORD ARINC 429 (32-BIT)', 'ARINC 429 32-BIT WORD DECODER', 'DECODIFICADOR PALABRA ARINC 429 (32-BIT)')}</span>
+                        <span class="dim-small">P · SSM · DATA · SDI · LABEL</span>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="field-group">
+                            <label class="field-label" for="a429-hex">${L('WORD 32-BIT (HEX)', '32-BIT WORD (HEX)', 'PALABRA 32-BIT (HEX)')}</label>
+                            <input type="text" id="a429-hex" class="field-input mono" value="E13880C1" placeholder="0xE13880C1" maxlength="12" autocomplete="off">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label">${L('ORDINE BIT LABEL (1–8)', 'LABEL BIT ORDER (1–8)', 'ORDEN BITS LABEL (1–8)')}</label>
+                            <div style="display:flex; gap:5px;">
+                                <button type="button" class="toggle-btn active" data-a429-ord="bus" style="flex:1;">${L('BUS STD (REV)', 'BUS STD (REV)', 'BUS STD (INV)')}</button>
+                                <button type="button" class="toggle-btn" data-a429-ord="direct" style="flex:1;">${L('DIRETTO', 'DIRECT', 'DIRECTO')}</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:8px;">
+                        <span class="dim-small" style="align-self:center;">${L('ESEMPI:', 'SAMPLES:', 'EJEMPLOS:')}</span>
+                        <button type="button" class="btn-ghost btn-sm" data-a429-sample="E13880C1">Label 203 (ALT BNR)</button>
+                        <button type="button" class="btn-ghost btn-sm" data-a429-sample="08540118">Label 030 (VHF 121.5)</button>
+                        <button type="button" class="btn-ghost btn-sm" data-a429-sample="60001517">Label 350 (BITE)</button>
+                    </div>
+
+                    <div class="readout-box cyan" id="a429-out" style="margin-top:10px; padding:10px 12px;"></div>
+                </div>
+
+                <!-- Right Column: 3-Phase 115/200V 400Hz AC Power + RF / Coax VSWR -->
+                <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
+                    <div class="panel">
+                        <div class="panel-header">
+                            <span class="panel-label">${L('POTENZA AC TRIFASE 400 Hz (115 / 200V)', '3-PHASE 400 Hz AC POWER (115 / 200V)', 'POTENCIA CA TRIFÁSICA 400 Hz (115 / 200V)')}</span>
+                            <span class="dim-small">S = √3 · V<sub>LL</sub> · I</span>
+                        </div>
+                        <div class="form-grid-3">
+                            <div class="field-group">
+                                <label class="field-label" for="ac3-vll">V<sub>L-L</sub> (V)</label>
+                                <input type="number" id="ac3-vll" class="field-input" step="any" min="1" value="200">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="ac3-amp">${L('CORRENTE (A)', 'CURRENT (A)', 'CORRIENTE (A)')}</label>
+                                <input type="number" id="ac3-amp" class="field-input" step="any" min="0" value="35">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="ac3-pf">cos φ (PF)</label>
+                                <input type="number" id="ac3-pf" class="field-input" step="0.01" min="0.1" max="1" value="0.85">
+                            </div>
+                        </div>
+                        <div class="readout-box ok" id="ac3-out" style="margin-top:10px; padding:9px 11px;"></div>
+                    </div>
+
+                    <div class="panel">
+                        <div class="panel-header">
+                            <span class="panel-label">${L('RF / COAX ANTENNA (VSWR ↔ RETURN LOSS)', 'RF / COAX ANTENNA (VSWR ↔ RETURN LOSS)', 'RF / COAX ANTENA (VSWR ↔ PÉRDIDA RETORNO)')}</span>
+                            <span class="dim-small">VHF · XPDR · DME · TCAS</span>
+                        </div>
+                        <div class="form-grid-2">
+                            <div class="field-group">
+                                <label class="field-label" for="rf-vswr">VSWR (:1)</label>
+                                <input type="number" id="rf-vswr" class="field-input" step="0.05" min="1" value="1.5">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="rf-rl">RETURN LOSS (dB)</label>
+                                <input type="number" id="rf-rl" class="field-input" step="0.1" min="0" value="13.98">
+                            </div>
+                        </div>
+                        <div class="readout-box ok" id="rf-vswr-out" style="margin-top:10px; padding:9px 11px;"></div>
+                    </div>
+                </div>
+            </div>
+
             <!-- Full AWG Reference Table + Avionics Bus Quick Cheat Strip -->
             <div class="panel" style="margin-top:12px;">
                 <div class="panel-header">
@@ -877,7 +1078,7 @@ export function renderTools(root, _ctx, params = {}) {
                 <div class="panel">
                     <div class="panel-header">
                         <span class="panel-label">${L('MULTI-TIMER DA RAMPA (PERSISTENTI)', 'RAMP MULTI-TIMERS (PERSISTENT)', 'MULTITEMPORIZADOR DE LÍNEA (PERSISTENTE)')}</span>
-                        <button type="button" class="btn-ghost btn-sm" id="tm-sound-btn" title="${L('Attiva/disattiva avviso acustico', 'Toggle alert beep', 'Activar/desactivar sonido')}">🔔 BEEP ON</button>
+                        <button type="button" class="btn-ghost btn-sm" id="tm-sound-btn" title="${L('Attiva/disattiva avviso acustico', 'Toggle alert beep', 'Activar/desactivar sonido')}">BEEP ON</button>
                     </div>
 
                     <div class="dim-small" style="margin-bottom:8px;">
@@ -885,12 +1086,12 @@ export function renderTools(root, _ctx, params = {}) {
                     </div>
 
                     <div class="ramp-presets-grid">
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="engrun">🔥 ENG RUN (5m)</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="oil">🛢 ${L('Oil Check (5→30m)', 'Oil Check (5→30m)', 'Aceite Motor (5→30m)')}</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="sump">⛽ ${L('Fuel Settle (15m)', 'Fuel Settle (15m)', 'Drenaje Fuel (15m)')}</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="leak">💨 ${L('Leak Check (10m)', 'Leak Check (10m)', 'Prueba Fugas (10m)')}</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="sealant">🧪 ${L('Sealant B-1/2 (30m)', 'Sealant B-1/2 (30m)', 'Sellante B-1/2 (30m)')}</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="cool">🌡 ${L('Brake/Tire Cool (20m)', 'Brake/Tire Cool (20m)', 'Enfriamiento (20m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="engrun">ENG RUN (5m)</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="oil">${L('Oil Check (5→30m)', 'Oil Check (5→30m)', 'Aceite Motor (5→30m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="sump">${L('Fuel Settle (15m)', 'Fuel Settle (15m)', 'Drenaje Fuel (15m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="leak">${L('Leak Check (10m)', 'Leak Check (10m)', 'Prueba Fugas (10m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="sealant">${L('Sealant B-1/2 (30m)', 'Sealant B-1/2 (30m)', 'Sellante B-1/2 (30m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="cool">${L('Brake/Tire Cool (20m)', 'Brake/Tire Cool (20m)', 'Enfriamiento (20m)')}</button>
                     </div>
 
                     <form id="tm-custom-form" class="ramp-custom-form">
@@ -959,7 +1160,7 @@ export function renderTools(root, _ctx, params = {}) {
                             <button type="button" class="toggle-btn" data-lk-min="15">15m</button>
                             <button type="button" class="toggle-btn" data-lk-min="30">30m</button>
                         </div>
-                        <button type="button" class="btn-ghost btn-sm" id="lk-spawn-timer-btn">⏱ ${L('AVVIA TIMER', 'START TIMER', 'INICIAR TIMER')}</button>
+                        <button type="button" class="btn-ghost btn-sm" id="lk-spawn-timer-btn">${L('AVVIA TIMER', 'START TIMER', 'INICIAR TIMER')}</button>
                     </div>
 
                     <div class="readout-box ok" id="lk-result-box" style="margin-top:12px;">
@@ -1082,10 +1283,10 @@ export function renderTools(root, _ctx, params = {}) {
 
                     <div class="field-label" style="margin-top:14px; margin-bottom:6px;">${L('SUFFISSO NUMERICO · WORK-LIFE NOMINALE (AVVIA TIMER)', 'NUMERIC SUFFIX · NOMINAL APPLICATION LIFE (START TIMER)', 'SUFIJO NUMÉRICO · VIDA DE APLICACIÓN (INICIAR TIMER)')}</div>
                     <div class="ramp-presets-grid">
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="30" data-mix-tlabel="Sealant B-1/2">⏱ B-1/2 · 30 min</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="60" data-mix-tlabel="Sealant B-1">⏱ B-1 · 1 h</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="120" data-mix-tlabel="Sealant B-2">⏱ B-2 · 2 h</button>
-                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="240" data-mix-tlabel="Sealant B-4">⏱ B-4 · 4 h</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="30" data-mix-tlabel="Sealant B-1/2">B-1/2 · 30 min</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="60" data-mix-tlabel="Sealant B-1">B-1 · 1 h</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="120" data-mix-tlabel="Sealant B-2">B-2 · 2 h</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="240" data-mix-tlabel="Sealant B-4">B-4 · 4 h</button>
                     </div>
 
                     <div class="bus-cheat-strip" style="margin-top:12px;">
@@ -1109,6 +1310,134 @@ export function renderTools(root, _ctx, params = {}) {
                 </div>
             </div>
         </div>
+
+        <!-- TAB 8: AIR DATA / PITOT-STATIC, ATA ZONES, NATO PHONETIC & ACRONYMS -->
+        <div id="tool-pane-airdata" class="hidden">
+            <div class="tools-grid-2">
+                <!-- Left: Altimetry (QNH/QFE), Altitude & Airspeed / Mach -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('AIR DATA · ALTIMETRIA (QNH/STD) & VELOCITÀ', 'AIR DATA · ALTIMETRY (QNH/STD) & SPEED', 'AIR DATA · ALTIMETRÍA (QNH/STD) Y VELOCIDAD')}</span>
+                        <button type="button" class="btn-ghost btn-sm" id="ad-std-btn">STD 1013.25</button>
+                    </div>
+
+                    <div class="field-label" style="margin-bottom:6px;">${L('PRESSIONE BAROMETRICA (QNH / QFE)', 'BAROMETRIC SETTING (QNH / QFE)', 'PRESIÓN BAROMÉTRICA (QNH / QFE)')}</div>
+                    <div class="form-grid-3">
+                        <div class="field-group">
+                            <label class="field-label" for="ad-hpa">hPa / mbar</label>
+                            <input type="number" id="ad-hpa" class="field-input" data-ad-baro="hpa" step="0.25" value="1013.25">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="ad-inhg">inHg</label>
+                            <input type="number" id="ad-inhg" class="field-input" data-ad-baro="inhg" step="0.01" value="29.92">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="ad-mmhg">mmHg (Torr)</label>
+                            <input type="number" id="ad-mmhg" class="field-input" data-ad-baro="mmhg" step="0.1" value="760">
+                        </div>
+                    </div>
+
+                    <div style="border-top:1px solid var(--line); margin-top:12px; padding-top:10px;">
+                        <div class="field-label" style="margin-bottom:6px;">${L('ALTITUDINE (FT ↔ M ↔ FLIGHT LEVEL)', 'ALTITUDE (FT ↔ M ↔ FLIGHT LEVEL)', 'ALTITUD (FT ↔ M ↔ NIVEL DE VUELO)')}</div>
+                        <div class="form-grid-3">
+                            <div class="field-group">
+                                <label class="field-label" for="ad-ft">FEET (ft)</label>
+                                <input type="number" id="ad-ft" class="field-input" data-ad-alt="ft" step="100" value="35000">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="ad-m">${L('METRI (m)', 'METERS (m)', 'METROS (m)')}</label>
+                                <input type="number" id="ad-m" class="field-input" data-ad-alt="m" step="10" value="10668">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="ad-fl">FLIGHT LEVEL</label>
+                                <input type="number" id="ad-fl" class="field-input" data-ad-alt="fl" step="10" value="350">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="border-top:1px solid var(--line); margin-top:12px; padding-top:10px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+                            <span class="field-label" style="margin:0;">${L('VELOCITÀ & MACH (TAS)', 'AIRSPEED & MACH (TAS)', 'VELOCIDAD Y MACH (TAS)')}</span>
+                            <div style="display:flex; align-items:center; gap:6px;">
+                                <label class="dim-small" for="ad-oat">SAT / OAT (°C):</label>
+                                <input type="number" id="ad-oat" class="field-input" style="width:74px; padding:3px 6px; font-size:11.5px;" value="-50" step="1">
+                            </div>
+                        </div>
+                        <div class="form-grid-3">
+                            <div class="field-group">
+                                <label class="field-label" for="ad-kt">KNOTS (kt)</label>
+                                <input type="number" id="ad-kt" class="field-input" data-ad-spd="kt" step="1" value="450">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="ad-kmh">km/h</label>
+                                <input type="number" id="ad-kmh" class="field-input" data-ad-spd="kmh" step="1" value="833.4">
+                            </div>
+                            <div class="field-group">
+                                <label class="field-label" for="ad-mach">MACH (M)</label>
+                                <input type="number" id="ad-mach" class="field-input" data-ad-spd="mach" step="0.01" value="0.773">
+                            </div>
+                        </div>
+                        <div class="dim-small tabular" id="ad-sos-note" style="margin-top:6px;"></div>
+                    </div>
+                </div>
+
+                <!-- Right: ATA 100 Major Zones (100-800) & NATO Phonetic Alphabet -->
+                <div style="display:flex; flex-direction:column; gap:12px; min-width:0;">
+                    <div class="panel">
+                        <div class="panel-header">
+                            <span class="panel-label">${L('ZONE AEROMOBILE ATA 100 (100–800)', 'ATA 100 MAJOR AIRCRAFT ZONES (100–800)', 'ZONAS DE AERONAVE ATA 100 (100–800)')}</span>
+                            <span class="dim-small">${L('DISPARI = LH · PARI = RH', 'ODD = LH · EVEN = RH', 'IMPAR = LH · PAR = RH')}</span>
+                        </div>
+                        <div class="ata-zones-grid">
+                            ${ATA_ZONES.map(z => `
+                                <div class="ata-zone-card">
+                                    <div class="ata-zone-head">
+                                        <span class="badge">${z.zone}</span>
+                                        <strong>${L(z.nameIT, z.nameEN, z.nameES)}</strong>
+                                    </div>
+                                    <div class="dim-small" style="margin-top:3px; line-height:1.35;">${esc(z.sub)}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+
+                    <div class="panel">
+                        <div class="panel-header">
+                            <span class="panel-label">${L('ALFABETO FONETICO ICAO / NATO', 'ICAO / NATO PHONETIC ALPHABET', 'ALFABETO FONÉTICO ICAO / OTAN')}</span>
+                            <span class="dim-small">VHF · INTERPHONE</span>
+                        </div>
+                        <div class="nato-grid">
+                            ${NATO_PHONETIC.map(([ch, word]) => `
+                                <div class="nato-chip"><strong class="text-label">${ch}</strong> <span>${word}</span></div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Searchable Aviation Maintenance Acronyms Glossary -->
+            <div class="panel" style="margin-top:12px;">
+                <div class="panel-header">
+                    <span class="panel-label">${L('GLOSSARIO ACRONIMI AMM / TSM / MEL / AVIONICS', 'AMM / TSM / MEL / AVIONICS ACRONYMS GLOSSARY', 'GLOSARIO DE ACRÓNIMOS AMM / TSM / MEL / AVIONICS')}</span>
+                    <span class="dim-small" id="ad-acro-count">${AVIATION_ACRONYMS.length} ${L('VOCI', 'ENTRIES', 'ENTRADAS')}</span>
+                </div>
+                <div class="field-group" style="margin-bottom:8px;">
+                    <input type="search" id="ad-acro-search" class="field-input" placeholder="${L('Cerca acronimo o significato (es. FADEC, BITE, CRS, PTU, CDL, RVSM)...', 'Search acronym or meaning (e.g. FADEC, BITE, CRS, PTU, CDL, RVSM)...', 'Buscar acrónimo o significado (ej. FADEC, BITE, CRS, PTU, CDL, RVSM)...')}" autocomplete="off">
+                </div>
+                <div class="table-scroll" style="max-height:290px;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th style="width:120px;">${L('ACRONIMO', 'ACRONYM', 'ACRÓNIMO')}</th>
+                                <th style="width:95px;">${L('AREA', 'AREA', 'ÁREA')}</th>
+                                <th>${L('SIGNIFICATO / ESTENSIONE', 'FULL MEANING', 'SIGNIFICADO')}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ad-acro-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     `;
 
     bindTabEvents(root);
@@ -1116,9 +1445,12 @@ export function renderTools(root, _ctx, params = {}) {
     bindConverterEvents();
     bindN2Events();
     bindHardwareEvents();
+    bindSheetMetalEvents();
     bindAvionicsEvents();
+    bindAvionicsB2Events();
     bindRampTimersAndLeakEvents();
     bindSealantMixEvents();
+    bindAirDataAndRefEvents();
 
     applyActiveTab();
 }
@@ -1127,7 +1459,7 @@ function applyActiveTab() {
     document.querySelectorAll('[data-tool-tab]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.toolTab === state.activeTab);
     });
-    ['torque', 'conv', 'tires', 'hardware', 'avionics', 'timers', 'mix'].forEach(id => {
+    ['torque', 'conv', 'tires', 'hardware', 'avionics', 'timers', 'mix', 'airdata'].forEach(id => {
         document.getElementById(`tool-pane-${id}`)?.classList.toggle('hidden', id !== state.activeTab);
     });
 }
@@ -2017,7 +2349,7 @@ function renderRampTimersList() {
             tm.notifiedEnd = true;
             changed = true;
             playRampBeep('done');
-            toast(`⏱ ${tm.label}: ${st.phase === 'expired'
+            toast(`${tm.label}: ${st.phase === 'expired'
                 ? L('Finestra scaduta!', 'Window expired!', '¡Ventana expirada!')
                 : L('Timer completato!', 'Timer complete!', '¡Temporizador finalizado!')}`,
             st.phase === 'expired' ? 'warn' : 'ok');
@@ -2147,7 +2479,7 @@ function bindRampTimersAndLeakEvents() {
     const syncSoundBtn = () => {
         const btn = document.getElementById('tm-sound-btn');
         if (!btn) return;
-        btn.textContent = state.rampSoundEnabled ? '🔔 BEEP ON' : '🔕 MUTE';
+        btn.textContent = state.rampSoundEnabled ? 'BEEP ON' : 'MUTE';
     };
     syncSoundBtn();
     document.getElementById('tm-sound-btn')?.addEventListener('click', () => {
@@ -2170,7 +2502,7 @@ function bindRampTimersAndLeakEvents() {
             const p = presets[btn.dataset.tmPreset];
             if (!p) return;
             spawnRampTimer(p.label, p.wait, p.win);
-            toast(`⏱ ${p.label} ${L('avviato', 'started', 'iniciado')}`, 'ok');
+            toast(`${p.label} ${L('avviato', 'started', 'iniciado')}`, 'ok');
         });
     });
 
@@ -2269,7 +2601,7 @@ function bindRampTimersAndLeakEvents() {
         const mins = parseFloat(document.getElementById('lk-mins')?.value) || 10;
         const unit = (document.getElementById('lk-unit')?.value || 'psi').toUpperCase();
         spawnRampTimer(`${L('Leak Check', 'Leak Check', 'Prueba Fugas')} (${unit})`, mins, 0);
-        toast(`⏱ ${L('Timer Leak Check avviato', 'Leak Check timer started', 'Timer Prueba de Fugas iniciado')} (${mins}m)`, 'ok');
+        toast(`${L('Timer Leak Check avviato', 'Leak Check timer started', 'Timer Prueba de Fugas iniciado')} (${mins}m)`, 'ok');
     });
 
     calcLeak();
@@ -2389,10 +2721,401 @@ function bindSealantMixEvents() {
             spawnRampTimer(lbl, mins, 0);
             state.activeTab = 'timers';
             applyActiveTab();
-            toast(`⏱ ${lbl} (${mins}m) ${L('avviato', 'started', 'iniciado')}`, 'ok');
+            toast(`${lbl} (${mins}m) ${L('avviato', 'started', 'iniciado')}`, 'ok');
         });
     });
 
     syncQtyLabel();
     calcMix();
+}
+
+// ── 9. Sheet Metal: Bend Allowance / Setback & Rivet Patch Layout (AC 43.13-1B) ──
+function bindSheetMetalEvents() {
+    const calcBA = () => {
+        const t = parseFloat(document.getElementById('sm-thick')?.value);
+        const r = parseFloat(document.getElementById('sm-rad')?.value);
+        const ang = parseFloat(document.getElementById('sm-ang')?.value);
+        const k = parseFloat(document.getElementById('sm-k')?.value) || 0.446;
+        const unit = document.getElementById('sm-unit')?.value || 'mm';
+        const out = document.getElementById('sm-ba-out');
+        if (!out) return;
+
+        if (!Number.isFinite(t) || t <= 0 || !Number.isFinite(r) || r < 0 || !Number.isFinite(ang) || ang <= 0 || ang >= 180) {
+            out.innerHTML = `<div class="readout-sub">${L('Inserisci spessore > 0, raggio ≥ 0 e angolo tra 1° e 179°.', 'Enter thickness > 0, radius ≥ 0, and angle between 1° and 179°.', 'Introduce espesor > 0, radio ≥ 0 y ángulo entre 1° y 179°.')}</div>`;
+            return;
+        }
+
+        const ba = (Math.PI / 180) * ang * (r + k * t);
+        const halfRad = ((ang / 2) * Math.PI) / 180;
+        const sb = Math.tan(halfRad) * (r + t);
+        const bd = 2 * sb - ba;
+        const decs = unit === 'in' ? 4 : 2;
+        const altUnit = unit === 'in' ? 'mm' : 'in';
+        const toAlt = (v) => unit === 'in' ? fmt(v * 25.4, 2) : fmt(v / 25.4, 4);
+
+        out.innerHTML = `
+            <div class="readout-label">${L('SVILUPPO PIEGA LAMIERA', 'FLAT PATTERN BEND VALUES', 'DESARROLLO DE PLIEGUE')} (${fmt(ang, 1)}° · K=${k})</div>
+            <div class="readout-sub tabular" style="margin-top:4px; line-height:1.55;">
+                <div><strong>BA (Bend Allowance):</strong> <strong class="text-ok" style="font-size:13px;">${fmt(ba, decs)} ${unit}</strong> <span class="dim">(${toAlt(ba)} ${altUnit})</span></div>
+                <div><strong>SB (Setback):</strong> <strong class="text-label">${fmt(sb, decs)} ${unit}</strong> <span class="dim">(${toAlt(sb)} ${altUnit})</span> · <strong>BD:</strong> <strong class="text-warn">${fmt(bd, decs)} ${unit}</strong></div>
+                <div class="dim-small">Flat = (L₁ − SB) + (L₂ − SB) + BA = L₁ + L₂ − BD</div>
+            </div>
+        `;
+    };
+
+    const calcPatch = () => {
+        const len = parseFloat(document.getElementById('sm-patch-len')?.value);
+        const unit = document.getElementById('sm-patch-unit')?.value || 'mm';
+        const dash = document.getElementById('sm-patch-dash')?.value || '-4';
+        const out = document.getElementById('sm-patch-out');
+        if (!out) return;
+
+        const rv = RIVET_REF.find(x => x.dash === dash) || RIVET_REF[1];
+        const dia = unit === 'in' ? rv.diaDec : rv.diaMm;
+        const decs = unit === 'in' ? 3 : 1;
+
+        if (!Number.isFinite(len) || len <= 0) {
+            out.innerHTML = `<div class="readout-sub">${L('Inserisci lunghezza bordo valida.', 'Enter a valid edge length.', 'Introduce una longitud de borde válida.')}</div>`;
+            return;
+        }
+
+        const edge2D = 2 * dia;
+        const usable = len - 2 * edge2D;
+        if (usable <= 0) {
+            out.innerHTML = `<div class="readout-sub text-warn">${L('Bordo troppo corto per 2× Edge Distance (min', 'Edge too short for 2× Edge Distance (min', 'Borde demasiado corto para 2× Edge Distance (mín.')} ${fmt(2 * edge2D, decs)} ${unit}).</div>`;
+            return;
+        }
+
+        // Choose optimal rivet count N targeting ~5D pitch within 4D–6D standard band
+        const targetPitch = 5 * dia;
+        let spaces = Math.max(1, Math.round(usable / targetPitch));
+        let pitch = usable / spaces;
+        if (pitch > 6 * dia) {
+            spaces = Math.ceil(usable / (6 * dia));
+            pitch = usable / spaces;
+        } else if (pitch < 4 * dia && spaces > 1) {
+            spaces = Math.max(1, Math.floor(usable / (4 * dia)));
+            pitch = usable / spaces;
+        }
+        const rivets = spaces + 1;
+        const pitchRatio = pitch / dia;
+        const transPitch = pitch * 0.75;
+        const inSpec = pitchRatio >= 4 && pitchRatio <= 6;
+
+        out.innerHTML = `
+            <div class="readout-sub tabular" style="line-height:1.55;">
+                <div><strong>Edge 2D:</strong> <strong class="text-label">${fmt(edge2D, decs)} ${unit}</strong> · <strong>${L('Rivetti', 'Rivets', 'Remaches')}:</strong> <strong class="text-ok">${rivets}</strong> (${spaces} ${L('spazi', 'spaces', 'espacios')})</div>
+                <div><strong>${L('Passo (Pitch)', 'Pitch', 'Paso')}:</strong> <strong class="${inSpec ? 'text-ok' : 'text-warn'}">${fmt(pitch, decs)} ${unit} (${fmt(pitchRatio, 1)}D)</strong> · <strong>${L('Tra file (75%)', 'Transverse (75%)', 'Entre filas (75%)')}:</strong> ${fmt(transPitch, decs)} ${unit}</div>
+            </div>
+        `;
+    };
+
+    ['sm-thick', 'sm-rad', 'sm-ang', 'sm-k', 'sm-unit'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', calcBA);
+        document.getElementById(id)?.addEventListener('change', calcBA);
+    });
+    ['sm-patch-len', 'sm-patch-unit', 'sm-patch-dash'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', calcPatch);
+        document.getElementById(id)?.addEventListener('change', calcPatch);
+    });
+
+    calcBA();
+    calcPatch();
+}
+
+// ── 10. B2 Avionics: ARINC 429 Decoder, 3-Phase 400Hz AC, RF VSWR ──
+function reverseByte8(b) {
+    let r = 0;
+    for (let i = 0; i < 8; i++) {
+        r = (r << 1) | ((b >>> i) & 1);
+    }
+    return r & 0xFF;
+}
+
+function popcount32(n) {
+    let x = n >>> 0;
+    let c = 0;
+    while (x) {
+        x &= (x - 1);
+        c++;
+    }
+    return c;
+}
+
+function bindAvionicsB2Events() {
+    // 1. ARINC 429 32-bit Word Decoder
+    const decodeA429 = () => {
+        const raw = (document.getElementById('a429-hex')?.value || '').trim().replace(/^0x/i, '').replace(/[\s_-]/g, '');
+        const out = document.getElementById('a429-out');
+        if (!out) return;
+
+        if (!/^[0-9a-fA-F]{1,8}$/.test(raw)) {
+            out.className = 'readout-box crit';
+            out.innerHTML = `<div class="readout-sub text-crit">${L('Inserisci una word esadecimale valida (1–8 cifre hex, es. E13880C1).', 'Enter a valid 32-bit hex word (1–8 hex digits, e.g. E13880C1).', 'Introduce una palabra hexadecimal válida (1–8 dígitos hex, ej. E13880C1).')}</div>`;
+            return;
+        }
+
+        const w = parseInt(raw, 16) >>> 0;
+        const parityBit = (w >>> 31) & 1;
+        const ones = popcount32(w);
+        const oddOK = (ones % 2) === 1;
+        const ssm = (w >>> 29) & 0x3;
+        const data19 = (w >>> 10) & 0x7FFFF;
+        const sdi = (w >>> 8) & 0x3;
+        const rawLblByte = w & 0xFF;
+        const lblVal = state.arincBitOrder === 'bus' ? reverseByte8(rawLblByte) : rawLblByte;
+        const lblOct = lblVal.toString(8).padStart(3, '0');
+        const altLblOct = (state.arincBitOrder === 'bus' ? rawLblByte : reverseByte8(rawLblByte)).toString(8).padStart(3, '0');
+
+        const known = ARINC429_LABELS[lblOct];
+        const ssmBNR = ['Failure Warning (00)', 'No Computed Data (01)', 'Functional Test (10)', 'Normal Operation (11)'][ssm];
+        const ssmBCD = ['Plus / North / East (00)', 'No Computed Data (01)', 'Functional Test (10)', 'Minus / South / West (11)'][ssm];
+        const ssmBin = ssm.toString(2).padStart(2, '0');
+        const sdiBin = sdi.toString(2).padStart(2, '0');
+        const dataBin = data19.toString(2).padStart(19, '0');
+        const lblBin = rawLblByte.toString(2).padStart(8, '0');
+
+        // Signed 19-bit BNR two's complement
+        const bnrSigned = (data19 & 0x40000) ? (data19 - 0x80000) : data19;
+        // BCD 5 digits: bits 29..27 (3b) + four 4-bit nibbles
+        const d5 = (data19 >>> 16) & 0x7;
+        const d4 = (data19 >>> 12) & 0xF;
+        const d3 = (data19 >>> 8) & 0xF;
+        const d2 = (data19 >>> 4) & 0xF;
+        const d1 = data19 & 0xF;
+        const bcdValid = d4 <= 9 && d3 <= 9 && d2 <= 9 && d1 <= 9;
+        const bcdStr = bcdValid ? `${d5}${d4}${d3}${d2}${d1}` : 'N/A (non-BCD)';
+
+        out.className = oddOK ? 'readout-box ok' : 'readout-box';
+        out.innerHTML = `
+            <div class="a429-bits-strip tabular">
+                <span class="a429-seg is-par" title="Bit 32 Parity">P:${parityBit}</span>
+                <span class="a429-seg is-ssm" title="Bits 31-30 SSM">SSM:${ssmBin}</span>
+                <span class="a429-seg is-data" title="Bits 29-11 Data (19b)">${dataBin}</span>
+                <span class="a429-seg is-sdi" title="Bits 10-9 SDI">SDI:${sdiBin}</span>
+                <span class="a429-seg is-lbl" title="Bits 8-1 Label">${lblBin}</span>
+            </div>
+            <div class="readout-sub tabular" style="margin-top:8px; line-height:1.55;">
+                <div>
+                    <strong>LABEL (Oct):</strong> <strong class="text-warn" style="font-size:14px;">${lblOct}</strong>
+                    ${known ? `<span class="badge badge-ok">${esc(known.type)}</span> <strong>${esc(known.name)}</strong>` : `<span class="dim">(${L('alt', 'alt', 'alt')}: ${altLblOct})</span>`}
+                </div>
+                <div>
+                    <strong>PARITY (Bit 32):</strong> <strong class="${oddOK ? 'text-ok' : 'text-crit'}">${parityBit} · ${oddOK ? L('ODD OK', 'ODD OK', 'IMPAR OK') : L('PARITY ERR (EVEN!)', 'PARITY ERR (EVEN!)', 'ERROR PARIDAD (PAR!)')}</strong> (${ones} ${L('bit a 1', 'set bits', 'bits en 1')})
+                    · <strong>SDI:</strong> <code>${sdiBin}</code> (${sdi})
+                </div>
+                <div><strong>SSM:</strong> <code>${ssmBin}</code> · BNR: <strong>${ssmBNR}</strong> · BCD: <span class="dim">${ssmBCD}</span></div>
+                <div><strong>DATA (19-bit):</strong> <code>0x${data19.toString(16).toUpperCase().padStart(5, '0')}</code> · BNR: <strong>${bnrSigned}</strong> · BCD: <strong>${bcdStr}</strong></div>
+            </div>
+        `;
+    };
+
+    document.getElementById('a429-hex')?.addEventListener('input', decodeA429);
+    document.querySelectorAll('[data-a429-ord]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.arincBitOrder = btn.dataset.a429Ord;
+            document.querySelectorAll('[data-a429-ord]').forEach(b => b.classList.toggle('active', b === btn));
+            decodeA429();
+        });
+    });
+    document.querySelectorAll('[data-a429-sample]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const el = document.getElementById('a429-hex');
+            if (el) el.value = btn.dataset.a429Sample;
+            state.arincBitOrder = 'bus';
+            document.querySelectorAll('[data-a429-ord]').forEach(b => b.classList.toggle('active', b.dataset.a429Ord === 'bus'));
+            decodeA429();
+        });
+    });
+
+    // 2. 3-Phase 115/200V 400Hz AC Power
+    const calcAC3 = () => {
+        const vll = parseFloat(document.getElementById('ac3-vll')?.value);
+        const amp = parseFloat(document.getElementById('ac3-amp')?.value);
+        const pf = parseFloat(document.getElementById('ac3-pf')?.value);
+        const out = document.getElementById('ac3-out');
+        if (!out) return;
+
+        if (!Number.isFinite(vll) || vll <= 0 || !Number.isFinite(amp) || amp < 0 || !Number.isFinite(pf) || pf <= 0 || pf > 1) {
+            out.innerHTML = `<div class="readout-sub">${L('Inserisci V > 0, A ≥ 0 e cos φ tra 0.1 e 1.', 'Enter V > 0, A ≥ 0, and PF between 0.1 and 1.', 'Introduce V > 0, A ≥ 0 y cos φ entre 0.1 y 1.')}</div>`;
+            return;
+        }
+
+        const sqrt3 = Math.sqrt(3);
+        const vln = vll / sqrt3;
+        const sKva = (sqrt3 * vll * amp) / 1000;
+        const pKw = sKva * pf;
+        const qKvar = sKva * Math.sqrt(Math.max(0, 1 - pf * pf));
+
+        out.innerHTML = `
+            <div class="readout-sub tabular" style="line-height:1.55;">
+                <div><strong>${L('Apparente', 'Apparent', 'Aparente')} (S):</strong> <strong class="text-ok" style="font-size:13.5px;">${fmt(sKva, 2)} kVA</strong> · <strong>${L('Attiva', 'Real', 'Activa')} (P):</strong> <strong class="text-label">${fmt(pKw, 2)} kW</strong></div>
+                <div><strong>${L('Reattiva', 'Reactive', 'Reactiva')} (Q):</strong> ${fmt(qKvar, 2)} kVAR · <strong>V<sub>L-N</sub>:</strong> ${fmt(vln, 1)} V</div>
+            </div>
+        `;
+    };
+    ['ac3-vll', 'ac3-amp', 'ac3-pf'].forEach(id => document.getElementById(id)?.addEventListener('input', calcAC3));
+
+    // 3. RF / Coax VSWR <-> Return Loss
+    const renderVSWR = (vswr) => {
+        const out = document.getElementById('rf-vswr-out');
+        if (!out) return;
+        if (!Number.isFinite(vswr) || vswr < 1) {
+            out.className = 'readout-box crit';
+            out.innerHTML = `<div class="readout-sub text-crit">VSWR ≥ 1.00</div>`;
+            return;
+        }
+        const gamma = (vswr - 1) / (vswr + 1);
+        const rl = gamma > 0 ? -20 * Math.log10(gamma) : 99.9;
+        const refPct = gamma * gamma * 100;
+        const fwdPct = 100 - refPct;
+
+        let badgeCls = 'text-ok';
+        let badgeTxt = L('OTTIMO (≤ 1.5:1)', 'EXCELLENT (≤ 1.5:1)', 'EXCELENTE (≤ 1.5:1)');
+        out.className = 'readout-box ok';
+        if (vswr > 2.0) {
+            out.className = 'readout-box crit';
+            badgeCls = 'text-crit';
+            badgeTxt = L('ALTO · VERIFICA COAX / ANTENNA (> 2.0:1)', 'HIGH · CHECK COAX / ANTENNA (> 2.0:1)', 'ALTO · REVISAR COAX / ANTENA (> 2.0:1)');
+        } else if (vswr > 1.5) {
+            out.className = 'readout-box';
+            badgeCls = 'text-warn';
+            badgeTxt = L('ACCETTABILE (1.5–2.0:1)', 'ACCEPTABLE (1.5–2.0:1)', 'ACEPTABLE (1.5–2.0:1)');
+        }
+
+        out.innerHTML = `
+            <div class="readout-sub tabular" style="line-height:1.55;">
+                <div><strong>VSWR ${fmt(vswr, 2)}:1</strong> · RL: <strong>${rl >= 99 ? '∞' : `${fmt(rl, 2)} dB`}</strong> · <strong class="${badgeCls}">${badgeTxt}</strong></div>
+                <div>${L('Potenza trasmessa', 'Transmitted power', 'Potencia transmitida')}: <strong class="text-ok">${fmt(fwdPct, 1)}%</strong> · ${L('Riflessa', 'Reflected', 'Reflejada')}: <strong class="${refPct > 11 ? 'text-crit' : 'text-warn'}">${fmt(refPct, 1)}%</strong> (|Γ|=${fmt(gamma, 3)})</div>
+            </div>
+        `;
+    };
+
+    const vswrEl = document.getElementById('rf-vswr');
+    const rlEl = document.getElementById('rf-rl');
+    vswrEl?.addEventListener('input', () => {
+        const v = parseFloat(vswrEl.value);
+        if (Number.isFinite(v) && v >= 1) {
+            const g = (v - 1) / (v + 1);
+            if (rlEl) rlEl.value = g > 0 ? fmt(-20 * Math.log10(g), 2) : '60';
+        }
+        renderVSWR(v);
+    });
+    rlEl?.addEventListener('input', () => {
+        const rl = parseFloat(rlEl.value);
+        if (!Number.isFinite(rl) || rl <= 0) {
+            renderVSWR(NaN);
+            return;
+        }
+        const g = Math.pow(10, -rl / 20);
+        const v = g < 0.9999 ? (1 + g) / (1 - g) : 999;
+        if (vswrEl) vswrEl.value = fmt(v, 2);
+        renderVSWR(v);
+    });
+
+    decodeA429();
+    calcAC3();
+    renderVSWR(parseFloat(vswrEl?.value) || 1.5);
+}
+
+// ── 11. Air Data / Altimetry, Speed / Mach & Maintenance Acronyms ──
+function bindAirDataAndRefEvents() {
+    // 1. Baro (hPa / inHg / mmHg)
+    const updateBaro = (src) => {
+        const val = parseFloat(document.querySelector(`[data-ad-baro="${src}"]`)?.value);
+        if (!Number.isFinite(val)) return;
+        let hpa = val;
+        if (src === 'inhg') hpa = val * 33.8638866667;
+        else if (src === 'mmhg') hpa = val * 1.3332236842;
+
+        if (src !== 'hpa') document.getElementById('ad-hpa').value = fmt(hpa, 2);
+        if (src !== 'inhg') document.getElementById('ad-inhg').value = fmt(hpa / 33.8638866667, 2);
+        if (src !== 'mmhg') document.getElementById('ad-mmhg').value = fmt(hpa / 1.3332236842, 1);
+    };
+    document.querySelectorAll('[data-ad-baro]').forEach(el => {
+        el.addEventListener('input', () => updateBaro(el.dataset.adBaro));
+    });
+    document.getElementById('ad-std-btn')?.addEventListener('click', () => {
+        document.getElementById('ad-hpa').value = '1013.25';
+        updateBaro('hpa');
+    });
+
+    // 2. Altitude (ft / m / FL)
+    const updateAlt = (src) => {
+        const val = parseFloat(document.querySelector(`[data-ad-alt="${src}"]`)?.value);
+        if (!Number.isFinite(val)) return;
+        let ft = val;
+        if (src === 'm') ft = val / 0.3048;
+        else if (src === 'fl') ft = val * 100;
+
+        if (src !== 'ft') document.getElementById('ad-ft').value = fmt(ft, 0);
+        if (src !== 'm') document.getElementById('ad-m').value = fmt(ft * 0.3048, 1);
+        if (src !== 'fl') document.getElementById('ad-fl').value = fmt(ft / 100, 0);
+    };
+    document.querySelectorAll('[data-ad-alt]').forEach(el => {
+        el.addEventListener('input', () => updateAlt(el.dataset.adAlt));
+    });
+
+    // 3. Speed & Mach (exact speed of sound a = 38.967854 * sqrt(T_K) kt)
+    let lastSpdSrc = 'kt';
+    const updateSpeed = (src) => {
+        lastSpdSrc = src || lastSpdSrc;
+        const oat = parseFloat(document.getElementById('ad-oat')?.value);
+        const tK = (Number.isFinite(oat) ? oat : 15) + 273.15;
+        const sosKt = tK > 0 ? 38.967854 * Math.sqrt(tK) : 661.47;
+        const noteEl = document.getElementById('ad-sos-note');
+        if (noteEl) {
+            noteEl.textContent = `${L('Velocità del suono (a)', 'Speed of sound (a)', 'Velocidad del sonido (a)')}: ${fmt(sosKt, 1)} kt (${fmt(sosKt * 1.852, 0)} km/h) @ ${fmt(tK - 273.15, 0)} °C`;
+        }
+
+        const val = parseFloat(document.querySelector(`[data-ad-spd="${lastSpdSrc}"]`)?.value);
+        if (!Number.isFinite(val)) return;
+        let kt = val;
+        if (lastSpdSrc === 'kmh') kt = val / 1.852;
+        else if (lastSpdSrc === 'mach') kt = val * sosKt;
+
+        if (lastSpdSrc !== 'kt') document.getElementById('ad-kt').value = fmt(kt, 1);
+        if (lastSpdSrc !== 'kmh') document.getElementById('ad-kmh').value = fmt(kt * 1.852, 1);
+        if (lastSpdSrc !== 'mach') document.getElementById('ad-mach').value = fmt(kt / sosKt, 3);
+    };
+    document.querySelectorAll('[data-ad-spd]').forEach(el => {
+        el.addEventListener('input', () => updateSpeed(el.dataset.adSpd));
+    });
+    document.getElementById('ad-oat')?.addEventListener('input', () => updateSpeed(lastSpdSrc));
+
+    // 4. Searchable Acronyms Glossary
+    const renderAcronyms = () => {
+        const tbody = document.getElementById('ad-acro-tbody');
+        const cntEl = document.getElementById('ad-acro-count');
+        if (!tbody) return;
+        const q = (state.acronymQuery || '').trim().toLowerCase();
+        const rows = q
+            ? AVIATION_ACRONYMS.filter(a => `${a.code} ${a.full} ${a.cat}`.toLowerCase().includes(q))
+            : AVIATION_ACRONYMS;
+        if (cntEl) cntEl.textContent = `${rows.length}/${AVIATION_ACRONYMS.length} ${L('VOCI', 'ENTRIES', 'ENTRADAS')}`;
+        if (rows.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="3" class="dim" style="text-align:center; padding:14px;">${L('Nessun acronimo trovato.', 'No matching acronym.', 'Ningún acrónimo encontrado.')}</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = rows.map(a => `
+            <tr>
+                <td class="mono text-warn"><strong>${esc(a.code)}</strong></td>
+                <td><span class="badge badge-dim">${esc(a.cat)}</span></td>
+                <td>${esc(a.full)}</td>
+            </tr>
+        `).join('');
+    };
+    const acroInput = document.getElementById('ad-acro-search');
+    if (acroInput) {
+        acroInput.value = state.acronymQuery;
+        acroInput.addEventListener('input', () => {
+            state.acronymQuery = acroInput.value;
+            renderAcronyms();
+        });
+    }
+
+    updateBaro('hpa');
+    updateAlt('ft');
+    updateSpeed('kt');
+    renderAcronyms();
 }
