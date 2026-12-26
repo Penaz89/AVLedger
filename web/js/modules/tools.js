@@ -9,8 +9,10 @@ const M39029_LABEL_ES = {
     '12': 'Amarillo / Blanco',
 };
 
+const RAMP_TIMERS_STORAGE_KEY = 'avledger_ramp_timers_v1';
+
 const state = {
-    activeTab: 'torque', // 'torque' | 'conv' | 'tires' | 'hardware' | 'avionics'
+    activeTab: 'torque', // 'torque' | 'conv' | 'tires' | 'hardware' | 'avionics' | 'timers' | 'mix'
     fuelDensity: 0.80,
     n2Unit: 'psi',
     n2LoadMode: 'same', // 'same' | 'to_loaded' | 'to_unloaded'
@@ -19,6 +21,11 @@ const state = {
     boltQuery: '',
     ohmHistory: ['v', 'i'],
     wireReturn: '2wire', // '2wire' | 'ground'
+    rampTimers: [],
+    rampTimerInterval: null,
+    rampSoundEnabled: true,
+    mixMode: 'total', // 'total' | 'from_base'
+    mixUnit: 'g', // 'g' | 'oz'
 };
 
 const TORQUE_TO_NM = {
@@ -67,11 +74,16 @@ function fmt(val, digits = 2) {
     return fixed.replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
 }
 
-export function destroyTools() {}
+export function destroyTools() {
+    if (state.rampTimerInterval) {
+        clearInterval(state.rampTimerInterval);
+        state.rampTimerInterval = null;
+    }
+}
 
 export function renderTools(root, _ctx, params = {}) {
     destroyTools();
-    if (params && ['torque', 'conv', 'tires', 'hardware', 'avionics'].includes(params.tab)) {
+    if (params && ['torque', 'conv', 'tires', 'hardware', 'avionics', 'timers', 'mix'].includes(params.tab)) {
         state.activeTab = params.tab;
     }
 
@@ -79,7 +91,7 @@ export function renderTools(root, _ctx, params = {}) {
         <div class="header-bar">
             <div>
                 <div class="header-title">UTILITIES</div>
-                <div class="header-sub">${L('CALCOLATORI DA RAMPA AME · TORQUE · CONVERTER · N₂ · HARDWARE · AVIONICS', 'AME FIELD CALCULATORS · TORQUE · CONVERTERS · N₂ · HARDWARE · AVIONICS', 'CALCULADORAS DE LÍNEA TMA/AME · TORQUE · CONVERSORES · N₂ · HARDWARE · AVIONICS')}</div>
+                <div class="header-sub">${L('CALCOLATORI DA RAMPA AME · TORQUE · CONVERTER · N₂ · HARDWARE · AVIONICS · TIMERS · MIX', 'AME FIELD CALCULATORS · TORQUE · CONVERTERS · N₂ · HARDWARE · AVIONICS · TIMERS · MIX', 'CALCULADORAS DE LÍNEA TMA/AME · TORQUE · CONVERSORES · N₂ · HARDWARE · AVIONICS · TIMERS · MIX')}</div>
             </div>
         </div>
 
@@ -89,6 +101,11 @@ export function renderTools(root, _ctx, params = {}) {
             <button type="button" class="subtab-btn" data-tool-tab="tires"><span>◎ TIRES / N₂</span></button>
             <button type="button" class="subtab-btn" data-tool-tab="hardware"><span>🔩 HARDWARE &amp; DRILL</span></button>
             <button type="button" class="subtab-btn" data-tool-tab="avionics"><span>⚡ AVIONICS / ELEC</span></button>
+            <button type="button" class="subtab-btn" data-tool-tab="timers">
+                <span>⏱ ${L('TIMERS & LEAK', 'TIMERS & LEAK', 'TIMERS Y FUGAS')}</span>
+                <span class="subtab-count hidden" id="tool-tab-timers-badge" style="color:var(--ok); border-color:rgba(56,217,74,0.5);">0</span>
+            </button>
+            <button type="button" class="subtab-btn" data-tool-tab="mix"><span>🧪 ${L('SEALANT / MIX', 'SEALANT / MIX', 'SELLANTE / MIX')}</span></button>
         </div>
 
         <!-- TAB 1: TORQUE & CROWFOOT -->
@@ -462,11 +479,11 @@ export function renderTools(root, _ctx, params = {}) {
                 </div>
 
                 <div class="field-group" style="margin-top:10px;">
-                    <label class="field-label">${L('STATO CARICO PNEUMATICO (LOADED ↔ UNLOADED ±4%)', 'TIRE LOAD STATE (LOADED ↔ UNLOADED ±4%)', 'ESTADO DE CARGA NEUMÁTICO (CARGADO ↔ DESCARGADO ±4%)')}</label>
+                    <label class="field-label">${L('STATO CARICO PNEUMATICO (LOADED ↔ UNLOADED ±4%)', 'TIRE LOAD STATE (LOADED ↔ UNLOADED ±4%)', 'ESTADO DE CARGA NEUMÁTICO (LOADED ↔ UNLOADED ±4%)')}</label>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
                         <button type="button" class="toggle-btn active" data-n2-load="same">${L('STESSO STATO (×1.00)', 'SAME STATE (×1.00)', 'MISMO ESTADO (×1.00)')}</button>
-                        <button type="button" class="toggle-btn" data-n2-load="to_loaded">${L('AMM UNLOADED → SU A/C (+4%)', 'AMM UNLOADED → ON A/C (+4%)', 'AMM DESCARGADO → EN A/C (+4%)')}</button>
-                        <button type="button" class="toggle-btn" data-n2-load="to_unloaded">${L('AMM LOADED → SHOP / JACKED (−4%)', 'AMM LOADED → SHOP / JACKED (−4%)', 'AMM CARGADO → TALLER / GATOS (−4%)')}</button>
+                        <button type="button" class="toggle-btn" data-n2-load="to_loaded">UNLOADED → LOADED (+4%)</button>
+                        <button type="button" class="toggle-btn" data-n2-load="to_unloaded">LOADED → UNLOADED (−4%)</button>
                     </div>
                 </div>
 
@@ -852,6 +869,246 @@ export function renderTools(root, _ctx, params = {}) {
                 </div>
             </div>
         </div>
+
+        <!-- TAB 6: RAMP MULTI-TIMERS & PRESSURE DECAY / LEAK CHECK -->
+        <div id="tool-pane-timers" class="hidden">
+            <div class="tools-grid-2">
+                <!-- Left: Persistent Multi-Timer da Rampa -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('MULTI-TIMER DA RAMPA (PERSISTENTI)', 'RAMP MULTI-TIMERS (PERSISTENT)', 'MULTITEMPORIZADOR DE LÍNEA (PERSISTENTE)')}</span>
+                        <button type="button" class="btn-ghost btn-sm" id="tm-sound-btn" title="${L('Attiva/disattiva avviso acustico', 'Toggle alert beep', 'Activar/desactivar sonido')}">🔔 BEEP ON</button>
+                    </div>
+
+                    <div class="dim-small" style="margin-bottom:8px;">
+                        ${L('Preset rapidi 1-tap (continuano a scorrere anche cambiando modulo o bloccando lo schermo):', '1-tap quick presets (keep running across module switches or screen lock):', 'Presets rápidos 1-tap (siguen activos al cambiar de módulo o bloquear pantalla):')}
+                    </div>
+
+                    <div class="ramp-presets-grid">
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="engrun">🔥 ENG RUN (5m)</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="oil">🛢 ${L('Oil Check (5→30m)', 'Oil Check (5→30m)', 'Aceite Motor (5→30m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="sump">⛽ ${L('Fuel Settle (15m)', 'Fuel Settle (15m)', 'Drenaje Fuel (15m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="leak">💨 ${L('Leak Check (10m)', 'Leak Check (10m)', 'Prueba Fugas (10m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="sealant">🧪 ${L('Sealant B-1/2 (30m)', 'Sealant B-1/2 (30m)', 'Sellante B-1/2 (30m)')}</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-tm-preset="cool">🌡 ${L('Brake/Tire Cool (20m)', 'Brake/Tire Cool (20m)', 'Enfriamiento (20m)')}</button>
+                    </div>
+
+                    <form id="tm-custom-form" class="ramp-custom-form">
+                        <div class="field-group" style="flex:2; min-width:140px;">
+                            <label class="field-label" for="tm-label">${L('ETICHETTA TIMER', 'TIMER LABEL', 'ETIQUETA')}</label>
+                            <input type="text" id="tm-label" class="field-input" placeholder="${L('es. ENG #1 Oil / MLG Leak', 'e.g. ENG #1 Oil / MLG Leak', 'ej. ENG #1 Aceite / Fuga MLG')}" maxlength="48">
+                        </div>
+                        <div class="field-group" style="width:92px;">
+                            <label class="field-label" for="tm-mins">${L('MINUTI', 'MINUTES', 'MINUTOS')}</label>
+                            <input type="number" id="tm-mins" class="field-input" min="1" max="1440" step="1" value="10" required>
+                        </div>
+                        <div class="field-group" style="width:108px;">
+                            <label class="field-label" for="tm-win" title="${L('Opzionale: durata finestra aperta dopo il countdown (es. 25 min per Oil Check 5→30m)', 'Optional: open window duration after countdown (e.g. 25 min for 5→30m Oil Check)', 'Opcional: duración de ventana abierta tras la espera (ej. 25 min para 5→30m)')}">${L('FINESTRA (m)', 'WINDOW (m)', 'VENTANA (m)')}</label>
+                            <input type="number" id="tm-win" class="field-input" min="0" max="1440" step="1" value="0" placeholder="0">
+                        </div>
+                        <button type="submit" class="btn-primary btn-sm" style="align-self:flex-end; height:34px;">+ START</button>
+                    </form>
+
+                    <div id="tm-active-list" class="ramp-timer-list"></div>
+                </div>
+
+                <!-- Right: Pressure Decay / Leak Rate Calculator -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('LEAK CHECK · PRESSURE DECAY RATE', 'LEAK CHECK · PRESSURE DECAY RATE', 'PRUEBA DE FUGAS · TASA DE CAÍDA')}</span>
+                        <span class="dim-small">ΔP / min · Pitot-Static</span>
+                    </div>
+
+                    <div class="form-grid-3">
+                        <div class="field-group">
+                            <label class="field-label" for="lk-unit">${L('UNITÀ', 'UNIT', 'UNIDAD')}</label>
+                            <select id="lk-unit" class="field-select">
+                                <option value="psi" selected>PSI</option>
+                                <option value="bar">bar</option>
+                                <option value="hpa">hPa / mbar</option>
+                                <option value="inhg">inHg</option>
+                                <option value="ft">ft (Pitot-Static)</option>
+                            </select>
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="lk-p1">${L('LETTURA INIZIALE (P₁)', 'START READING (P₁)', 'LECTURA INICIAL (P₁)')}</label>
+                            <input type="number" id="lk-p1" class="field-input" step="any" value="200">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="lk-p2">${L('LETTURA FINALE (P₂)', 'END READING (P₂)', 'LECTURA FINAL (P₂)')}</label>
+                            <input type="number" id="lk-p2" class="field-input" step="any" value="198.5">
+                        </div>
+                    </div>
+
+                    <div class="form-grid-2" style="margin-top:10px;">
+                        <div class="field-group">
+                            <label class="field-label" for="lk-mins">${L('TEMPO TRASCORSO (MINUTI)', 'ELAPSED TIME (MINUTES)', 'TIEMPO TRANSCURRIDO (MIN)')}</label>
+                            <input type="number" id="lk-mins" class="field-input" step="any" min="0.1" value="10">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="lk-limit">${L('LIMITE MAX AMM / MIN (OPZ.)', 'AMM MAX LIMIT / MIN (OPT.)', 'LÍMITE MÁX. AMM / MIN (OPC.)')}</label>
+                            <input type="number" id="lk-limit" class="field-input" step="any" min="0" placeholder="${L('es. 0.5 o 100 ft/min', 'e.g. 0.5 or 100 ft/min', 'ej. 0.5 o 100 ft/min')}">
+                        </div>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-top:8px;">
+                        <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                            <button type="button" class="toggle-btn" data-lk-min="1">1m</button>
+                            <button type="button" class="toggle-btn" data-lk-min="5">5m</button>
+                            <button type="button" class="toggle-btn active" data-lk-min="10">10m</button>
+                            <button type="button" class="toggle-btn" data-lk-min="15">15m</button>
+                            <button type="button" class="toggle-btn" data-lk-min="30">30m</button>
+                        </div>
+                        <button type="button" class="btn-ghost btn-sm" id="lk-spawn-timer-btn">⏱ ${L('AVVIA TIMER', 'START TIMER', 'INICIAR TIMER')}</button>
+                    </div>
+
+                    <div class="readout-box ok" id="lk-result-box" style="margin-top:12px;">
+                        <div class="readout-label">${L('TASSO DI PERDITA CALCOLATO', 'CALCULATED LEAK / DECAY RATE', 'TASA DE FUGA CALCULADA')}</div>
+                        <div class="readout-big" id="lk-rate-val" style="color:var(--ok);">—</div>
+                        <div class="readout-sub" id="lk-rate-sub">—</div>
+                    </div>
+
+                    <div class="disclaimer-note">
+                        ${L(
+                            'Utile per prove di tenuta pneumatiche, idrauliche, serbatoi, ossigeno e Pitot-Static (ft/min). I limiti ammissibili dipendono sempre dal sistema e dal capitolo AMM applicabile.',
+                            'Supports pneumatic, hydraulic, fuel tank, oxygen, and Pitot-Static (ft/min) leak checks. Allowable leak limits always depend on the applicable aircraft AMM chapter.',
+                            'Útil para pruebas de estanqueidad neumáticas, hidráulicas, depósitos, oxígeno y Pitot-Static (ft/min). Los límites admisibles dependen siempre del capítulo AMM aplicable.'
+                        )}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 7: 2-PART SEALANT / EPOXY MIXING CALCULATOR -->
+        <div id="tool-pane-mix" class="hidden">
+            <div class="tools-grid-2">
+                <!-- Left: 2-Part Weight Ratio Calculator -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('MISCELA SEALANT & EPOXY 2-PART (A PESO)', '2-PART SEALANT & EPOXY MIX (BY WEIGHT)', 'MEZCLA SELLANTE Y EPOXI 2-PART (EN PESO)')}</span>
+                        <span class="dim-small">PRC · Pro-Seal · Epoxy</span>
+                    </div>
+
+                    <div class="field-group" style="margin-bottom:10px;">
+                        <label class="field-label">${L('RAPPORTI STANDARD (BASE : CATALIZZATORE)', 'COMMON RATIOS (BASE : ACCELERATOR)', 'PROPORCIONES HABITUALES (BASE : CATALIZADOR)')}</label>
+                        <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                            <button type="button" class="toggle-btn active" data-mix-preset="100:10">100:10</button>
+                            <button type="button" class="toggle-btn" data-mix-preset="100:12">100:12</button>
+                            <button type="button" class="toggle-btn" data-mix-preset="100:15">100:15</button>
+                            <button type="button" class="toggle-btn" data-mix-preset="100:18">100:18</button>
+                            <button type="button" class="toggle-btn" data-mix-preset="100:20">100:20 (5:1)</button>
+                            <button type="button" class="toggle-btn" data-mix-preset="100:50">100:50 (2:1)</button>
+                            <button type="button" class="toggle-btn" data-mix-preset="100:100">1:1</button>
+                        </div>
+                    </div>
+
+                    <div class="form-grid-3">
+                        <div class="field-group">
+                            <label class="field-label" for="mx-ra">${L('PARTI BASE (A)', 'BASE PARTS (A)', 'PARTES BASE (A)')}</label>
+                            <input type="number" id="mx-ra" class="field-input" step="any" min="0.1" value="100">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="mx-rb">${L('PARTI CATALIZ. (B)', 'CATALYST PARTS (B)', 'PARTES CATALIZ. (B)')}</label>
+                            <input type="number" id="mx-rb" class="field-input" step="any" min="0.1" value="10">
+                        </div>
+                        <div class="field-group">
+                            <label class="field-label" for="mx-unit">${L('UNITÀ BILANCIA', 'SCALE UNIT', 'UNIDAD BÁSCULA')}</label>
+                            <select id="mx-unit" class="field-select">
+                                <option value="g" selected>g (${L('grammi', 'grams', 'gramos')})</option>
+                                <option value="oz">oz (${L('once', 'ounces', 'onzas')})</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="field-group" style="margin-top:10px;">
+                        <label class="field-label">${L('MODALITÀ BILANCIA', 'SCALE MODE', 'MODO DE BÁSCULA')}</label>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <button type="button" class="toggle-btn active" data-mix-mode="total">${L('PESO TOTALE TARGET (A + B)', 'TARGET TOTAL WEIGHT (A + B)', 'PESO TOTAL OBJETIVO (A + B)')}</button>
+                            <button type="button" class="toggle-btn" data-mix-mode="from_base">${L('BASE (A) GIÀ VERSATA', 'BASE (A) ALREADY POURED', 'BASE (A) YA VERTIDA')}</button>
+                        </div>
+                    </div>
+
+                    <div class="field-group" style="margin-top:10px;">
+                        <label class="field-label" for="mx-qty" id="mx-qty-label">${L('PESO TOTALE DESIDERATO (g)', 'TARGET TOTAL WEIGHT (g)', 'PESO TOTAL DESEADO (g)')}</label>
+                        <input type="number" id="mx-qty" class="field-input" step="any" min="0" value="55">
+                    </div>
+
+                    <div class="readout-box ok" id="mx-result-box" style="margin-top:12px;"></div>
+
+                    <div class="disclaimer-note">
+                        ${L(
+                            'Controllare sempre il rapporto esatto (a peso vs a volume), la data di scadenza del lotto e la scheda tecnica (TDS / AMM / SRM) prima di miscelare. Temperatura e umidità elevate accelerano l\'indurimento.',
+                            'Always verify the exact mix ratio (by weight vs by volume), shelf life / batch expiry, and product TDS / AMM / SRM before mixing. Higher temperature and humidity shorten application life.',
+                            'Verifica siempre la proporción exacta (en peso frente a volumen), la caducidad del lote y la ficha técnica (TDS / AMM / SRM) antes de mezclar. Mayor temperatura y humedad aceleran el curado.'
+                        )}
+                    </div>
+                </div>
+
+                <!-- Right: Sealant Classes & Quick Work-Life Timers -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <span class="panel-label">${L('CLASSI SEALANT AERONAUTICI (A / B / C)', 'AIRCRAFT SEALANT CLASSES (A / B / C)', 'CLASES DE SELLANTE AERONÁUTICO (A / B / C)')}</span>
+                        <span class="dim-small">25 °C · 50% RH REF</span>
+                    </div>
+
+                    <div class="table-scroll">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>${L('CLASSE', 'CLASS', 'CLASE')}</th>
+                                    <th>${L('APPLICAZIONE', 'APPLICATION', 'APLICACIÓN')}</th>
+                                    <th>${L('USO TIPICO', 'TYPICAL USE', 'USO TÍPICO')}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="mono text-label"><strong>Class A</strong></td>
+                                    <td>${L('Pennello (fluido)', 'Brushable (low visc.)', 'Brocha (baja visc.)')}</td>
+                                    <td>${L('Overcoat rivetti, protezione corrosione', 'Fastener overcoating, corrosion protection', 'Recubrimiento remaches, protección corrosión')}</td>
+                                </tr>
+                                <tr>
+                                    <td class="mono text-warn"><strong>Class B</strong></td>
+                                    <td>${L('Spatola / Pistola (pasta)', 'Extrusion / Spatula', 'Espátula / Pistola')}</td>
+                                    <td>${L('Fillet sealing, sigillatura serbatoi e pannelli', 'Fillet sealing, fuel tanks, aerodynamic fairing', 'Cordones, sellado de tanques y paneles')}</td>
+                                </tr>
+                                <tr>
+                                    <td class="mono text-ok"><strong>Class C</strong></td>
+                                    <td>${L('Rullo / Pennello (interposto)', 'Faying surface (med. visc.)', 'Superficies de contacto')}</td>
+                                    <td>${L('Faying surface tra lamiere prima del rivettamento', 'Faying surface sealing between mating skins', 'Sellado entre chapas antes del remachado')}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="field-label" style="margin-top:14px; margin-bottom:6px;">${L('SUFFISSO NUMERICO · WORK-LIFE NOMINALE (AVVIA TIMER)', 'NUMERIC SUFFIX · NOMINAL APPLICATION LIFE (START TIMER)', 'SUFIJO NUMÉRICO · VIDA DE APLICACIÓN (INICIAR TIMER)')}</div>
+                    <div class="ramp-presets-grid">
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="30" data-mix-tlabel="Sealant B-1/2">⏱ B-1/2 · 30 min</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="60" data-mix-tlabel="Sealant B-1">⏱ B-1 · 1 h</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="120" data-mix-tlabel="Sealant B-2">⏱ B-2 · 2 h</button>
+                        <button type="button" class="btn-ghost btn-sm ramp-preset-btn" data-mix-timer="240" data-mix-tlabel="Sealant B-4">⏱ B-4 · 4 h</button>
+                    </div>
+
+                    <div class="bus-cheat-strip" style="margin-top:12px;">
+                        <div class="bus-cheat-item">
+                            <span class="badge">PR-1422 / PS-890</span>
+                            <span>${L('Serbatoi carburante (tip. 100:10)', 'Fuel tank sealant (typ. 100:10)', 'Sellante tanques (típ. 100:10)')}</span>
+                        </div>
+                        <div class="bus-cheat-item">
+                            <span class="badge">PR-1425</span>
+                            <span>${L('Windshield / finestrini (tip. 100:12)', 'Windshield / canopy (typ. 100:12)', 'Parabrisas / ventanas (típ. 100:12)')}</span>
+                        </div>
+                        <div class="bus-cheat-item">
+                            <span class="badge badge-warn">PR-1776</span>
+                            <span>${L('Low-weight fuel tank (tip. 100:12)', 'Low-weight fuel tank (typ. 100:12)', 'Bajo peso tanques (típ. 100:12)')}</span>
+                        </div>
+                        <div class="bus-cheat-item">
+                            <span class="badge badge-ok">TARE</span>
+                            <span>${L('Usa la lettura cumulativa (A → A+B) direttamente sulla bilancia', 'Use the cumulative readout (A → A+B) directly on your scale', 'Usa la lectura acumulada (A → A+B) directamente en la báscula')}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     `;
 
     bindTabEvents(root);
@@ -860,6 +1117,8 @@ export function renderTools(root, _ctx, params = {}) {
     bindN2Events();
     bindHardwareEvents();
     bindAvionicsEvents();
+    bindRampTimersAndLeakEvents();
+    bindSealantMixEvents();
 
     applyActiveTab();
 }
@@ -868,7 +1127,7 @@ function applyActiveTab() {
     document.querySelectorAll('[data-tool-tab]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.toolTab === state.activeTab);
     });
-    ['torque', 'conv', 'tires', 'hardware', 'avionics'].forEach(id => {
+    ['torque', 'conv', 'tires', 'hardware', 'avionics', 'timers', 'mix'].forEach(id => {
         document.getElementById(`tool-pane-${id}`)?.classList.toggle('hidden', id !== state.activeTab);
     });
 }
@@ -1608,4 +1867,532 @@ function bindAvionicsEvents() {
 
     calcDrop();
     solveOhm();
+}
+
+// ── 7. Persistent Ramp Multi-Timers & Pressure Decay / Leak Rate ──
+function loadRampTimers() {
+    try {
+        const raw = localStorage.getItem(RAMP_TIMERS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch {
+        return [];
+    }
+}
+
+function saveRampTimers() {
+    try {
+        localStorage.setItem(RAMP_TIMERS_STORAGE_KEY, JSON.stringify(state.rampTimers));
+    } catch {
+        // ignore storage restrictions
+    }
+}
+
+function playRampBeep(kind = 'done') {
+    if (!state.rampSoundEnabled) return;
+    try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const freqs = kind === 'window' ? [660, 880] : [880, 880, 1046];
+        freqs.forEach((f, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = f;
+            gain.gain.value = 0.08;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            const t0 = ctx.currentTime + idx * 0.16;
+            osc.start(t0);
+            osc.stop(t0 + 0.11);
+        });
+        setTimeout(() => ctx.close().catch(() => {}), 800);
+    } catch {
+        // ignore autoplay restrictions
+    }
+}
+
+function formatTimerClock(totalSec) {
+    const s = Math.max(0, Math.ceil(totalSec));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    const p = (n) => String(n).padStart(2, '0');
+    return hrs > 0 ? `${p(hrs)}:${p(mins)}:${p(secs)}` : `${p(mins)}:${p(secs)}`;
+}
+
+function formatUTCHMS(ms) {
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return '—';
+    const p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} Z`;
+}
+
+function computeTimerState(tm, now) {
+    const elapsedMs = tm.paused ? (tm.elapsedMs || 0) : ((tm.elapsedMs || 0) + Math.max(0, now - tm.resumedAt));
+    const waitMs = (tm.waitSec || 0) * 1000;
+    const winMs = (tm.windowSec || 0) * 1000;
+    const totalMs = waitMs + winMs;
+
+    if (winMs > 0) {
+        if (elapsedMs < waitMs) {
+            return {
+                phase: 'waiting',
+                remainingSec: (waitMs - elapsedMs) / 1000,
+                pct: waitMs > 0 ? Math.min(100, (elapsedMs / waitMs) * 100) : 100,
+                done: false,
+            };
+        }
+        if (elapsedMs < totalMs) {
+            return {
+                phase: 'window_open',
+                remainingSec: (totalMs - elapsedMs) / 1000,
+                pct: Math.min(100, ((elapsedMs - waitMs) / winMs) * 100),
+                done: false,
+            };
+        }
+        return {
+            phase: 'expired',
+            remainingSec: 0,
+            pct: 100,
+            done: true,
+        };
+    }
+
+    if (elapsedMs < waitMs) {
+        return {
+            phase: 'running',
+            remainingSec: (waitMs - elapsedMs) / 1000,
+            pct: waitMs > 0 ? Math.min(100, (elapsedMs / waitMs) * 100) : 100,
+            done: false,
+        };
+    }
+    return {
+        phase: 'done',
+        remainingSec: 0,
+        pct: 100,
+        done: true,
+    };
+}
+
+function spawnRampTimer(label, waitMin, windowMin = 0) {
+    const now = Date.now();
+    const tm = {
+        id: `tm_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        label: String(label || 'Timer').trim().slice(0, 48),
+        waitSec: Math.max(1, Math.round(waitMin * 60)),
+        windowSec: Math.max(0, Math.round(windowMin * 60)),
+        startedAt: now,
+        resumedAt: now,
+        elapsedMs: 0,
+        paused: false,
+        notifiedWin: false,
+        notifiedEnd: false,
+    };
+    state.rampTimers.unshift(tm);
+    if (state.rampTimers.length > 12) state.rampTimers.pop();
+    saveRampTimers();
+    renderRampTimersList();
+}
+
+function renderRampTimersList() {
+    const container = document.getElementById('tm-active-list');
+    const badge = document.getElementById('tool-tab-timers-badge');
+    const now = Date.now();
+    let changed = false;
+    let activeCount = 0;
+
+    state.rampTimers.forEach(tm => {
+        const st = computeTimerState(tm, now);
+        if (!st.done) activeCount++;
+        if (st.phase === 'window_open' && !tm.notifiedWin) {
+            tm.notifiedWin = true;
+            changed = true;
+            playRampBeep('window');
+            toast(`✓ ${tm.label}: ${L('FINESTRA APERTA ORA!', 'WINDOW OPEN NOW!', '¡VENTANA ABIERTA AHORA!')}`, 'ok');
+        }
+        if ((st.phase === 'done' || st.phase === 'expired') && !tm.notifiedEnd) {
+            tm.notifiedEnd = true;
+            changed = true;
+            playRampBeep('done');
+            toast(`⏱ ${tm.label}: ${st.phase === 'expired'
+                ? L('Finestra scaduta!', 'Window expired!', '¡Ventana expirada!')
+                : L('Timer completato!', 'Timer complete!', '¡Temporizador finalizado!')}`,
+            st.phase === 'expired' ? 'warn' : 'ok');
+        }
+    });
+    if (changed) saveRampTimers();
+
+    if (badge) {
+        badge.textContent = String(activeCount);
+        badge.classList.toggle('hidden', activeCount === 0);
+    }
+    if (!container) return;
+
+    if (state.rampTimers.length === 0) {
+        container.innerHTML = `<div class="empty-state" style="padding:18px 12px;">${L(
+            'Nessun timer attivo. Clicca un preset rapido qui sopra (es. Oil Check 5→30m) o crea un timer personalizzato.',
+            'No active timers. Tap a quick preset above (e.g. Oil Check 5→30m) or start a custom timer.',
+            'No hay temporizadores activos. Pulsa un preset arriba (ej. Aceite 5→30m) o crea uno personalizado.'
+        )}</div>`;
+        return;
+    }
+
+    container.innerHTML = state.rampTimers.map(tm => {
+        const st = computeTimerState(tm, now);
+        let cardCls = 'is-run';
+        let statusBadge = `<span class="badge">${L('IN CORSO', 'RUNNING', 'EN CURSO')}</span>`;
+        let barColor = 'var(--label)';
+        let phaseNote = '';
+
+        if (tm.paused && !st.done) {
+            cardCls = 'is-paused';
+            statusBadge = `<span class="badge badge-warn">⏸ ${L('PAUSA', 'PAUSED', 'PAUSA')}</span>`;
+            barColor = 'var(--warn)';
+        } else if (st.phase === 'waiting') {
+            cardCls = 'is-wait';
+            statusBadge = `<span class="badge badge-warn">${L('ATTESA FINESTRA', 'WAIT FOR WINDOW', 'ESPERA VENTANA')}</span>`;
+            barColor = 'var(--warn)';
+            phaseNote = L(
+                `Poi finestra aperta per ${Math.round(tm.windowSec / 60)} min`,
+                `Then check window open for ${Math.round(tm.windowSec / 60)} min`,
+                `Después ventana abierta durante ${Math.round(tm.windowSec / 60)} min`
+            );
+        } else if (st.phase === 'window_open') {
+            cardCls = 'is-open';
+            statusBadge = `<span class="badge badge-ok">✓ ${L('FINESTRA APERTA', 'WINDOW OPEN', 'VENTANA ABIERTA')}</span>`;
+            barColor = 'var(--ok)';
+            phaseNote = L('Esegui il controllo entro lo scadere del tempo', 'Perform check before window closes', 'Realiza el control antes de que cierre');
+        } else if (st.phase === 'done') {
+            cardCls = 'is-done';
+            statusBadge = `<span class="badge badge-ok">✓ ${L('COMPLETATO', 'COMPLETE', 'COMPLETADO')}</span>`;
+            barColor = 'var(--ok)';
+        } else if (st.phase === 'expired') {
+            cardCls = 'is-crit';
+            statusBadge = `<span class="badge badge-crit">✕ ${L('FINESTRA SCADUTA', 'WINDOW CLOSED', 'VENTANA CERRADA')}</span>`;
+            barColor = 'var(--crit)';
+        }
+
+        return `
+            <div class="ramp-timer-card ${cardCls}">
+                <div class="ramp-timer-top">
+                    <div style="min-width:0;">
+                        <div class="ramp-timer-name">${esc(tm.label)}</div>
+                        <div class="dim-small tabular">${L('Avviato', 'Started', 'Iniciado')}: ${formatUTCHMS(tm.startedAt)}${phaseNote ? ` · ${esc(phaseNote)}` : ''}</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                        ${statusBadge}
+                    </div>
+                </div>
+                <div class="ramp-timer-mid">
+                    <div class="ramp-timer-clock tabular">${formatTimerClock(st.remainingSec)}</div>
+                    <div class="ramp-timer-actions">
+                        ${!st.done ? `<button type="button" class="btn-ghost btn-sm" data-tm-toggle="${esc(tm.id)}" title="${tm.paused ? L('Riprendi', 'Resume', 'Reanudar') : L('Pausa', 'Pause', 'Pausa')}">${tm.paused ? '▶' : '⏸'}</button>` : ''}
+                        <button type="button" class="btn-ghost btn-sm" data-tm-restart="${esc(tm.id)}" title="${L('Riavvia', 'Restart', 'Reiniciar')}">↺</button>
+                        <button type="button" class="btn-icon danger" data-tm-del="${esc(tm.id)}" title="${L('Rimuovi', 'Remove', 'Eliminar')}">✕</button>
+                    </div>
+                </div>
+                <div class="ramp-timer-bar"><div class="ramp-timer-fill" style="width:${st.pct.toFixed(1)}%; background:${barColor};"></div></div>
+            </div>
+        `;
+    }).join('');
+
+    container.querySelectorAll('[data-tm-toggle]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tm = state.rampTimers.find(x => x.id === btn.dataset.tmToggle);
+            if (!tm) return;
+            const tNow = Date.now();
+            if (tm.paused) {
+                tm.paused = false;
+                tm.resumedAt = tNow;
+            } else {
+                tm.elapsedMs = (tm.elapsedMs || 0) + Math.max(0, tNow - tm.resumedAt);
+                tm.paused = true;
+            }
+            saveRampTimers();
+            renderRampTimersList();
+        });
+    });
+
+    container.querySelectorAll('[data-tm-restart]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tm = state.rampTimers.find(x => x.id === btn.dataset.tmRestart);
+            if (!tm) return;
+            const tNow = Date.now();
+            tm.startedAt = tNow;
+            tm.resumedAt = tNow;
+            tm.elapsedMs = 0;
+            tm.paused = false;
+            tm.notifiedWin = false;
+            tm.notifiedEnd = false;
+            saveRampTimers();
+            renderRampTimersList();
+        });
+    });
+
+    container.querySelectorAll('[data-tm-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.rampTimers = state.rampTimers.filter(x => x.id !== btn.dataset.tmDel);
+            saveRampTimers();
+            renderRampTimersList();
+        });
+    });
+}
+
+function bindRampTimersAndLeakEvents() {
+    state.rampTimers = loadRampTimers();
+
+    const syncSoundBtn = () => {
+        const btn = document.getElementById('tm-sound-btn');
+        if (!btn) return;
+        btn.textContent = state.rampSoundEnabled ? '🔔 BEEP ON' : '🔕 MUTE';
+    };
+    syncSoundBtn();
+    document.getElementById('tm-sound-btn')?.addEventListener('click', () => {
+        state.rampSoundEnabled = !state.rampSoundEnabled;
+        syncSoundBtn();
+        if (state.rampSoundEnabled) playRampBeep('window');
+    });
+
+    const presets = {
+        engrun: { label: 'ENG RUN (5m)', wait: 5, win: 0 },
+        oil: { label: L('Engine Oil Check (5→30m)', 'Engine Oil Check (5→30m)', 'Aceite Motor (5→30m)'), wait: 5, win: 25 },
+        sump: { label: L('Fuel Water Drain Settle', 'Fuel Water Drain Settle', 'Reposado Drenaje Fuel'), wait: 15, win: 0 },
+        leak: { label: L('Pressure Leak Check', 'Pressure Leak Check', 'Prueba de Fugas'), wait: 10, win: 0 },
+        sealant: { label: 'Sealant B-1/2 Work-Life', wait: 30, win: 0 },
+        cool: { label: L('Brake / Tire Cool-Down', 'Brake / Tire Cool-Down', 'Enfriamiento Frenos / Ruedas'), wait: 20, win: 0 },
+    };
+
+    document.querySelectorAll('[data-tm-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const p = presets[btn.dataset.tmPreset];
+            if (!p) return;
+            spawnRampTimer(p.label, p.wait, p.win);
+            toast(`⏱ ${p.label} ${L('avviato', 'started', 'iniciado')}`, 'ok');
+        });
+    });
+
+    document.getElementById('tm-custom-form')?.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const label = (document.getElementById('tm-label')?.value || '').trim() || L('Timer da rampa', 'Ramp Timer', 'Temporizador');
+        const mins = parseFloat(document.getElementById('tm-mins')?.value);
+        const win = parseFloat(document.getElementById('tm-win')?.value) || 0;
+        if (!Number.isFinite(mins) || mins <= 0) return;
+        spawnRampTimer(label, mins, Math.max(0, win));
+        const lblEl = document.getElementById('tm-label');
+        if (lblEl) lblEl.value = '';
+    });
+
+    renderRampTimersList();
+    state.rampTimerInterval = setInterval(() => {
+        if (document.getElementById('tm-active-list')) {
+            renderRampTimersList();
+        }
+    }, 1000);
+
+    // Pressure Decay / Leak Rate Calculator
+    const calcLeak = () => {
+        const unit = document.getElementById('lk-unit')?.value || 'psi';
+        const p1 = parseFloat(document.getElementById('lk-p1')?.value);
+        const p2 = parseFloat(document.getElementById('lk-p2')?.value);
+        const mins = parseFloat(document.getElementById('lk-mins')?.value);
+        const limStr = (document.getElementById('lk-limit')?.value || '').trim();
+        const lim = limStr === '' ? NaN : parseFloat(limStr);
+        const box = document.getElementById('lk-result-box');
+        const valEl = document.getElementById('lk-rate-val');
+        const subEl = document.getElementById('lk-rate-sub');
+        if (!box || !valEl || !subEl) return;
+
+        if (!Number.isFinite(p1) || !Number.isFinite(p2) || !Number.isFinite(mins) || mins <= 0) {
+            box.className = 'readout-box cyan';
+            valEl.style.color = 'var(--label)';
+            valEl.textContent = '—';
+            subEl.textContent = L('Inserisci letture e durata (> 0 min).', 'Enter readings and duration (> 0 min).', 'Introduce lecturas y duración (> 0 min).');
+            return;
+        }
+
+        const drop = p1 - p2; // positive = pressure/altitude drop (leak)
+        const rateMin = drop / mins;
+        const rateHr = rateMin * 60;
+        const pctDrop = p1 !== 0 ? (drop / Math.abs(p1)) * 100 : 0;
+        const uLbl = unit === 'psi' ? 'PSI' : (unit === 'bar' ? 'bar' : (unit === 'hpa' ? 'hPa' : (unit === 'inhg' ? 'inHg' : 'ft')));
+        const decs = unit === 'bar' || unit === 'inhg' ? 3 : (unit === 'ft' ? 1 : 2);
+
+        let equivStr = '';
+        if (unit === 'psi') equivStr = ` · ${fmt(rateMin / 14.503773773, 3)} bar/min`;
+        else if (unit === 'bar') equivStr = ` · ${fmt(rateMin * 14.503773773, 2)} PSI/min`;
+
+        let statusHtml = '';
+        if (Number.isFinite(lim) && lim >= 0) {
+            if (Math.abs(rateMin) > lim) {
+                box.className = 'readout-box crit';
+                valEl.style.color = 'var(--crit)';
+                statusHtml = ` · <strong class="text-crit">✕ ${L('FUORI LIMITE', 'EXCEEDS LIMIT', 'FUERA DE LÍMITE')} (&gt; ${fmt(lim, decs)} ${uLbl}/min)</strong>`;
+            } else {
+                box.className = 'readout-box ok';
+                valEl.style.color = 'var(--ok)';
+                statusHtml = ` · <strong class="text-ok">✓ ${L('ENTRO LIMITE', 'WITHIN LIMIT', 'DENTRO DE LÍMITE')} (≤ ${fmt(lim, decs)} ${uLbl}/min)</strong>`;
+            }
+        } else if (drop <= 0) {
+            box.className = 'readout-box ok';
+            valEl.style.color = 'var(--ok)';
+            statusHtml = ` · <strong class="text-ok">${L('NESSUNA PERDITA', 'NO DROP', 'SIN CAÍDA')}</strong>`;
+        } else {
+            box.className = 'readout-box cyan';
+            valEl.style.color = 'var(--label)';
+        }
+
+        valEl.textContent = `${fmt(rateMin, decs)} ${uLbl}/min`;
+        subEl.innerHTML = `
+            <div>${L('Caduta totale', 'Total drop', 'Caída total')}: <strong>${fmt(drop, decs)} ${uLbl}</strong> (${fmt(pctDrop, 2)}%) ${L('in', 'in', 'en')} ${fmt(mins, 1)} min${statusHtml}</div>
+            <div>${L('Proiezione oraria', 'Hourly rate', 'Tasa por hora')}: <strong>${fmt(rateHr, decs)} ${uLbl}/h</strong>${equivStr}</div>
+        `;
+    };
+
+    ['lk-unit', 'lk-p1', 'lk-p2', 'lk-mins', 'lk-limit'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', calcLeak);
+        document.getElementById(id)?.addEventListener('change', calcLeak);
+    });
+
+    document.querySelectorAll('[data-lk-min]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const el = document.getElementById('lk-mins');
+            if (el) el.value = btn.dataset.lkMin;
+            document.querySelectorAll('[data-lk-min]').forEach(b => b.classList.toggle('active', b === btn));
+            calcLeak();
+        });
+    });
+
+    document.getElementById('lk-spawn-timer-btn')?.addEventListener('click', () => {
+        const mins = parseFloat(document.getElementById('lk-mins')?.value) || 10;
+        const unit = (document.getElementById('lk-unit')?.value || 'psi').toUpperCase();
+        spawnRampTimer(`${L('Leak Check', 'Leak Check', 'Prueba Fugas')} (${unit})`, mins, 0);
+        toast(`⏱ ${L('Timer Leak Check avviato', 'Leak Check timer started', 'Timer Prueba de Fugas iniciado')} (${mins}m)`, 'ok');
+    });
+
+    calcLeak();
+}
+
+// ── 8. 2-Part Sealant / Epoxy Mixing Calculator (By Weight) ──
+function bindSealantMixEvents() {
+    state.mixMode = 'total';
+    state.mixUnit = document.getElementById('mx-unit')?.value || 'g';
+
+    const syncQtyLabel = () => {
+        const lbl = document.getElementById('mx-qty-label');
+        const u = document.getElementById('mx-unit')?.value || 'g';
+        if (!lbl) return;
+        lbl.textContent = state.mixMode === 'total'
+            ? L(`PESO TOTALE DESIDERATO (${u})`, `TARGET TOTAL WEIGHT (${u})`, `PESO TOTAL DESEADO (${u})`)
+            : L(`PESO BASE (PART A) GIÀ VERSATO (${u})`, `BASE (PART A) ALREADY POURED (${u})`, `PESO BASE (PART A) YA VERTIDO (${u})`);
+    };
+
+    const calcMix = () => {
+        const rA = parseFloat(document.getElementById('mx-ra')?.value);
+        const rB = parseFloat(document.getElementById('mx-rb')?.value);
+        const qty = parseFloat(document.getElementById('mx-qty')?.value);
+        const unit = document.getElementById('mx-unit')?.value || 'g';
+        const box = document.getElementById('mx-result-box');
+        if (!box) return;
+
+        if (!Number.isFinite(rA) || rA <= 0 || !Number.isFinite(rB) || rB <= 0 || !Number.isFinite(qty) || qty <= 0) {
+            box.className = 'readout-box cyan';
+            box.innerHTML = `<div class="readout-sub">${L('Inserisci rapporto e peso validi (> 0).', 'Enter valid ratio and weight (> 0).', 'Introduce una proporción y peso válidos (> 0).')}</div>`;
+            return;
+        }
+
+        let partA, partB, total;
+        if (state.mixMode === 'total') {
+            total = qty;
+            partA = total * (rA / (rA + rB));
+            partB = total * (rB / (rA + rB));
+        } else {
+            partA = qty;
+            partB = partA * (rB / rA);
+            total = partA + partB;
+        }
+
+        const decs = unit === 'oz' ? 2 : 1;
+        const pctB = (rB / (rA + rB)) * 100;
+        const bMin5 = partB * 0.95;
+        const bMax5 = partB * 1.05;
+
+        box.className = 'readout-box ok';
+        box.innerHTML = `
+            <div class="readout-label">${L('DOSAGGIO ESATTO SULLA BILANCIA', 'EXACT SCALE DOSING', 'DOSIFICACIÓN EXACTA EN BÁSCULA')} (${fmt(rA, 1)} : ${fmt(rB, 1)})</div>
+            <div class="mix-result-grid tabular">
+                <div class="mix-res-cell">
+                    <span class="mix-res-k">${L('BASE (PART A)', 'BASE (PART A)', 'BASE (PART A)')}</span>
+                    <strong class="mix-res-v text-label">${fmt(partA, decs)} ${unit}</strong>
+                </div>
+                <div class="mix-res-cell">
+                    <span class="mix-res-k">${L('CATALIZZATORE (PART B)', 'ACCELERATOR (PART B)', 'CATALIZADOR (PART B)')}</span>
+                    <strong class="mix-res-v text-warn">${fmt(partB, decs)} ${unit}</strong>
+                </div>
+                <div class="mix-res-cell">
+                    <span class="mix-res-k">${L('TOTALE FINALE (A + B)', 'FINAL TOTAL (A + B)', 'TOTAL FINAL (A + B)')}</span>
+                    <strong class="mix-res-v text-ok">${fmt(total, decs)} ${unit}</strong>
+                </div>
+            </div>
+            <div class="readout-sub tabular" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--line); line-height:1.55;">
+                <div>${L('Sequenza bilancia (senza ritarare)', 'Cumulative scale reading (no re-tare)', 'Lectura acumulada en báscula (sin retarar)')}:
+                    <strong>0</strong> → <strong class="text-label">${fmt(partA, decs)} ${unit}</strong> (A) → <strong class="text-ok">${fmt(total, decs)} ${unit}</strong> (A+B)
+                </div>
+                <div>${L('Fascia ±5% su Part B', '±5% Part B tolerance band', 'Margen ±5% en Part B')}:
+                    <strong>${fmt(bMin5, decs)} – ${fmt(bMax5, decs)} ${unit}</strong> · Part B = ${fmt(pctB, 1)}% ${L('del totale', 'of total', 'del total')}
+                </div>
+            </div>
+        `;
+    };
+
+    document.querySelectorAll('[data-mix-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const [a, b] = btn.dataset.mixPreset.split(':');
+            const elA = document.getElementById('mx-ra');
+            const elB = document.getElementById('mx-rb');
+            if (elA) elA.value = a;
+            if (elB) elB.value = b;
+            document.querySelectorAll('[data-mix-preset]').forEach(x => x.classList.toggle('active', x === btn));
+            calcMix();
+        });
+    });
+
+    document.querySelectorAll('[data-mix-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.mixMode = btn.dataset.mixMode;
+            document.querySelectorAll('[data-mix-mode]').forEach(x => x.classList.toggle('active', x === btn));
+            syncQtyLabel();
+            calcMix();
+        });
+    });
+
+    ['mx-ra', 'mx-rb', 'mx-qty', 'mx-unit'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', () => {
+            if (id === 'mx-ra' || id === 'mx-rb') {
+                document.querySelectorAll('[data-mix-preset]').forEach(x => x.classList.remove('active'));
+            }
+            syncQtyLabel();
+            calcMix();
+        });
+        document.getElementById(id)?.addEventListener('change', () => {
+            syncQtyLabel();
+            calcMix();
+        });
+    });
+
+    document.querySelectorAll('[data-mix-timer]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const mins = parseFloat(btn.dataset.mixTimer) || 30;
+            const lbl = btn.dataset.mixTlabel || 'Sealant Work-Life';
+            spawnRampTimer(lbl, mins, 0);
+            state.activeTab = 'timers';
+            applyActiveTab();
+            toast(`⏱ ${lbl} (${mins}m) ${L('avviato', 'started', 'iniciado')}`, 'ok');
+        });
+    });
+
+    syncQtyLabel();
+    calcMix();
 }

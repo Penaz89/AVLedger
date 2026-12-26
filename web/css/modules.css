@@ -5307,3 +5307,149 @@ html[data-theme="day"] .badge-crit {
         font-size: 10.5px;
     }
 }
+
+/* ── Utilities: Ramp Multi-Timers & 2-Part Sealant Mix ── */
+.ramp-presets-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.ramp-preset-btn {
+    white-space: nowrap;
+}
+.ramp-custom-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px;
+    margin-bottom: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+}
+.ramp-timer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.ramp-timer-card {
+    padding: 10px 12px;
+    border: 1px solid var(--line2);
+    border-left: 3px solid var(--label);
+    border-radius: var(--radius-sm);
+    background: var(--panel);
+}
+.ramp-timer-card.is-wait,
+.ramp-timer-card.is-paused {
+    border-left-color: var(--warn);
+    background: rgba(255, 165, 31, 0.05);
+}
+.ramp-timer-card.is-open,
+.ramp-timer-card.is-done {
+    border-left-color: var(--ok);
+    background: rgba(56, 217, 74, 0.07);
+}
+.ramp-timer-card.is-crit {
+    border-left-color: var(--crit);
+    background: rgba(255, 77, 61, 0.08);
+}
+.ramp-timer-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ramp-timer-name {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+}
+.ramp-timer-mid {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 6px;
+}
+.ramp-timer-clock {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--text);
+}
+.ramp-timer-card.is-open .ramp-timer-clock,
+.ramp-timer-card.is-done .ramp-timer-clock {
+    color: var(--ok);
+}
+.ramp-timer-card.is-wait .ramp-timer-clock,
+.ramp-timer-card.is-paused .ramp-timer-clock {
+    color: var(--warn);
+}
+.ramp-timer-card.is-crit .ramp-timer-clock {
+    color: var(--crit);
+}
+.ramp-timer-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.ramp-timer-bar {
+    height: 4px;
+    border-radius: 2px;
+    background: var(--line);
+    overflow: hidden;
+    margin-top: 8px;
+}
+.ramp-timer-fill {
+    height: 100%;
+    transition: width 0.4s linear;
+}
+.mix-result-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+}
+.mix-res-cell {
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--line);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.mix-res-k {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--dim);
+    letter-spacing: 0.06em;
+}
+.mix-res-v {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 700;
+}
+html[data-theme="day"] .ramp-timer-card.is-wait,
+html[data-theme="day"] .ramp-timer-card.is-paused {
+    background: rgba(184, 93, 0, 0.06);
+}
+html[data-theme="day"] .ramp-timer-card.is-open,
+html[data-theme="day"] .ramp-timer-card.is-done {
+    background: rgba(14, 122, 50, 0.07);
+}
+html[data-theme="day"] .ramp-timer-card.is-crit {
+    background: rgba(196, 36, 27, 0.07);
+}
+@media (max-width: 680px) {
+    .mix-result-grid {
+        grid-template-columns: 1fr;
+    }
+    .ramp-timer-clock {
+        font-size: 21px;
+    }
+}
