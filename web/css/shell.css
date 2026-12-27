@@ -2144,7 +2144,7 @@ html[data-style="modern"][data-theme="day"] .lang-flag-btn.active {
     border-color: #93C5FD;
 }
 
-/* ── Liquid Glass UI Style (Apple Liquid Glass: Floating Translucent Chrome & Optical Specular Rim) ── */
+/* ── Glass UI Style (Frosted Translucent Chrome & Optical Specular Rim) ── */
 html[data-style="glass"] .header-title {
     font-family: var(--sans);
     letter-spacing: -0.025em;
@@ -2189,7 +2189,7 @@ html[data-style="glass"] .gsearch-head {
     background: var(--panel2);
     border-bottom-color: var(--line);
 }
-/* Floating detached Liquid Glass sidebar on desktop (macOS Tahoe silhouette) */
+/* Floating detached Glass sidebar on desktop */
 html[data-style="glass"] .sidebar {
     top: 10px;
     left: calc(10px + env(safe-area-inset-left, 0px));
@@ -2239,7 +2239,7 @@ html[data-style="glass"] .mobile-topbar {
     border-bottom: 1px solid var(--glass-border-hi);
     box-shadow: var(--glass-inset), 0 8px 24px rgba(0, 0, 0, 0.14);
 }
-/* Floating detached Liquid Glass pill capsule dock on mobile & iPad */
+/* Floating detached Glass pill capsule dock on mobile & iPad */
 @media (max-width: 900px) {
     html[data-style="glass"] .mobile-bottom-nav {
         left: max(10px, env(safe-area-inset-left, 0px));
@@ -2483,7 +2483,7 @@ html[data-style="glass"] .auth-demo-pill {
     box-shadow: var(--glass-inset);
 }
 
-/* Liquid Glass Light specific refinements */
+/* Glass Light specific refinements */
 html[data-style="glass"][data-theme="day"] .sidebar-wordmark-img,
 html[data-style="glass"][data-theme="day"] .mobile-wordmark-img {
     filter: contrast(1.18) brightness(0.86);

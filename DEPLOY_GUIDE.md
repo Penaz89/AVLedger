@@ -69,7 +69,7 @@ docker run --rm -v avledger_data:/app/data alpine:3.21 chown -R 10001:10001 /app
 - **Automatic SQLite Backups**: `BACKUP_INTERVAL_HOURS=24`, `BACKUP_RETENTION_DAYS=14`, `BACKUP_DIR=/app/data/backups`.
 - **Photo & PDF Attachments**: `ATTACHMENTS_DIR=/app/data/attachments` (stored inside the persistent `avledger_data` volume for Notes, Certs, and Tooling), `MAX_ATTACHMENT_MB=10` (clamped `1`–`50` MB; uploads are disabled on the public `demo` account).
 
----`
+---
 
 ## 5. Full Instance Backup, S3 Cloud Backup & Restore
 

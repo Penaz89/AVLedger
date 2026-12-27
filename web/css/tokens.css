@@ -175,7 +175,7 @@ html[data-style="modern"][data-theme="day"] {
     color-scheme: light;
 }
 
-/* Liquid Glass Dark (Apple Liquid Glass: Optical Specular Rim, High Saturation Blur & Aurora Mesh) */
+/* Glass Dark (Frosted Translucent Glass: Optical Specular Rim, High Saturation Blur & Aurora Mesh) */
 html[data-style="glass"] {
     --bg: #040814;
     --bg-input: rgba(8, 14, 28, 0.38);
@@ -216,7 +216,7 @@ html[data-style="glass"] {
     --radius-sm: 12px;
 }
 
-/* Liquid Glass Light (Apple Liquid Glass Daylight: Luminous Frosted Crystal & Sky Mesh) */
+/* Glass Light (Frosted Glass Daylight: Luminous Frosted Crystal & Sky Mesh) */
 html[data-style="glass"][data-theme="day"] {
     --bg: #BDD9F7;
     --bg-input: rgba(255, 255, 255, 0.44);
@@ -256,7 +256,7 @@ html[data-style="glass"][data-theme="day"] {
     color-scheme: light;
 }
 
-/* Fixed GPU-friendly luminous mesh backdrop behind Liquid Glass (isolation keeps ::before above html and below #app) */
+/* Fixed GPU-friendly luminous mesh backdrop behind Glass (isolation keeps ::before above html and below #app) */
 html[data-style="glass"] body {
     background: transparent;
     position: relative;

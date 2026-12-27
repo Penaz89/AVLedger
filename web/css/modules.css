@@ -5708,7 +5708,7 @@ html[data-style="modern"][data-theme="day"] .avl-switch input:checked + .avl-swi
     background: #FFFFFF;
 }
 
-/* Liquid Glass subtle card & component polish across modules */
+/* Glass subtle card & component polish across modules */
 html[data-style="glass"] .app-card,
 html[data-style="glass"] .note-card,
 html[data-style="glass"] .cert-card,
@@ -5742,7 +5742,7 @@ html[data-style="glass"] .theme-preset-row.active {
     background: var(--panel-hover);
     box-shadow: var(--glass-inset), 0 0 0 1.5px var(--label);
 }
-/* Liquid Glass: Native iOS-style tactile green pill switch with glossy white thumb */
+/* Glass: Tactile green pill switch with glossy white thumb */
 html[data-style="glass"] .avl-switch {
     width: 44px;
     height: 25px;
