@@ -836,9 +836,10 @@ func (s *Service) handleUserTest(w http.ResponseWriter, r *http.Request) {
 		Severity: "INFO",
 		Event:    "TEST",
 	}, u.IsAdmin); err != nil {
-		writeJSONError(w, http.StatusBadGateway, err.Error())
+		writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
+	_, _ = s.DB.Exec("UPDATE user_notify_configs SET last_error = '' WHERE user_id = ? AND last_error != ''", u.ID)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
@@ -919,6 +920,11 @@ func (s *Service) handleAdminSaveConfig(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio notifiche admin")
 		return
 	}
+	st := s.LoadAdminStatus()
+	if st.LastError != "" {
+		st.LastError = ""
+		s.saveAdminStatus(st)
+	}
 	if s.Audit != nil {
 		actor := "admin"
 		if u := auth.CurrentUser(r); u != nil {
@@ -929,7 +935,7 @@ func (s *Service) handleAdminSaveConfig(w http.ResponseWriter, r *http.Request) 
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"config": next.toPublic(),
-		"status": s.LoadAdminStatus(),
+		"status": st,
 	})
 }
 
@@ -955,8 +961,13 @@ func (s *Service) handleAdminTest(w http.ResponseWriter, r *http.Request) {
 		Severity: "INFO",
 		Event:    "ADMIN_TEST",
 	}, true); err != nil {
-		writeJSONError(w, http.StatusBadGateway, err.Error())
+		writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
 		return
+	}
+	st := s.LoadAdminStatus()
+	if st.LastError != "" {
+		st.LastError = ""
+		s.saveAdminStatus(st)
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

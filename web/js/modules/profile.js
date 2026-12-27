@@ -1413,6 +1413,7 @@ export async function renderProfile(root, ctx, params = {}) {
                     body: JSON.stringify(readPayload()),
                 });
                 toast(L('✓ Notifica di test inviata!', '✓ Test notification sent!', '✓ ¡Notificación de prueba enviada!'), 'ok');
+                document.querySelector('#prof-ntf-status .cloud-status-box.is-err')?.remove();
             } catch (err) {
                 toast(err.message, 'error');
             } finally {

@@ -2118,6 +2118,7 @@ function bindAdminNotifyEvents() {
                 body: JSON.stringify(readAdminNotifyPayload()),
             });
             toast(L('✓ Alert Admin di test inviato!', '✓ Admin test alert sent!', '✓ ¡Alerta de prueba Admin enviada!'), 'ok');
+            document.querySelector('#adm-ntf-status .cloud-status-box.is-err')?.remove();
         } catch (err) {
             toast(err.message, 'error');
         } finally {

@@ -247,8 +247,8 @@ func TestUserDeadlineAlertsDedupAndProviders(t *testing.T) {
 	tgErrReq.AddCookie(adminCk)
 	tgErrRec := httptest.NewRecorder()
 	mux.ServeHTTP(tgErrRec, tgErrReq)
-	if tgErrRec.Code != http.StatusBadGateway {
-		t.Fatalf("expected 502 on unreachable telegram endpoint, got %d", tgErrRec.Code)
+	if tgErrRec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 on unreachable telegram endpoint, got %d", tgErrRec.Code)
 	}
 	if strings.Contains(tgErrRec.Body.String(), "SUPER_SECRET_TG_BOT") {
 		t.Fatalf("telegram bot token leaked in error response: %s", tgErrRec.Body.String())

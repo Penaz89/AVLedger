@@ -1,3 +1,20 @@
+function friendlyNonJSONError(status, rawText) {
+    const txt = String(rawText || '').trim();
+    const isHTML = /^<!doctype\s+html/i.test(txt) || /<html[\s>]/i.test(txt) || /<head[\s>]/i.test(txt);
+    if (isHTML || !txt) {
+        const lang = localStorage.getItem('avledger_lang') || 'it';
+        if (status >= 500) {
+            return lang === 'es'
+                ? `HTTP ${status} — Error temporal del servidor o proxy/gateway`
+                : lang === 'en'
+                    ? `HTTP ${status} — Temporary server or proxy/gateway error`
+                    : `HTTP ${status} — Errore temporaneo del server o proxy/gateway`;
+        }
+        return `HTTP ${status}`;
+    }
+    return txt.length > 260 ? `${txt.slice(0, 260)}…` : txt;
+}
+
 export async function apiFetch(url, options = {}) {
     const opts = {
         credentials: 'same-origin',
@@ -35,7 +52,7 @@ export async function apiFetch(url, options = {}) {
         data = await res.json();
     } else {
         const txt = await res.text();
-        data = { message: txt };
+        data = { message: res.ok ? txt : friendlyNonJSONError(res.status, txt) };
     }
     if (!res.ok) {
         let errMsg = (data && (data.error || data.message)) || `HTTP ${res.status}`;
@@ -105,7 +122,7 @@ export async function downloadFile(url, fallbackFilename = 'download') {
                 msg = j.error || j.message || msg;
             } else {
                 const txt = (await res.text()).trim();
-                if (txt) msg = txt;
+                if (txt) msg = friendlyNonJSONError(res.status, txt);
             }
         } catch {
             // ignore parse error
