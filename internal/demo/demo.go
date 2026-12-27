@@ -212,6 +212,7 @@ func (s *Service) Reset() error {
 		"user_roster_days",
 		"user_shift_types",
 		"user_roster_feeds",
+		"user_notify_configs",
 		"organization_members",
 	} {
 		if _, err := tx.Exec(fmt.Sprintf("DELETE FROM %s WHERE user_id = ?", tbl), demoID); err != nil {

@@ -27,6 +27,7 @@ import (
 	"avledger/internal/hub"
 	"avledger/internal/logbook"
 	"avledger/internal/notes"
+	"avledger/internal/notify"
 	"avledger/internal/orgs"
 	"avledger/internal/roster"
 	"avledger/internal/tooling"
@@ -34,7 +35,7 @@ import (
 
 // AppVersion is the single source of truth for UI labels, cache-busting, SW cache version, and /api/health.
 // Can also be overridden at build time via: go build -ldflags="-X main.AppVersion=x.y.z"
-var AppVersion = "4.8.0"
+var AppVersion = "4.9.0"
 
 //go:embed all:web
 var webFS embed.FS
@@ -104,9 +105,13 @@ func main() {
 	})
 	demoSvc.Audit = auditSvc
 
+	notifySvc := notify.NewService(conn, authSvc, auditSvc)
+	auditSvc.OnRecord = notifySvc.HandleAuditEvent
+
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	defer bgCancel()
 	auditSvc.Start(bgCtx)
+	notifySvc.Start(bgCtx)
 	auditSvc.Record(audit.SeverityInfo, audit.CatSystem, "SERVER_START", "system", "", "",
 		fmt.Sprintf("AVLedger v%s started (reg=%s, demo=%v)", AppVersion, cfg.RegistrationMode, cfg.DemoEnabled))
 	backupSvc.Start(bgCtx)
@@ -144,6 +149,7 @@ func main() {
 	hubSvc.RegisterRoutes(mux)
 	backupSvc.RegisterRoutes(mux)
 	demoSvc.RegisterRoutes(mux)
+	notifySvc.RegisterRoutes(mux)
 	auditSvc.RegisterRoutes(mux, authSvc.RequireAdmin, func(r *http.Request) string {
 		if u := auth.CurrentUser(r); u != nil {
 			return u.Username

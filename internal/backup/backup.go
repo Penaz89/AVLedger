@@ -644,13 +644,20 @@ func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionTo
 	}
 	defer conn.Close()
 
-	// Remember live cloud backup config so restoring a backup (which strips cloud secrets) keeps S3 settings intact
+	// Remember live cloud backup & admin notification configs so restoring a backup keeps instance secrets intact
 	var keepCloudCfg string
 	hasKeepCloudCfg := false
 	if err := conn.QueryRowContext(ctx,
 		"SELECT value FROM main.app_settings WHERE key = ?", appSettingCloudConfigKey,
 	).Scan(&keepCloudCfg); err == nil && strings.TrimSpace(keepCloudCfg) != "" {
 		hasKeepCloudCfg = true
+	}
+	var keepAdminNotifyCfg string
+	hasKeepAdminNotifyCfg := false
+	if err := conn.QueryRowContext(ctx,
+		"SELECT value FROM main.app_settings WHERE key = ?", appSettingAdminNotifyConfigKey,
+	).Scan(&keepAdminNotifyCfg); err == nil && strings.TrimSpace(keepAdminNotifyCfg) != "" {
+		hasKeepAdminNotifyCfg = true
 	}
 
 	// Remember current admin session (full metadata) so the admin stays logged in after restore if user still exists
@@ -784,13 +791,21 @@ func (s *Service) RestoreFromFile(ctx context.Context, sourcePath, keepSessionTo
 		}
 	}
 
-	// Preserve live cloud backup config across restore (since exported backups strip S3 secrets for safety)
+	// Preserve live cloud backup & admin notification configs across restore
 	if hasKeepCloudCfg {
 		_, _ = conn.ExecContext(ctx, `
 			INSERT INTO main.app_settings (key, value, updated_at)
 			VALUES (?, ?, CURRENT_TIMESTAMP)
 			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
 			appSettingCloudConfigKey, keepCloudCfg,
+		)
+	}
+	if hasKeepAdminNotifyCfg {
+		_, _ = conn.ExecContext(ctx, `
+			INSERT INTO main.app_settings (key, value, updated_at)
+			VALUES (?, ?, CURRENT_TIMESTAMP)
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP`,
+			appSettingAdminNotifyConfigKey, keepAdminNotifyCfg,
 		)
 	}
 

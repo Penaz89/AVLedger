@@ -17,8 +17,10 @@ import (
 )
 
 const (
-	appSettingCloudConfigKey = "cloud_backup_config"
-	appSettingCloudStatusKey = "cloud_backup_status"
+	appSettingCloudConfigKey       = "cloud_backup_config"
+	appSettingCloudStatusKey       = "cloud_backup_status"
+	appSettingAdminNotifyConfigKey = "admin_notify_config"
+	appSettingAdminNotifyStatusKey = "admin_notify_status"
 )
 
 var validCloudBackupName = regexp.MustCompile(`^avledger_full_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{6}\.zip(\.enc)?$`)
@@ -655,7 +657,11 @@ func stripCloudSecretsFromSnapshot(snapPath string) error {
 	if _, err := db.Exec("PRAGMA secure_delete = ON"); err != nil {
 		return fmt.Errorf("enable secure_delete: %w", err)
 	}
-	if _, err := db.Exec("DELETE FROM app_settings WHERE key IN (?, ?)", appSettingCloudConfigKey, appSettingCloudStatusKey); err != nil {
+	if _, err := db.Exec(
+		"DELETE FROM app_settings WHERE key IN (?, ?, ?, ?)",
+		appSettingCloudConfigKey, appSettingCloudStatusKey,
+		appSettingAdminNotifyConfigKey, appSettingAdminNotifyStatusKey,
+	); err != nil {
 		if !strings.Contains(strings.ToLower(err.Error()), "no such table") {
 			return fmt.Errorf("strip cloud settings: %w", err)
 		}

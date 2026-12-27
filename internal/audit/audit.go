@@ -58,6 +58,7 @@ type Service struct {
 	DB            *sql.DB
 	RetentionDays int
 	MaxRows       int
+	OnRecord      func(Entry) // optional non-blocking listener (e.g. Admin push alerts)
 
 	subMu   sync.RWMutex
 	subs    map[chan Entry]struct{}
@@ -226,6 +227,9 @@ func (s *Service) Record(severity, category, action, actor, target, ip, detail s
 	}
 
 	s.broadcast(entry)
+	if s.OnRecord != nil {
+		s.OnRecord(entry)
+	}
 }
 
 func (s *Service) broadcast(e Entry) {

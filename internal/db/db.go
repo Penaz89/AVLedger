@@ -364,6 +364,29 @@ func migrate(conn *sql.DB) error {
 
 	CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC, id DESC);
 	CREATE INDEX IF NOT EXISTS idx_audit_logs_cat_sev ON audit_logs(category, severity, id DESC);
+
+	CREATE TABLE IF NOT EXISTS user_notify_configs (
+		user_id INTEGER PRIMARY KEY,
+		enabled INTEGER NOT NULL DEFAULT 0,
+		provider TEXT NOT NULL DEFAULT 'ntfy',
+		endpoint TEXT NOT NULL DEFAULT '',
+		target TEXT NOT NULL DEFAULT '',
+		secret TEXT NOT NULL DEFAULT '',
+		notify_certs INTEGER NOT NULL DEFAULT 1,
+		notify_tooling INTEGER NOT NULL DEFAULT 1,
+		notify_recency INTEGER NOT NULL DEFAULT 1,
+		last_sent_at TEXT NOT NULL DEFAULT '',
+		last_error TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+
+	CREATE TABLE IF NOT EXISTS notify_sent_log (
+		dedup_key TEXT PRIMARY KEY,
+		sent_at TEXT NOT NULL
+	);
+
+	CREATE INDEX IF NOT EXISTS idx_notify_sent_log_at ON notify_sent_log(sent_at);
 	`
 	if _, err := conn.Exec(schema); err != nil {
 		return err

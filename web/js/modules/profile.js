@@ -205,6 +205,89 @@ export async function renderProfile(root, ctx, params = {}) {
             </div>
         </div>
 
+        <div class="panel" style="margin-top:14px;" id="prof-notify-panel">
+            <div class="panel-header sess-panel-head">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="panel-label text-warn">${L('NOTIFICHE PUSH SCADENZE (NTFY · GOTIFY · TELEGRAM · DISCORD · WEBHOOK)', 'PUSH DEADLINE ALERTS (NTFY · GOTIFY · TELEGRAM · DISCORD · WEBHOOK)', 'ALERTAS PUSH DE VENCIMIENTOS (NTFY · GOTIFY · TELEGRAM · DISCORD · WEBHOOK)')}</span>
+                    <span class="badge badge-dim" id="prof-ntf-badge">${L('DISATTIVE', 'DISABLED', 'DESACTIVADAS')}</span>
+                </div>
+                <span class="dim-small mono">SELF-HOSTED PUSH</span>
+            </div>
+            ${String(user.username || '').toLowerCase() === 'demo' ? `
+                <div class="nt-att-demo-lock">
+                    🔒 ${L('Notifiche push disabilitate sull\'account demo pubblico.', 'Push notifications are disabled on the public demo account.', 'Las notificaciones push están deshabilitadas en la cuenta demo pública.')}
+                </div>
+            ` : `
+                <div id="prof-ntf-status"></div>
+                <form id="prof-ntf-form" autocomplete="off">
+                    <label class="check-row" style="margin-bottom:10px;">
+                        <input type="checkbox" id="prof-ntf-enabled">
+                        <span><strong>${L('Abilita avvisi automatici scadenze sul mio dispositivo', 'Enable automatic deadline push alerts to my device', 'Activar alertas push automáticas de vencimientos')}</strong></span>
+                    </label>
+
+                    <div class="form-grid-3">
+                        <div class="field-group">
+                            <label class="field-label" for="prof-ntf-provider">PROVIDER</label>
+                            <select id="prof-ntf-provider" class="field-select">
+                                <option value="ntfy">ntfy (ntfy.sh / Self-Hosted)</option>
+                                <option value="gotify">Gotify (Self-Hosted)</option>
+                                <option value="telegram">Telegram Bot</option>
+                                <option value="discord">Discord Webhook</option>
+                                <option value="webhook">Generic JSON Webhook</option>
+                            </select>
+                        </div>
+                        <div class="field-group" id="prof-ntf-ep-wrap">
+                            <label class="field-label" for="prof-ntf-endpoint" id="prof-ntf-ep-lbl">ENDPOINT URL *</label>
+                            <input type="text" id="prof-ntf-endpoint" class="field-input" placeholder="https://ntfy.sh/my-avledger-topic">
+                        </div>
+                        <div class="field-group hidden" id="prof-ntf-tg-wrap">
+                            <label class="field-label" for="prof-ntf-target">TELEGRAM CHAT ID *</label>
+                            <input type="text" id="prof-ntf-target" class="field-input" placeholder="123456789">
+                        </div>
+                        <div class="field-group" id="prof-ntf-sec-wrap">
+                            <label class="field-label" for="prof-ntf-secret" id="prof-ntf-sec-lbl">${L('TOKEN (OPZIONALE)', 'TOKEN (OPTIONAL)', 'TOKEN (OPCIONAL)')}</label>
+                            <input type="password" id="prof-ntf-secret" class="field-input" placeholder="Bearer / Bot / App Token" autocomplete="new-password">
+                        </div>
+                    </div>
+
+                    <div id="prof-ntf-clear-sec-wrap" class="hidden" style="margin-top:6px;">
+                        <label class="check-row" style="font-size:11px; color:var(--warn);">
+                            <input type="checkbox" id="prof-ntf-clear-sec">
+                            <span>${L('Rimuovi token salvato', 'Remove saved token', 'Eliminar token guardado')}</span>
+                        </label>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:14px; margin-top:10px;">
+                        <label class="check-row">
+                            <input type="checkbox" id="prof-ntf-certs" checked>
+                            <span>${L('Certificati & AML (30 / 14 / 7 / 1g)', 'Certs & AML (30 / 14 / 7 / 1d)', 'Certificados y AML (30 / 14 / 7 / 1d)')}</span>
+                        </label>
+                        <label class="check-row">
+                            <input type="checkbox" id="prof-ntf-tooling" checked>
+                            <span>${L('Tarature Tooling (personali + org)', 'Tooling Calibrations (personal + org)', 'Calibraciones Tooling (personal + org)')}</span>
+                        </label>
+                        <label class="check-row">
+                            <input type="checkbox" id="prof-ntf-recency" checked>
+                            <span>${L('Avviso EASA Recency 6/24M (< 6 mesi)', 'EASA 6/24M Recency alert (< 6 mos)', 'Alerta Recency 6/24M (< 6 meses)')}</span>
+                        </label>
+                    </div>
+
+                    <div class="dim-small" style="margin-top:8px; line-height:1.45;">
+                        ${L(
+                            'Controllo automatico ogni 6 ore con deduplicazione (ogni soglia viene inviata una sola volta, zero spam). Per sicurezza gli account standard richiedono endpoint HTTPS pubblici.',
+                            'Checked automatically every 6 hours with milestone deduplication (each threshold alerts once, zero spam). Standard accounts require public HTTPS endpoints for SSRF protection.',
+                            'Comprobación automática cada 6 horas sin duplicados (cada umbral avisa una sola vez, cero spam). Las cuentas estándar requieren endpoints HTTPS públicos por seguridad.'
+                        )}
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+                        <button type="button" class="btn-ghost btn-sm" id="prof-ntf-test-btn">⚡ ${L('INVIA TEST', 'SEND TEST', 'ENVIAR PRUEBA')}</button>
+                        <button type="submit" class="btn-primary btn-sm" id="prof-ntf-save-btn">💾 ${L('SALVA NOTIFICHE', 'SAVE ALERTS', 'GUARDAR ALERTAS')}</button>
+                    </div>
+                </form>
+            `}
+        </div>
+
         <div class="panel" style="margin-top:14px;">
             <div class="panel-header">
                 <span class="panel-label text-ok">${L('PORTABILITÀ DATI & MIGRAZIONE ACCOUNT', 'DATA PORTABILITY & ACCOUNT MIGRATION', 'PORTABILIDAD DE DATOS Y MIGRACIÓN DE CUENTA')}</span>
@@ -1209,6 +1292,158 @@ export async function renderProfile(root, ctx, params = {}) {
         });
     }
 
+    const initUserNotifyPanel = () => {
+        const form = document.getElementById('prof-ntf-form');
+        if (!form) return;
+        const provEl = document.getElementById('prof-ntf-provider');
+        const epWrap = document.getElementById('prof-ntf-ep-wrap');
+        const epLbl = document.getElementById('prof-ntf-ep-lbl');
+        const epEl = document.getElementById('prof-ntf-endpoint');
+        const tgWrap = document.getElementById('prof-ntf-tg-wrap');
+        const secWrap = document.getElementById('prof-ntf-sec-wrap');
+        const secLbl = document.getElementById('prof-ntf-sec-lbl');
+        const secEl = document.getElementById('prof-ntf-secret');
+        let hasSavedSecret = false;
+
+        const syncProviderFields = () => {
+            const p = provEl?.value || 'ntfy';
+            const isTG = p === 'telegram';
+            const isDiscord = p === 'discord';
+            epWrap?.classList.toggle('hidden', isTG);
+            tgWrap?.classList.toggle('hidden', !isTG);
+            secWrap?.classList.toggle('hidden', isDiscord);
+            if (epLbl && epEl) {
+                if (p === 'ntfy') {
+                    epLbl.textContent = 'NTFY TOPIC URL *';
+                    epEl.placeholder = 'https://ntfy.sh/my-avledger-topic';
+                } else if (p === 'gotify') {
+                    epLbl.textContent = 'GOTIFY SERVER URL *';
+                    epEl.placeholder = 'https://gotify.example.com';
+                } else if (p === 'discord') {
+                    epLbl.textContent = 'DISCORD WEBHOOK URL *';
+                    epEl.placeholder = 'https://discord.com/api/webhooks/...';
+                } else {
+                    epLbl.textContent = 'WEBHOOK URL *';
+                    epEl.placeholder = 'https://hooks.example.com/avledger';
+                }
+            }
+            if (secLbl && secEl) {
+                if (p === 'telegram') {
+                    secLbl.textContent = 'BOT TOKEN *';
+                } else if (p === 'gotify') {
+                    secLbl.textContent = 'GOTIFY APP TOKEN *';
+                } else {
+                    secLbl.textContent = L('BEARER TOKEN (OPZ.)', 'BEARER TOKEN (OPT.)', 'BEARER TOKEN (OPC.)');
+                }
+                secEl.placeholder = hasSavedSecret
+                    ? L('•••••••• (salvato — lascia vuoto per mantenere)', '•••••••• (saved — leave blank to keep)', '•••••••• (guardado — dejar vacío para mantener)')
+                    : (p === 'telegram' ? '123456:ABC-DEF...' : 'Token');
+            }
+        };
+
+        const readPayload = () => ({
+            enabled: Boolean(document.getElementById('prof-ntf-enabled')?.checked),
+            provider: provEl?.value || 'ntfy',
+            endpoint: (epEl?.value || '').trim(),
+            target: (document.getElementById('prof-ntf-target')?.value || '').trim(),
+            secret: (secEl?.value || '').trim(),
+            clear_secret: Boolean(document.getElementById('prof-ntf-clear-sec')?.checked),
+            notify_certs: Boolean(document.getElementById('prof-ntf-certs')?.checked),
+            notify_tooling: Boolean(document.getElementById('prof-ntf-tooling')?.checked),
+            notify_recency: Boolean(document.getElementById('prof-ntf-recency')?.checked),
+        });
+
+        const applyCfg = (cfg = {}) => {
+            hasSavedSecret = Boolean(cfg.has_secret);
+            const enEl = document.getElementById('prof-ntf-enabled');
+            if (enEl) enEl.checked = Boolean(cfg.enabled);
+            if (provEl) provEl.value = cfg.provider || 'ntfy';
+            if (epEl) epEl.value = cfg.endpoint || '';
+            const tgEl = document.getElementById('prof-ntf-target');
+            if (tgEl) tgEl.value = cfg.target || '';
+            if (secEl) secEl.value = '';
+            const cEl = document.getElementById('prof-ntf-certs');
+            if (cEl) cEl.checked = cfg.notify_certs !== false;
+            const tEl = document.getElementById('prof-ntf-tooling');
+            if (tEl) tEl.checked = cfg.notify_tooling !== false;
+            const rEl = document.getElementById('prof-ntf-recency');
+            if (rEl) rEl.checked = cfg.notify_recency !== false;
+
+            const clearWrap = document.getElementById('prof-ntf-clear-sec-wrap');
+            const clearCb = document.getElementById('prof-ntf-clear-sec');
+            if (clearWrap) clearWrap.classList.toggle('hidden', !hasSavedSecret);
+            if (clearCb) clearCb.checked = false;
+
+            syncProviderFields();
+
+            const badge = document.getElementById('prof-ntf-badge');
+            if (badge) {
+                if (cfg.enabled && cfg.configured) {
+                    badge.className = 'badge badge-ok';
+                    badge.textContent = `● ${L('ATTIVE', 'ACTIVE', 'ACTIVAS')} · ${(cfg.provider || 'ntfy').toUpperCase()}`;
+                } else if (cfg.configured) {
+                    badge.className = 'badge badge-warn';
+                    badge.textContent = L('IN PAUSA', 'PAUSED', 'EN PAUSA');
+                } else {
+                    badge.className = 'badge badge-dim';
+                    badge.textContent = L('DISATTIVE', 'DISABLED', 'DESACTIVADAS');
+                }
+            }
+
+            const stEl = document.getElementById('prof-ntf-status');
+            if (stEl) {
+                if (cfg.last_error) {
+                    stEl.innerHTML = `<div class="cloud-status-box is-err"><span class="mono text-crit" style="font-size:10.5px; font-weight:700;">✕ ${L('ULTIMO ERRORE', 'LAST ERROR', 'ÚLTIMO ERROR')}:</span><span class="dim-small">${esc(cfg.last_error)}</span></div>`;
+                } else if (cfg.last_sent_at) {
+                    stEl.innerHTML = `<div class="cloud-status-box is-ok"><span class="mono text-ok" style="font-size:10.5px; font-weight:700;">✓ ${L('ULTIMO AVVISO INVIATO', 'LAST ALERT SENT', 'ÚLTIMA ALERTA ENVIADA')}:</span><span class="dim-small">${esc(cfg.last_sent_at.slice(0, 16).replace('T', ' '))} UTC</span></div>`;
+                } else {
+                    stEl.innerHTML = '';
+                }
+            }
+        };
+
+        provEl?.addEventListener('change', syncProviderFields);
+
+        document.getElementById('prof-ntf-test-btn')?.addEventListener('click', async (ev) => {
+            const btn = ev.currentTarget;
+            if (btn) btn.disabled = true;
+            try {
+                await apiFetch('/api/notify/test', {
+                    method: 'POST',
+                    body: JSON.stringify(readPayload()),
+                });
+                toast(L('✓ Notifica di test inviata!', '✓ Test notification sent!', '✓ ¡Notificación de prueba enviada!'), 'ok');
+            } catch (err) {
+                toast(err.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+
+        form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const btn = document.getElementById('prof-ntf-save-btn');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await apiFetch('/api/notify/config', {
+                    method: 'PUT',
+                    body: JSON.stringify(readPayload()),
+                });
+                applyCfg(res.config || {});
+                toast(L('Impostazioni notifiche salvate', 'Notification settings saved', 'Ajustes de notificaciones guardados'), 'ok');
+            } catch (err) {
+                toast(err.message, 'error');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+
+        apiFetch('/api/notify/config')
+            .then(res => applyCfg(res.config || {}))
+            .catch(() => {});
+    };
+
     load2FAStatus();
     loadActiveSessions();
+    initUserNotifyPanel();
 }

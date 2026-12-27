@@ -18,6 +18,7 @@ const state = {
     auditLoadingMore: false,
     auditStats: { total: 0, warn_count: 0, crit_count: 0, retention_days: 30, max_rows: 5000 },
     auditSearchTimer: null,
+    adminNotifyHasSecret: false,
 };
 
 export function destroyAdmin() {
@@ -403,12 +404,92 @@ export async function renderAdmin(root, ctx, params = {}) {
                     )}
                 </div>
             </div>
+
+            <!-- ADMIN PUSH ALERTS (REAL-TIME CRIT / PENDING / BACKUP) -->
+            <div class="panel" style="margin-top:14px;" id="adm-notify-panel">
+                <div class="panel-header" style="flex-wrap:wrap; gap:8px;">
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span class="panel-label text-warn" style="margin:0;">${L('ALERT PUSH ADMIN IN TEMPO REALE (NTFY · GOTIFY · TELEGRAM · DISCORD · WEBHOOK)', 'REAL-TIME ADMIN PUSH ALERTS (NTFY · GOTIFY · TELEGRAM · DISCORD · WEBHOOK)', 'ALERTAS PUSH ADMIN EN TIEMPO REAL (NTFY · GOTIFY · TELEGRAM · DISCORD · WEBHOOK)')}</span>
+                        <span class="badge badge-dim" id="adm-ntf-badge">${L('DISATTIVO', 'DISABLED', 'DESACTIVADO')}</span>
+                    </div>
+                    <span class="dim-small mono">CRIT · PENDING · S3</span>
+                </div>
+
+                <div id="adm-ntf-status"></div>
+
+                <form id="adm-ntf-form" autocomplete="off">
+                    <label class="check-row" style="margin-bottom:10px;">
+                        <input type="checkbox" id="adm-ntf-enabled">
+                        <span><strong>${L('Abilita notifiche push di sistema per l\'amministratore', 'Enable real-time system & security push alerts for admin', 'Activar alertas push de sistema y seguridad para el administrador')}</strong></span>
+                    </label>
+
+                    <div class="form-grid-3">
+                        <div class="field-group">
+                            <label class="field-label" for="adm-ntf-provider">PROVIDER</label>
+                            <select id="adm-ntf-provider" class="field-select">
+                                <option value="ntfy">ntfy (ntfy.sh / Self-Hosted)</option>
+                                <option value="gotify">Gotify (Self-Hosted)</option>
+                                <option value="telegram">Telegram Bot</option>
+                                <option value="discord">Discord Webhook</option>
+                                <option value="webhook">Generic JSON Webhook</option>
+                            </select>
+                        </div>
+                        <div class="field-group" id="adm-ntf-ep-wrap">
+                            <label class="field-label" for="adm-ntf-endpoint" id="adm-ntf-ep-lbl">NTFY TOPIC URL *</label>
+                            <input type="text" id="adm-ntf-endpoint" class="field-input" placeholder="http://ntfy/avledger-admin">
+                        </div>
+                        <div class="field-group hidden" id="adm-ntf-tg-wrap">
+                            <label class="field-label" for="adm-ntf-target">TELEGRAM CHAT ID *</label>
+                            <input type="text" id="adm-ntf-target" class="field-input" placeholder="123456789">
+                        </div>
+                        <div class="field-group" id="adm-ntf-sec-wrap">
+                            <label class="field-label" for="adm-ntf-secret" id="adm-ntf-sec-lbl">${L('BEARER TOKEN (OPZ.)', 'BEARER TOKEN (OPT.)', 'BEARER TOKEN (OPC.)')}</label>
+                            <input type="password" id="adm-ntf-secret" class="field-input" placeholder="Token" autocomplete="new-password">
+                        </div>
+                    </div>
+
+                    <div id="adm-ntf-clear-sec-wrap" class="hidden" style="margin-top:6px;">
+                        <label class="check-row" style="font-size:11px; color:var(--warn);">
+                            <input type="checkbox" id="adm-ntf-clear-sec">
+                            <span>${L('Rimuovi token salvato', 'Remove saved token', 'Eliminar token guardado')}</span>
+                        </label>
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:14px; margin-top:10px;">
+                        <label class="check-row">
+                            <input type="checkbox" id="adm-ntf-crit" checked>
+                            <span>${L('Eventi CRIT (rate-limit, S3 falliti, errori HTTP 5xx)', 'CRIT events (rate-limits, failed S3 backups, HTTP 5xx)', 'Eventos CRIT (rate-limit, backups S3 fallidos, HTTP 5xx)')}</span>
+                        </label>
+                        <label class="check-row">
+                            <input type="checkbox" id="adm-ntf-pending" checked>
+                            <span>${L('Nuovi utenti in attesa approvazione (PENDING)', 'New user registration pending approval', 'Nuevos usuarios pendientes de aprobación')}</span>
+                        </label>
+                        <label class="check-row">
+                            <input type="checkbox" id="adm-ntf-backup-ok">
+                            <span>${L('Conferma upload backup S3 riusciti', 'Notify on successful S3 cloud uploads', 'Confirmar subidas correctas de backup S3')}</span>
+                        </label>
+                    </div>
+
+                    <div class="dim-small" style="margin-top:8px; line-height:1.45;">
+                        ${L(
+                            'Gli alert admin supportano sia HTTPS pubblico sia server self-hosted in rete locale/Docker/Tailscale (es. http://ntfy/topic o http://gotify:80). I token non vengono mai esportati nei backup.',
+                            'Admin alerts support both public HTTPS and local Docker/LAN/Tailscale servers (e.g. http://ntfy/topic or http://gotify:80). Tokens are automatically wiped from exported backups.',
+                            'Las alertas de admin admiten HTTPS público y servidores self-hosted en red local/Docker/Tailscale (ej. http://ntfy/topic o http://gotify:80). Los tokens nunca se exportan en los backups.'
+                        )}
+                    </div>
+
+                    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px;">
+                        <button type="button" class="btn-ghost btn-sm" id="adm-ntf-test-btn">⚡ ${L('INVIA TEST', 'SEND TEST', 'ENVIAR PRUEBA')}</button>
+                        <button type="submit" class="btn-primary btn-sm" id="adm-ntf-save-btn">💾 ${L('SALVA CONFIGURAZIONE', 'SAVE SETTINGS', 'GUARDAR CONFIGURACIÓN')}</button>
+                    </div>
+                </form>
+            </div>
         </div>
     `;
 
     applyTab();
     bindEvents(ctx);
-    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminModules(ctx), loadAdminBackups(), loadAdminCloudBackup(), loadAdminOrgs(ctx), loadAdminAudit()]);
+    await Promise.all([loadAdminUsers(ctx), loadAdminInvites(), loadAdminModules(ctx), loadAdminBackups(), loadAdminCloudBackup(), loadAdminOrgs(ctx), loadAdminAudit(), loadAdminNotifyConfig()]);
 }
 
 function applyTab() {
@@ -609,6 +690,7 @@ function bindEvents(ctx) {
 
     bindCloudBackupEvents();
     bindAuditConsoleEvents();
+    bindAdminNotifyEvents();
 }
 
 function formatBytes(bytes) {
@@ -1899,6 +1981,161 @@ function bindAuditConsoleEvents() {
                 `Registro vaciado (${res.deleted || 0} eventos eliminados)`
             ), 'warn');
             await loadAdminAudit();
+        } catch (err) {
+            toast(err.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+}
+
+// ── Admin Real-Time Push Alerts ──
+
+function syncAdminNotifyProviderFields() {
+    const provEl = document.getElementById('adm-ntf-provider');
+    const epWrap = document.getElementById('adm-ntf-ep-wrap');
+    const epLbl = document.getElementById('adm-ntf-ep-lbl');
+    const epEl = document.getElementById('adm-ntf-endpoint');
+    const tgWrap = document.getElementById('adm-ntf-tg-wrap');
+    const secWrap = document.getElementById('adm-ntf-sec-wrap');
+    const secLbl = document.getElementById('adm-ntf-sec-lbl');
+    const secEl = document.getElementById('adm-ntf-secret');
+    const p = provEl?.value || 'ntfy';
+    const isTG = p === 'telegram';
+    const isDiscord = p === 'discord';
+    epWrap?.classList.toggle('hidden', isTG);
+    tgWrap?.classList.toggle('hidden', !isTG);
+    secWrap?.classList.toggle('hidden', isDiscord);
+    if (epLbl && epEl) {
+        if (p === 'ntfy') {
+            epLbl.textContent = 'NTFY TOPIC URL *';
+            epEl.placeholder = 'http://ntfy/avledger-admin';
+        } else if (p === 'gotify') {
+            epLbl.textContent = 'GOTIFY SERVER URL *';
+            epEl.placeholder = 'http://gotify:80';
+        } else if (p === 'discord') {
+            epLbl.textContent = 'DISCORD WEBHOOK URL *';
+            epEl.placeholder = 'https://discord.com/api/webhooks/...';
+        } else {
+            epLbl.textContent = 'WEBHOOK URL *';
+            epEl.placeholder = 'https://hooks.example.com/avledger';
+        }
+    }
+    if (secLbl && secEl) {
+        if (p === 'telegram') secLbl.textContent = 'BOT TOKEN *';
+        else if (p === 'gotify') secLbl.textContent = 'GOTIFY APP TOKEN *';
+        else secLbl.textContent = L('BEARER TOKEN (OPZ.)', 'BEARER TOKEN (OPT.)', 'BEARER TOKEN (OPC.)');
+        secEl.placeholder = state.adminNotifyHasSecret
+            ? L('•••••••• (salvato — lascia vuoto per mantenere)', '•••••••• (saved — leave blank to keep)', '•••••••• (guardado — dejar vacío para mantener)')
+            : (p === 'telegram' ? '123456:ABC-DEF...' : 'Token');
+    }
+}
+
+function readAdminNotifyPayload() {
+    return {
+        enabled: Boolean(document.getElementById('adm-ntf-enabled')?.checked),
+        provider: document.getElementById('adm-ntf-provider')?.value || 'ntfy',
+        endpoint: (document.getElementById('adm-ntf-endpoint')?.value || '').trim(),
+        target: (document.getElementById('adm-ntf-target')?.value || '').trim(),
+        secret: (document.getElementById('adm-ntf-secret')?.value || '').trim(),
+        clear_secret: Boolean(document.getElementById('adm-ntf-clear-sec')?.checked),
+        notify_crit: Boolean(document.getElementById('adm-ntf-crit')?.checked),
+        notify_pending: Boolean(document.getElementById('adm-ntf-pending')?.checked),
+        notify_backup_ok: Boolean(document.getElementById('adm-ntf-backup-ok')?.checked),
+    };
+}
+
+function applyAdminNotifyUI(cfg = {}, st = {}) {
+    state.adminNotifyHasSecret = Boolean(cfg.has_secret);
+    const enEl = document.getElementById('adm-ntf-enabled');
+    if (enEl) enEl.checked = Boolean(cfg.enabled);
+    const provEl = document.getElementById('adm-ntf-provider');
+    if (provEl) provEl.value = cfg.provider || 'ntfy';
+    const epEl = document.getElementById('adm-ntf-endpoint');
+    if (epEl) epEl.value = cfg.endpoint || '';
+    const tgEl = document.getElementById('adm-ntf-target');
+    if (tgEl) tgEl.value = cfg.target || '';
+    const secEl = document.getElementById('adm-ntf-secret');
+    if (secEl) secEl.value = '';
+    const critEl = document.getElementById('adm-ntf-crit');
+    if (critEl) critEl.checked = cfg.notify_crit !== false;
+    const pendEl = document.getElementById('adm-ntf-pending');
+    if (pendEl) pendEl.checked = cfg.notify_pending !== false;
+    const bkpEl = document.getElementById('adm-ntf-backup-ok');
+    if (bkpEl) bkpEl.checked = Boolean(cfg.notify_backup_ok);
+
+    const clearWrap = document.getElementById('adm-ntf-clear-sec-wrap');
+    const clearCb = document.getElementById('adm-ntf-clear-sec');
+    if (clearWrap) clearWrap.classList.toggle('hidden', !state.adminNotifyHasSecret);
+    if (clearCb) clearCb.checked = false;
+
+    syncAdminNotifyProviderFields();
+
+    const badge = document.getElementById('adm-ntf-badge');
+    if (badge) {
+        if (cfg.enabled && cfg.configured) {
+            badge.className = 'badge badge-ok';
+            badge.textContent = `● ${L('ATTIVO', 'ACTIVE', 'ACTIVO')} · ${(cfg.provider || 'ntfy').toUpperCase()}`;
+        } else if (cfg.configured) {
+            badge.className = 'badge badge-warn';
+            badge.textContent = L('IN PAUSA', 'PAUSED', 'EN PAUSA');
+        } else {
+            badge.className = 'badge badge-dim';
+            badge.textContent = L('DISATTIVO', 'DISABLED', 'DESACTIVADO');
+        }
+    }
+
+    const bar = document.getElementById('adm-ntf-status');
+    if (bar) {
+        if (st.last_error) {
+            bar.innerHTML = `<div class="cloud-status-box is-err"><span class="mono text-crit" style="font-size:10.5px; font-weight:700;">✕ ${L('ULTIMO ERRORE', 'LAST ERROR', 'ÚLTIMO ERROR')}:</span><span class="dim-small">${esc(st.last_error)}</span></div>`;
+        } else if (st.last_sent_at) {
+            bar.innerHTML = `<div class="cloud-status-box is-ok"><span class="mono text-ok" style="font-size:10.5px; font-weight:700;">✓ ${L('ULTIMO ALERT INVIATO', 'LAST ALERT SENT', 'ÚLTIMA ALERTA ENVIADA')}:</span><span class="dim-small">${formatBackupTime(st.last_sent_at)}</span></div>`;
+        } else {
+            bar.innerHTML = '';
+        }
+    }
+}
+
+async function loadAdminNotifyConfig() {
+    try {
+        const res = await apiFetch('/api/admin/notify/config');
+        applyAdminNotifyUI(res.config || {}, res.status || {});
+    } catch {
+        // ignore if unreachable
+    }
+}
+
+function bindAdminNotifyEvents() {
+    document.getElementById('adm-ntf-provider')?.addEventListener('change', syncAdminNotifyProviderFields);
+
+    document.getElementById('adm-ntf-test-btn')?.addEventListener('click', async (ev) => {
+        const btn = ev.currentTarget;
+        if (btn) btn.disabled = true;
+        try {
+            await apiFetch('/api/admin/notify/test', {
+                method: 'POST',
+                body: JSON.stringify(readAdminNotifyPayload()),
+            });
+            toast(L('✓ Alert Admin di test inviato!', '✓ Admin test alert sent!', '✓ ¡Alerta de prueba Admin enviada!'), 'ok');
+        } catch (err) {
+            toast(err.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+
+    document.getElementById('adm-ntf-form')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = document.getElementById('adm-ntf-save-btn');
+        if (btn) btn.disabled = true;
+        try {
+            const res = await apiFetch('/api/admin/notify/config', {
+                method: 'PUT',
+                body: JSON.stringify(readAdminNotifyPayload()),
+            });
+            applyAdminNotifyUI(res.config || {}, res.status || {});
+            toast(L('Notifiche push Admin salvate', 'Admin push alerts saved', 'Alertas push Admin guardadas'), 'ok');
         } catch (err) {
             toast(err.message, 'error');
         } finally {

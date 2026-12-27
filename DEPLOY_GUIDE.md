@@ -156,7 +156,40 @@ Any individual user can move their entire archive (Profile, Logbook, Fleet, Asse
 
 ---
 
-## 6. Troubleshooting
+## 6. Self-Hosted Push Notifications (`ntfy` / `Gotify` / `Telegram` / `Discord` / `Webhook`)
+
+AVLedger includes a pure-Go push notification engine with **zero external dependencies or SaaS accounts required**, split into two independent channels:
+
+1. **Per-User Deadline Alerts** (**Settings → Push Deadline Alerts**):
+   - Evaluates enabled accounts every **6 hours** and sends a single deduplicated digest covering:
+     - **Certs & AML** (`30d` / `14d` / `7d` / `1d` / `expired`, respecting each item's `warn_days`),
+     - **Calibrated Tooling** (personal tools + shared tools in the user's organizations),
+     - **EASA `6/24M` Recency** (monthly reminder when active months in the last 24 months drop below 6).
+   - Disabled automatically on the public `demo` account.
+2. **Real-Time Admin System & Security Alerts** (**Admin Console → Security & Audit → Real-Time Admin Push Alerts**):
+   - Streams directly from the Audit engine to alert the administrator immediately on:
+     - **`CRIT` events** (rate-limit bursts, failed S3 cloud backups, unexpected HTTP `5xx` / panics — with a 60s per-action anti-flood cooldown),
+     - **New user registrations pending approval** (`REGISTER_PENDING`),
+     - **Optional confirmation on successful S3 cloud uploads** (`CLOUD_UPLOAD`).
+
+### Provider Setup Reference
+
+| Provider | Endpoint / Target | Secret / Token | Notes |
+| :--- | :--- | :--- | :--- |
+| **`ntfy`** *(Recommended)* | Topic URL: `https://ntfy.sh/<secret-topic>` or self-hosted `http://ntfy/avledger-admin` | Optional Bearer token (`tk_...`) | Uses dynamic `Priority` (`3`/`4`/`5`) and `Tags` (`airplane`, `warning`, `rotating_light`). Use a hard-to-guess topic name on public `ntfy.sh`. |
+| **`Gotify`** | Server URL: `https://gotify.example.com` or `http://gotify:80` | **App Token** (sent via `X-Gotify-Key`) | Appends `/message` automatically; maps severity to priority `5`/`6`/`8`. |
+| **`Telegram`** | **Chat ID** (e.g. `123456789` or `-100...` for groups) | **Bot Token** from `@BotFather` (`123456:ABC...`) | Send `/start` to your bot first; bot token is redacted from logs and error messages. |
+| **`Discord`** | Channel **Webhook URL** (`https://discord.com/api/webhooks/...`) | *(not needed)* | Sends color-coded embeds (cyan `INFO`, amber `WARN`, red `CRIT`). |
+| **`Generic Webhook`** | Any HTTPS (or Admin LAN HTTP) URL | Optional Bearer token | `POST application/json` with `{ "app": "AVLedger", "event", "severity", "title", "message", "timestamp" }`. |
+
+### Security, SSRF Guard & Backup Hygiene
+- **Anti-SSRF protection for standard users**: Non-admin accounts may only configure public **`https://`** endpoints. Loopback, RFC1918 private LANs, cloud metadata (`169.254.0.0/16`), CGNAT (`100.64.0.0/10`), `.local`/`.internal` hostnames, HTTP redirects, and connect-time DNS rebinding resolutions are blocked.
+- **Admin LAN / Docker support**: Admin push alerts (and admin accounts) can reach local `http://` containers on the same Docker network, LAN, or Tailscale (e.g. a sidecar `binwiederhier/ntfy` or `gotify/server` container).
+- **Backup hygiene**: Tokens are write-only in the UI (`has_secret: true` only; never sent back to browsers). `admin_notify_config` is wiped with `PRAGMA secure_delete = ON` from exported database snapshots and preserved across restores.
+
+---
+
+## 7. Troubleshooting
 
 | Issue / Error | Cause | Fix |
 | :--- | :--- | :--- |
@@ -167,3 +200,4 @@ Any individual user can move their entire archive (Profile, Logbook, Fleet, Asse
 | Mobile PWA still displays old assets after update | Service Worker caches static assets by `main.AppVersion`. | Reload or close and reopen the PWA after deploying a new version tag. |
 | S3 Cloud Backup returns `SignatureDoesNotMatch` or `RequestTimeTooSkewed` | Wrong `Region` (e.g. Garage requires the exact `s3_region` from `garage.toml`; R2 requires `auto`), wrong Secret Key, or host clock drift > 15 min. | Verify host NTP time sync, double-check Region & keys, and test with **`⚡ TEST CONNECTION`**. |
 | Restoring a `.zip.enc` archive fails with wrong passphrase | The archive was encrypted with a different AES-256 passphrase than the one entered or currently saved. | Enter the exact passphrase that was active when that specific `.zip.enc` archive was created. |
+| Standard user push test fails with `HTTPS pubblico` / `protezione SSRF` error | Non-admin accounts cannot target `http://`, localhost, `.local`, or private LAN/Docker IPs (SSRF guard). | Use a public `https://` endpoint (e.g. reverse-proxied `https://ntfy.example.com/...`, `https://ntfy.sh/...`, Telegram, or Discord). Admin alerts in **Admin Console → Security & Audit** support internal Docker/LAN `http://` endpoints directly. |
