@@ -15,6 +15,7 @@ import { renderProfile } from './modules/profile.js?v=__APP_VERSION__';
 import { renderAdmin, destroyAdmin } from './modules/admin.js?v=__APP_VERSION__';
 
 const THEME_STORAGE_KEY = 'avledger_theme';
+const STYLE_STORAGE_KEY = 'avledger_ui_style';
 
 function getTheme() {
     try {
@@ -24,24 +25,54 @@ function getTheme() {
     }
 }
 
-function syncThemeUI(theme) {
+function getUIStyle() {
+    try {
+        const s = localStorage.getItem(STYLE_STORAGE_KEY);
+        return (s === 'modern' || s === 'glass') ? s : 'ecam';
+    } catch {
+        return 'ecam';
+    }
+}
+
+function appearanceLabel(theme, style) {
     const isDay = theme === 'day';
-    const authWordmarkSrc = isDay ? '/icons/wordmark-light-480.png' : '/icons/wordmark-dark-480.png';
+    if (style === 'glass') {
+        return isDay ? 'Glass Light' : 'Glass Dark';
+    }
+    if (style === 'modern') {
+        return isDay ? 'Modern Light' : 'Modern Dark';
+    }
+    return isDay ? 'ECAM Light' : 'ECAM Dark';
+}
+
+function syncThemeUI(theme = getTheme(), style = getUIStyle()) {
+    const isDay = theme === 'day';
+    const presetKey = `${style}-${theme}`;
+    const lightWordmark = '/icons/wordmark-light-480.png';
+    const darkWordmark = '/icons/wordmark-dark-480.png';
+
     document.querySelectorAll('.theme-wordmark').forEach(img => {
-        // Sidebar & mobile topbar stay dark ECAM cockpit bezels in Split-Cockpit Dayshift
-        const onDarkChrome = Boolean(img.closest('.sidebar, .mobile-topbar'));
-        const wantSrc = onDarkChrome ? '/icons/wordmark-dark-480.png' : authWordmarkSrc;
+        // In ECAM Light (Split-Cockpit), sidebar & mobile topbar stay dark bezels.
+        // In Modern Light and Glass Light, all chrome is light so every wordmark uses the light variant.
+        const onDarkChrome = style === 'ecam' && Boolean(img.closest('.sidebar, .mobile-topbar'));
+        const wantSrc = isDay && !onDarkChrome ? lightWordmark : darkWordmark;
         if (img.getAttribute('src') !== wantSrc) {
             img.setAttribute('src', wantSrc);
         }
     });
     const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
     if (meta) {
-        meta.setAttribute('content', isDay ? '#0E1519' : '#080C0F');
+        const metaColor = style === 'glass'
+            ? (isDay ? '#DCE8F7' : '#070B14')
+            : (style === 'modern'
+                ? (isDay ? '#FFFFFF' : '#0D1117')
+                : (isDay ? '#0E1519' : '#080C0F'));
+        meta.setAttribute('content', metaColor);
     }
+    const nextLbl = appearanceLabel(isDay ? 'dark' : 'day', style);
     const toggleTitle = isDay
-        ? L('Passa a Nightshift (ECAM Dark)', 'Switch to Nightshift (ECAM Dark)', 'Cambiar a Nightshift (ECAM Oscuro)')
-        : L('Passa a Dayshift (Alto contrasto)', 'Switch to Dayshift (High Contrast)', 'Cambiar a Dayshift (Alto contraste)');
+        ? L(`Passa a ${nextLbl} (Tema scuro)`, `Switch to ${nextLbl} (Dark theme)`, `Cambiar a ${nextLbl} (Tema oscuro)`)
+        : L(`Passa a ${nextLbl} (Tema chiaro)`, `Switch to ${nextLbl} (Light theme)`, `Cambiar a ${nextLbl} (Tema claro)`);
     document.querySelectorAll('[data-toggle-theme]').forEach(btn => {
         btn.title = toggleTitle;
         btn.setAttribute('aria-label', toggleTitle);
@@ -52,23 +83,43 @@ function syncThemeUI(theme) {
         btn.classList.toggle('active', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    document.querySelectorAll('[data-set-preset]').forEach(btn => {
+        const active = btn.dataset.setPreset === presetKey;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const curBadge = document.getElementById('prof-theme-active-badge');
+    if (curBadge) {
+        curBadge.textContent = appearanceLabel(theme, style).toUpperCase();
+    }
 }
 
-function applyTheme(nextTheme, persist = true) {
+function applyAppearance(nextTheme, nextStyle, persist = true) {
     const theme = nextTheme === 'day' ? 'day' : 'dark';
+    const style = (nextStyle === 'modern' || nextStyle === 'glass') ? nextStyle : 'ecam';
     if (theme === 'day') {
         document.documentElement.dataset.theme = 'day';
     } else {
         delete document.documentElement.dataset.theme;
     }
+    if (style === 'modern' || style === 'glass') {
+        document.documentElement.dataset.style = style;
+    } else {
+        delete document.documentElement.dataset.style;
+    }
     if (persist) {
         try {
             localStorage.setItem(THEME_STORAGE_KEY, theme);
+            localStorage.setItem(STYLE_STORAGE_KEY, style);
         } catch {
             // ignore storage errors
         }
     }
-    syncThemeUI(theme);
+    syncThemeUI(theme, style);
+}
+
+function applyTheme(nextTheme, persist = true) {
+    applyAppearance(nextTheme, getUIStyle(), persist);
 }
 
 // Modular Hub Route Registry — add future sub-apps here
@@ -368,16 +419,24 @@ const ctx = {
     getTheme() {
         return getTheme();
     },
+    getUIStyle() {
+        return getUIStyle();
+    },
     setTheme(theme) {
         applyTheme(theme, true);
     },
+    setUIStyle(style) {
+        applyAppearance(getTheme(), style, true);
+    },
+    setAppearance(theme, style) {
+        applyAppearance(theme, style, true);
+    },
     toggleTheme() {
         const next = getTheme() === 'day' ? 'dark' : 'day';
-        applyTheme(next, true);
+        const style = getUIStyle();
+        applyAppearance(next, style, true);
         toast(
-            next === 'day'
-                ? L('Tema Dayshift attivato', 'Dayshift theme enabled', 'Tema Dayshift activado')
-                : L('Tema Nightshift attivato', 'Nightshift theme enabled', 'Tema Nightshift activado'),
+            `${L('Tema attivo', 'Active theme', 'Tema activo')}: ${appearanceLabel(next, style)}`,
             'ok'
         );
     },
@@ -1082,14 +1141,27 @@ function bindEvents() {
         const themeSet = ev.target?.closest?.('[data-set-theme]');
         if (themeSet) {
             const want = themeSet.dataset.setTheme;
+            const style = getUIStyle();
             if (want !== getTheme()) {
                 ctx.setTheme(want);
                 toast(
-                    want === 'day'
-                        ? L('Tema Dayshift attivato', 'Dayshift theme enabled', 'Tema Dayshift activado')
-                        : L('Tema Nightshift attivato', 'Nightshift theme enabled', 'Tema Nightshift activado'),
+                    `${L('Tema attivo', 'Active theme', 'Tema activo')}: ${appearanceLabel(want, style)}`,
                     'ok'
                 );
+            }
+            return;
+        }
+        const presetBtn = ev.target?.closest?.('[data-set-preset]');
+        if (presetBtn) {
+            const [wantStyle, wantTheme] = String(presetBtn.dataset.setPreset || '').split('-');
+            if ((wantStyle === 'ecam' || wantStyle === 'modern' || wantStyle === 'glass') && (wantTheme === 'dark' || wantTheme === 'day')) {
+                if (wantStyle !== getUIStyle() || wantTheme !== getTheme()) {
+                    ctx.setAppearance(wantTheme, wantStyle);
+                    toast(
+                        `${L('Tema attivo', 'Active theme', 'Tema activo')}: ${appearanceLabel(wantTheme, wantStyle)}`,
+                        'ok'
+                    );
+                }
             }
         }
     });
@@ -1182,9 +1254,9 @@ async function loadServerFlags() {
 }
 
 async function bootstrap() {
-    applyTheme(getTheme(), false);
+    applyAppearance(getTheme(), getUIStyle(), false);
     applyStaticI18n();
-    syncThemeUI(getTheme());
+    syncThemeUI(getTheme(), getUIStyle());
     bindEvents();
     startGlobalUTCClock();
     startPresenceHeartbeat();

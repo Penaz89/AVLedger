@@ -50,6 +50,53 @@ export async function renderProfile(root, ctx, params = {}) {
     ` : '';
 
     const curTheme = ctx?.getTheme?.() || 'dark';
+    const curStyle = ctx?.getUIStyle?.() || 'ecam';
+    const curPreset = `${curStyle}-${curTheme}`;
+    const curPresetLabel = curStyle === 'glass'
+        ? (curTheme === 'day' ? 'GLASS LIGHT' : 'GLASS DARK')
+        : (curStyle === 'modern'
+            ? (curTheme === 'day' ? 'MODERN LIGHT' : 'MODERN DARK')
+            : (curTheme === 'day' ? 'ECAM LIGHT' : 'ECAM DARK'));
+
+    const themePresets = [
+        {
+            key: 'ecam-dark',
+            name: 'ECAM Dark',
+            sub: L('Tema scuro · Stile avionica classico (Nightshift)', 'Dark theme · Classic avionics style (Nightshift)', 'Tema oscuro · Estilo aviónica clásico (Nightshift)'),
+            swatches: ['#080C0F', '#0E1519', '#38C5DC', '#FFA51F'],
+        },
+        {
+            key: 'ecam-day',
+            name: 'ECAM Light',
+            sub: L('Tema chiaro · Alto contrasto per piazzale (Dayshift)', 'Light theme · High-contrast ramp paper (Dayshift)', 'Tema claro · Alto contraste para plataforma (Dayshift)'),
+            swatches: ['#0E1519', '#CBD5DF', '#006B8F', '#C45900'],
+        },
+        {
+            key: 'modern-dark',
+            name: 'Modern Dark',
+            sub: L('Tema scuro · Grafite morbido & bordi arrotondati', 'Dark theme · Sleek graphite & rounded cards', 'Tema oscuro · Grafito suave y bordes redondeados'),
+            swatches: ['#0D1117', '#161B22', '#58A6FF', '#F0A732'],
+        },
+        {
+            key: 'modern-day',
+            name: 'Modern Light',
+            sub: L('Tema chiaro · Interfaccia chiara e pulita', 'Light theme · Clean all-light interface', 'Tema claro · Interfaz clara y limpia'),
+            swatches: ['#F3F5F9', '#FFFFFF', '#1D4ED8', '#B45309'],
+        },
+        {
+            key: 'glass-dark',
+            name: 'Glass Dark',
+            sub: L('Tema scuro · Liquid Glass traslucido (macOS / iOS)', 'Dark theme · Translucent Liquid Glass (macOS / iOS)', 'Tema oscuro · Liquid Glass translúcido (macOS / iOS)'),
+            swatches: ['#0C1322', '#1D2C46', '#64D2FF', '#FFD60A'],
+        },
+        {
+            key: 'glass-day',
+            name: 'Glass Light',
+            sub: L('Tema chiaro · Vetro satinato luminoso (macOS / iOS)', 'Light theme · Frosted daylight glass (macOS / iOS)', 'Tema claro · Cristal esmerilado luminoso (macOS / iOS)'),
+            swatches: ['#DCE8F7', '#FFFFFF', '#007AFF', '#128A39'],
+        },
+    ];
+
     root.innerHTML = `
         <div class="header-bar">
             <div>
@@ -59,11 +106,38 @@ export async function renderProfile(root, ctx, params = {}) {
             <div class="header-actions">
                 <span class="badge ${roleBadgeCls}">${roleTag} · ${esc(user.username)}</span>
                 <div class="theme-segmented" role="group" aria-label="${L('Tema display', 'Display theme', 'Tema de pantalla')}">
-                    <button type="button" class="theme-seg-btn ${curTheme === 'dark' ? 'active' : ''}" data-set-theme="dark" aria-pressed="${curTheme === 'dark' ? 'true' : 'false'}">☾ NIGHTSHIFT</button>
-                    <button type="button" class="theme-seg-btn ${curTheme === 'day' ? 'active' : ''}" data-set-theme="day" aria-pressed="${curTheme === 'day' ? 'true' : 'false'}">☀ DAYSHIFT</button>
+                    <button type="button" class="theme-seg-btn ${curTheme === 'dark' ? 'active' : ''}" data-set-theme="dark" aria-pressed="${curTheme === 'dark' ? 'true' : 'false'}">☾ ${L('SCURO', 'DARK', 'OSCURO')}</button>
+                    <button type="button" class="theme-seg-btn ${curTheme === 'day' ? 'active' : ''}" data-set-theme="day" aria-pressed="${curTheme === 'day' ? 'true' : 'false'}">☀ ${L('CHIARO', 'LIGHT', 'CLARO')}</button>
                 </div>
                 ${langPickerHTML()}
                 <button type="button" class="btn-ghost btn-sm" id="prof-logout-btn">${esc(t('btn_logout'))}</button>
+            </div>
+        </div>
+
+        <div class="panel" id="prof-appearance-panel" style="margin-bottom:14px;">
+            <div class="panel-header sess-panel-head">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <span class="panel-label text-label">${L('ASPETTO & STILE INTERFACCIA', 'APPEARANCE & UI THEME', 'APARIENCIA Y TEMA DE INTERFAZ')}</span>
+                    <span class="badge badge-ok" id="prof-theme-active-badge">${esc(curPresetLabel)}</span>
+                </div>
+                <span class="dim-small">${L('Il tasto ☀/☾ alterna Chiaro ↔ Scuro nello stile scelto', 'The ☀/☾ button toggles Light ↔ Dark within your chosen style', 'El botón ☀/☾ alterna Claro ↔ Oscuro en tu estilo elegido')}</span>
+            </div>
+            <div class="theme-picker-list" role="group" aria-label="${L('Selettore stile interfaccia', 'UI theme selector', 'Selector de tema')}">
+                ${themePresets.map(p => {
+                    const isAct = p.key === curPreset;
+                    return `
+                        <button type="button" class="theme-preset-row ${isAct ? 'active' : ''}" data-set-preset="${p.key}" aria-pressed="${isAct ? 'true' : 'false'}">
+                            <span class="theme-preset-swatches" aria-hidden="true">
+                                ${p.swatches.map(c => `<span class="theme-swatch-dot" style="background:${c};"></span>`).join('')}
+                            </span>
+                            <span class="theme-preset-info">
+                                <span class="theme-preset-name">${esc(p.name)}</span>
+                                <span class="theme-preset-sub">${esc(p.sub)}</span>
+                            </span>
+                            <span class="theme-preset-check mono" aria-hidden="true">✓</span>
+                        </button>
+                    `;
+                }).join('')}
             </div>
         </div>
 

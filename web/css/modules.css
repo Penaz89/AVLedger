@@ -3527,7 +3527,7 @@ html[data-theme="day"] .avl-switch input:checked + .avl-switch-track::after {
 .md-cs-foot {
     margin-top: 7px;
     font-size: 10.5px;
-    color: var(--muted);
+    color: var(--dim);
     line-height: 1.4;
 }
 @media (max-width: 600px) {
@@ -5533,4 +5533,172 @@ html[data-theme="day"] .a429-seg.is-sdi {
     .ata-zones-grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* ── Settings: Compact 4-Theme Preset Picker ── */
+.theme-picker-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+.theme-preset-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 11px;
+    border: 1px solid var(--line2);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.theme-preset-row:hover {
+    border-color: var(--label);
+    background: var(--panel-hover);
+}
+.theme-preset-row.active {
+    border-color: var(--label);
+    background: var(--panel);
+    box-shadow: 0 0 0 1px var(--label);
+}
+.theme-preset-swatches {
+    display: grid;
+    grid-template-columns: repeat(2, 10px);
+    gap: 2px;
+    padding: 3px;
+    border-radius: 5px;
+    border: 1px solid var(--line2);
+    background: var(--bg);
+    flex-shrink: 0;
+}
+.theme-swatch-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+}
+.theme-preset-info {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    flex: 1;
+}
+.theme-preset-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.25;
+}
+.theme-preset-sub {
+    font-size: 10.5px;
+    color: var(--dim);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.theme-preset-check {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--label);
+    opacity: 0;
+    flex-shrink: 0;
+    transition: opacity 0.14s;
+}
+.theme-preset-row.active .theme-preset-check {
+    opacity: 1;
+}
+@media (max-width: 720px) {
+    .theme-picker-list {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+    .theme-preset-row {
+        padding: 7px 10px;
+    }
+}
+
+/* Modern EFB subtle card & widget polish across modules */
+html[data-style="modern"] .app-card,
+html[data-style="modern"] .note-card,
+html[data-style="modern"] .cert-card,
+html[data-style="modern"] .tool-card,
+html[data-style="modern"] .mob-task-card,
+html[data-style="modern"] .org-card,
+html[data-style="modern"] .mod-toggle-card,
+html[data-style="modern"] .ramp-timer-card {
+    border-radius: var(--radius);
+}
+html[data-style="modern"] .readout-box,
+html[data-style="modern"] .sess-row,
+html[data-style="modern"] .mig-box,
+html[data-style="modern"] .cloud-status-box,
+html[data-style="modern"] .audit-console {
+    border-radius: var(--radius-sm);
+}
+html[data-style="modern"][data-theme="day"] .app-card,
+html[data-style="modern"][data-theme="day"] .note-card,
+html[data-style="modern"][data-theme="day"] .cert-card,
+html[data-style="modern"][data-theme="day"] .tool-card,
+html[data-style="modern"][data-theme="day"] .mob-task-card,
+html[data-style="modern"][data-theme="day"] .org-card {
+    background: #FFFFFF;
+    border-color: #E2E8F0;
+    box-shadow: 0 1px 6px rgba(15, 23, 42, 0.05);
+}
+html[data-style="modern"][data-theme="day"] .audit-sev-btn.active {
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border-color: #1D4ED8;
+}
+
+/* Liquid Glass subtle card & component polish across modules */
+html[data-style="glass"] .app-card,
+html[data-style="glass"] .note-card,
+html[data-style="glass"] .cert-card,
+html[data-style="glass"] .tool-card,
+html[data-style="glass"] .mob-task-card,
+html[data-style="glass"] .org-card,
+html[data-style="glass"] .mod-toggle-card,
+html[data-style="glass"] .ramp-timer-card {
+    border-radius: var(--radius);
+    background-color: var(--panel);
+    background-image: var(--glass-sheen);
+    backdrop-filter: blur(20px) saturate(190%);
+    -webkit-backdrop-filter: blur(20px) saturate(190%);
+    border-color: var(--line);
+    box-shadow: var(--glass-inset), var(--shadow-card);
+}
+html[data-style="glass"] .readout-box,
+html[data-style="glass"] .sess-row,
+html[data-style="glass"] .mig-box,
+html[data-style="glass"] .cloud-status-box,
+html[data-style="glass"] .audit-console,
+html[data-style="glass"] .theme-preset-row {
+    border-radius: 12px;
+}
+html[data-style="glass"] .theme-preset-row.active {
+    box-shadow: var(--glass-inset), 0 0 0 1.5px var(--label);
+}
+html[data-style="glass"] .audit-console {
+    background: rgba(8, 14, 24, 0.86);
+}
+html[data-style="glass"][data-theme="day"] .audit-sev-btn.active {
+    background: rgba(0, 122, 255, 0.14);
+    color: #007AFF;
+    border-color: #007AFF;
+}
+html[data-style="glass"][data-theme="day"] .app-card:hover {
+    background-color: var(--panel-hover);
+    border-color: var(--label);
+}
+html[data-style="glass"][data-theme="day"] .main-content .badge-dim,
+html[data-style="glass"][data-theme="day"] .modal-overlay .badge-dim {
+    background: rgba(255, 255, 255, 0.52);
+    border-color: rgba(15, 35, 66, 0.16);
+    color: #1E344D;
 }

@@ -106,6 +106,196 @@ html[data-theme="day"] {
     color-scheme: light;
 }
 
+/* Modern EFB Dark (Sleek Graphite, Soft Rounded Surfaces, Aviation Blue Accent) */
+html[data-style="modern"] {
+    --bg: #0D1117;
+    --bg-input: #0B1016;
+    --bg-input-focus: #121821;
+    --panel: #161B22;
+    --panel2: #1E2530;
+    --panel-hover: #242D3A;
+    --surface-bar: #11161F;
+    --surface-subtle: rgba(30, 37, 48, 0.54);
+    --surface-elevated: rgba(22, 27, 34, 0.96);
+    --surface-code: #0A0E14;
+    --surface-topbar: rgba(17, 22, 31, 0.94);
+    --surface-bottomnav: rgba(17, 22, 31, 0.97);
+    --surface-backdrop: rgba(4, 7, 12, 0.72);
+    --surface-overlay: rgba(8, 11, 16, 0.84);
+    --hover-tint: rgba(240, 246, 252, 0.06);
+    --flag-ring: rgba(240, 246, 252, 0.22);
+    --on-accent: #0D1117;
+    --on-label-hover: #FFFFFF;
+    --line: rgba(240, 246, 252, 0.10);
+    --line2: rgba(240, 246, 252, 0.18);
+    --text: #F0F6FC;
+    --dim: #8B949E;
+    --label: #58A6FF;
+    --ok: #3FB950;
+    --warn: #F0A732;
+    --crit: #F85149;
+    --cx: #BC8CFF;
+    --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.34);
+    --shadow-sheet: 0 -10px 32px rgba(0, 0, 0, 0.56);
+    --radius: 12px;
+    --radius-sm: 8px;
+}
+
+/* Modern EFB Light (Clean All-Light Daylight Workspace, Soft Rounded Cards) */
+html[data-style="modern"][data-theme="day"] {
+    --bg: #F3F5F9;
+    --bg-input: #F8FAFC;
+    --bg-input-focus: #FFFFFF;
+    --panel: #FFFFFF;
+    --panel2: #F1F5F9;
+    --panel-hover: #E6EDF5;
+    --surface-bar: #F8FAFC;
+    --surface-subtle: #F8FAFC;
+    --surface-elevated: #FFFFFF;
+    --surface-code: #F1F5F9;
+    --surface-topbar: rgba(255, 255, 255, 0.95);
+    --surface-bottomnav: rgba(255, 255, 255, 0.97);
+    --surface-backdrop: rgba(15, 23, 42, 0.44);
+    --surface-overlay: rgba(15, 23, 42, 0.56);
+    --hover-tint: rgba(15, 23, 42, 0.05);
+    --flag-ring: rgba(15, 23, 42, 0.18);
+    --on-accent: #FFFFFF;
+    --on-label-hover: #FFFFFF;
+    --line: #E2E8F0;
+    --line2: #CBD5E1;
+    --text: #0F172A;
+    --dim: #475569;
+    --label: #1D4ED8;
+    --ok: #15803D;
+    --warn: #B45309;
+    --crit: #DC2626;
+    --cx: #7E22CE;
+    --shadow-card: 0 2px 12px rgba(15, 23, 42, 0.06);
+    --shadow-sheet: 0 -10px 30px rgba(15, 23, 42, 0.16);
+    color-scheme: light;
+}
+
+/* Liquid Glass Dark (macOS / iOS Translucent Frosted Glass + Ambient Mesh) */
+html[data-style="glass"] {
+    --bg: #050914;
+    --bg-input: rgba(8, 14, 26, 0.42);
+    --bg-input-focus: rgba(12, 20, 38, 0.68);
+    --panel: rgba(20, 32, 52, 0.38);
+    --panel2: rgba(255, 255, 255, 0.08);
+    --panel-hover: rgba(255, 255, 255, 0.13);
+    --surface-bar: rgba(14, 24, 42, 0.42);
+    --surface-subtle: rgba(255, 255, 255, 0.06);
+    --surface-elevated: rgba(16, 26, 44, 0.64);
+    --surface-code: rgba(6, 10, 20, 0.62);
+    --surface-topbar: rgba(14, 24, 42, 0.46);
+    --surface-bottomnav: rgba(14, 24, 42, 0.50);
+    --surface-backdrop: rgba(4, 8, 16, 0.52);
+    --surface-overlay: rgba(6, 10, 20, 0.62);
+    --hover-tint: rgba(255, 255, 255, 0.10);
+    --flag-ring: rgba(255, 255, 255, 0.28);
+    --on-accent: #051320;
+    --on-label-hover: #FFFFFF;
+    --line: rgba(255, 255, 255, 0.18);
+    --line2: rgba(255, 255, 255, 0.28);
+    --text: #F5F9FF;
+    --dim: rgba(226, 238, 252, 0.76);
+    --label: #64D2FF;
+    --ok: #30D158;
+    --warn: #FFD60A;
+    --crit: #FF453A;
+    --cx: #BF5AF2;
+    --shadow-card: 0 14px 36px rgba(0, 0, 0, 0.34);
+    --shadow-sheet: 0 -14px 38px rgba(0, 0, 0, 0.48);
+    --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.01) 100%);
+    --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+    --glass-border-hi: rgba(255, 255, 255, 0.36);
+    --glass-select-bg: #101A2E;
+    --radius: 16px;
+    --radius-sm: 10px;
+}
+
+/* Liquid Glass Light (macOS / iOS Frosted Daylight Glass + Soft Sky Mesh) */
+html[data-style="glass"][data-theme="day"] {
+    --bg: #C7DDF6;
+    --bg-input: rgba(255, 255, 255, 0.52);
+    --bg-input-focus: rgba(255, 255, 255, 0.86);
+    --panel: rgba(255, 255, 255, 0.44);
+    --panel2: rgba(255, 255, 255, 0.36);
+    --panel-hover: rgba(255, 255, 255, 0.64);
+    --surface-bar: rgba(255, 255, 255, 0.46);
+    --surface-subtle: rgba(255, 255, 255, 0.36);
+    --surface-elevated: rgba(255, 255, 255, 0.68);
+    --surface-code: rgba(240, 247, 255, 0.66);
+    --surface-topbar: rgba(255, 255, 255, 0.50);
+    --surface-bottomnav: rgba(255, 255, 255, 0.54);
+    --surface-backdrop: rgba(15, 28, 52, 0.30);
+    --surface-overlay: rgba(15, 28, 52, 0.40);
+    --hover-tint: rgba(15, 35, 66, 0.07);
+    --flag-ring: rgba(15, 35, 66, 0.22);
+    --on-accent: #FFFFFF;
+    --on-label-hover: #FFFFFF;
+    --line: rgba(255, 255, 255, 0.74);
+    --line2: rgba(15, 35, 66, 0.18);
+    --text: #091526;
+    --dim: #314863;
+    --label: #007AFF;
+    --ok: #107F34;
+    --warn: #B25600;
+    --crit: #D92D20;
+    --cx: #8944AB;
+    --shadow-card: 0 12px 32px rgba(15, 35, 66, 0.12), 0 2px 8px rgba(15, 35, 66, 0.06);
+    --shadow-sheet: 0 -12px 34px rgba(15, 35, 66, 0.16);
+    --glass-sheen: linear-gradient(135deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.22) 50%, rgba(255, 255, 255, 0.34) 100%);
+    --glass-inset: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(15, 23, 42, 0.06);
+    --glass-border-hi: rgba(255, 255, 255, 0.96);
+    --glass-select-bg: #FFFFFF;
+    color-scheme: light;
+}
+
+/* Fixed GPU-friendly ambient mesh layer behind Liquid Glass (isolation keeps ::before ABOVE html background and BELOW #app!) */
+html[data-style="glass"] body {
+    background: transparent;
+    position: relative;
+    isolation: isolate;
+}
+html[data-style="glass"] body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 58% 48% at 10% 12%, rgba(56, 189, 248, 0.48) 0%, transparent 62%),
+        radial-gradient(ellipse 52% 46% at 88% 16%, rgba(129, 140, 248, 0.46) 0%, transparent 62%),
+        radial-gradient(ellipse 50% 44% at 78% 88%, rgba(16, 185, 129, 0.34) 0%, transparent 60%),
+        radial-gradient(ellipse 46% 40% at 16% 86%, rgba(245, 158, 11, 0.24) 0%, transparent 58%),
+        radial-gradient(circle at 50% 48%, rgba(59, 130, 246, 0.20) 0%, transparent 52%),
+        linear-gradient(145deg, #050914 0%, #0D172B 52%, #081122 100%);
+}
+html[data-style="glass"][data-theme="day"] body::before {
+    background:
+        radial-gradient(ellipse 58% 48% at 8% 12%, rgba(56, 189, 248, 0.56) 0%, transparent 62%),
+        radial-gradient(ellipse 54% 46% at 90% 14%, rgba(129, 140, 248, 0.46) 0%, transparent 62%),
+        radial-gradient(ellipse 52% 46% at 82% 88%, rgba(52, 211, 153, 0.42) 0%, transparent 60%),
+        radial-gradient(ellipse 46% 42% at 14% 86%, rgba(251, 191, 36, 0.32) 0%, transparent 58%),
+        linear-gradient(145deg, #C7DDF6 0%, #E4EEFB 50%, #D2E4F8 100%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+    html[data-style="glass"] {
+        --panel: #141D2C;
+        --surface-bar: #0E1624;
+        --surface-topbar: #0F1726;
+        --surface-bottomnav: #0F1726;
+    }
+    html[data-style="glass"][data-theme="day"] {
+        --panel: #FFFFFF;
+        --surface-bar: #F5F8FC;
+        --surface-topbar: #FFFFFF;
+        --surface-bottomnav: #FFFFFF;
+    }
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
