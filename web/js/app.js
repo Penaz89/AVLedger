@@ -28,9 +28,9 @@ function getTheme() {
 function getUIStyle() {
     try {
         const s = localStorage.getItem(STYLE_STORAGE_KEY);
-        return (s === 'modern' || s === 'glass') ? s : 'ecam';
+        return (s === 'ecam' || s === 'glass') ? s : 'modern';
     } catch {
-        return 'ecam';
+        return 'modern';
     }
 }
 
@@ -63,7 +63,7 @@ function syncThemeUI(theme = getTheme(), style = getUIStyle()) {
     const meta = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
     if (meta) {
         const metaColor = style === 'glass'
-            ? (isDay ? '#DCE8F7' : '#070B14')
+            ? (isDay ? '#DCE8F7' : '#040814')
             : (style === 'modern'
                 ? (isDay ? '#FFFFFF' : '#0D1117')
                 : (isDay ? '#0E1519' : '#080C0F'));
@@ -96,7 +96,7 @@ function syncThemeUI(theme = getTheme(), style = getUIStyle()) {
 
 function applyAppearance(nextTheme, nextStyle, persist = true) {
     const theme = nextTheme === 'day' ? 'day' : 'dark';
-    const style = (nextStyle === 'modern' || nextStyle === 'glass') ? nextStyle : 'ecam';
+    const style = (nextStyle === 'ecam' || nextStyle === 'glass') ? nextStyle : 'modern';
     if (theme === 'day') {
         document.documentElement.dataset.theme = 'day';
     } else {

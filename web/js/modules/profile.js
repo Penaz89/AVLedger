@@ -50,7 +50,7 @@ export async function renderProfile(root, ctx, params = {}) {
     ` : '';
 
     const curTheme = ctx?.getTheme?.() || 'dark';
-    const curStyle = ctx?.getUIStyle?.() || 'ecam';
+    const curStyle = ctx?.getUIStyle?.() || 'modern';
     const curPreset = `${curStyle}-${curTheme}`;
     const curPresetLabel = curStyle === 'glass'
         ? (curTheme === 'day' ? 'GLASS LIGHT' : 'GLASS DARK')
@@ -59,18 +59,6 @@ export async function renderProfile(root, ctx, params = {}) {
             : (curTheme === 'day' ? 'ECAM LIGHT' : 'ECAM DARK'));
 
     const themePresets = [
-        {
-            key: 'ecam-dark',
-            name: 'ECAM Dark',
-            sub: L('Tema scuro · Stile avionica classico (Nightshift)', 'Dark theme · Classic avionics style (Nightshift)', 'Tema oscuro · Estilo aviónica clásico (Nightshift)'),
-            swatches: ['#080C0F', '#0E1519', '#38C5DC', '#FFA51F'],
-        },
-        {
-            key: 'ecam-day',
-            name: 'ECAM Light',
-            sub: L('Tema chiaro · Alto contrasto per piazzale (Dayshift)', 'Light theme · High-contrast ramp paper (Dayshift)', 'Tema claro · Alto contraste para plataforma (Dayshift)'),
-            swatches: ['#0E1519', '#CBD5DF', '#006B8F', '#C45900'],
-        },
         {
             key: 'modern-dark',
             name: 'Modern Dark',
@@ -82,6 +70,18 @@ export async function renderProfile(root, ctx, params = {}) {
             name: 'Modern Light',
             sub: L('Tema chiaro · Interfaccia chiara e pulita', 'Light theme · Clean all-light interface', 'Tema claro · Interfaz clara y limpia'),
             swatches: ['#F3F5F9', '#FFFFFF', '#1D4ED8', '#B45309'],
+        },
+        {
+            key: 'ecam-dark',
+            name: 'ECAM Dark',
+            sub: L('Tema scuro · Stile avionica classico (Nightshift)', 'Dark theme · Classic avionics style (Nightshift)', 'Tema oscuro · Estilo aviónica clásico (Nightshift)'),
+            swatches: ['#080C0F', '#0E1519', '#38C5DC', '#FFA51F'],
+        },
+        {
+            key: 'ecam-day',
+            name: 'ECAM Light',
+            sub: L('Tema chiaro · Alto contrasto per piazzale (Dayshift)', 'Light theme · High-contrast ramp paper (Dayshift)', 'Tema claro · Alto contraste para plataforma (Dayshift)'),
+            swatches: ['#0E1519', '#CBD5DF', '#006B8F', '#C45900'],
         },
         {
             key: 'glass-dark',

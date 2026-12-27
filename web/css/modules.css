@@ -344,12 +344,15 @@
 }
 .filter-search-wrap {
     flex: 1 1 240px;
+    min-width: 0;
 }
 .filter-date-wrap {
-    flex: 0 1 138px;
+    flex: 1 1 148px;
+    min-width: 0;
 }
 .filter-sort-wrap {
-    flex: 0 1 165px;
+    flex: 1 1 165px;
+    min-width: 0;
 }
 .filter-pills-row {
     display: flex;
@@ -3849,6 +3852,9 @@ mark.note-find-hit.active {
     gap: 10px;
     align-items: end;
 }
+.sum-filters-grid > * {
+    min-width: 0;
+}
 .sum-export-bar {
     display: flex;
     flex-wrap: wrap;
@@ -4248,7 +4254,7 @@ mark.note-find-hit.active {
 }
 @media (max-width: 860px) {
     .sum-filters-grid {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 @media (max-width: 640px) {

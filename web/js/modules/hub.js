@@ -235,13 +235,13 @@ export async function renderHub(root, ctx) {
                 <div class="app-card-title">UTILITIES</div>
                 <div class="app-card-desc">
                     ${L(
-                        'Calcolatori da rampa: Torque & Crowfoot, conversioni pressione/fuel/pollici, compensazione N₂, Hardware/Drill (AN/NAS) e Avionics (AWG/Ohm).',
-                        'Ramp-ready calculators: Torque & Crowfoot, pressure/fuel/inch converters, N₂ compensation, Hardware/Drill (AN/NAS) & Avionics (AWG/Ohm).',
-                        'Calculadoras de rampa: Torque y Crowfoot, conversores de presión/fuel/pulgadas, compensación N₂, Hardware/Drill (AN/NAS) y Aviónica (AWG/Ohm).'
+                        'Calcolatori da rampa: Torque & Crowfoot, Refuel/N₂, Hardware & Sheet Metal, Avionics (ARINC 429/400Hz/VSWR), Ramp Timers, Sealant Mix e Air Data.',
+                        'Ramp-ready calculators: Torque & Crowfoot, Refuel/N₂, Hardware & Sheet Metal, Avionics (ARINC 429/400Hz/VSWR), Ramp Timers, Sealant Mix & Air Data.',
+                        'Calculadoras de rampa: Torque y Crowfoot, Refuel/N₂, Hardware y Chapa, Aviónica (ARINC 429/400Hz/VSWR), Timers, Sellante y Air Data.'
                     )}
                 </div>
                 <div class="app-card-foot">
-                    <span class="text-ok tabular">${L('5 CALCOLATORI · OFFLINE READY', '5 UTILITIES · OFFLINE READY', '5 CALCULADORAS · OFFLINE READY')}</span>
+                    <span class="text-ok tabular">${L('8 CALCOLATORI · OFFLINE READY', '8 UTILITIES · OFFLINE READY', '8 CALCULADORAS · OFFLINE READY')}</span>
                     <span class="text-label">${esc(t('hub_open_app'))}</span>
                 </div>
             </div>
