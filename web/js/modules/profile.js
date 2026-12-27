@@ -86,13 +86,13 @@ export async function renderProfile(root, ctx, params = {}) {
         {
             key: 'glass-dark',
             name: 'Glass Dark',
-            sub: L('Tema scuro · Liquid Glass traslucido', 'Dark theme · Translucent Liquid Glass', 'Tema oscuro · Liquid Glass translúcido'),
+            sub: L('Tema scuro · Vetro satinato scuro', 'Dark theme · Dark frosted glass', 'Tema oscuro · Cristal esmerilado oscuro'),
             swatches: ['#0C1322', '#1D2C46', '#64D2FF', '#FFD60A'],
         },
         {
             key: 'glass-day',
             name: 'Glass Light',
-            sub: L('Tema chiaro · Vetro satinato luminoso', 'Light theme · Frosted daylight glass', 'Tema claro · Cristal esmerilado luminoso'),
+            sub: L('Tema chiaro · Vetro satinato chiaro', 'Light theme · Light frosted glass', 'Tema claro · Cristal esmerilado claro'),
             swatches: ['#DCE8F7', '#FFFFFF', '#007AFF', '#128A39'],
         },
     ];

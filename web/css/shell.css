@@ -2081,10 +2081,10 @@ html[data-style="modern"][data-theme="day"] .lang-flag-btn.active {
     border-color: #93C5FD;
 }
 
-/* ── Liquid Glass UI Style (Translucent Frosted Glass) ── */
+/* ── Liquid Glass UI Style (Apple Liquid Glass: Floating Translucent Chrome & Optical Specular Rim) ── */
 html[data-style="glass"] .header-title {
     font-family: var(--sans);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
     font-weight: 700;
 }
 html[data-style="glass"] .header-sub {
@@ -2097,36 +2097,55 @@ html[data-style="glass"] .kpi-card,
 html[data-style="glass"] .auth-card {
     background-color: var(--panel);
     background-image: var(--glass-sheen);
-    backdrop-filter: blur(24px) saturate(200%);
-    -webkit-backdrop-filter: blur(24px) saturate(200%);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
     border: 1px solid var(--line);
     border-radius: var(--radius);
     box-shadow: var(--glass-inset), var(--shadow-card);
+}
+html[data-style="glass"] .modal-overlay {
+    backdrop-filter: blur(10px) saturate(140%);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
 }
 html[data-style="glass"] .modal-card,
 html[data-style="glass"] .gsearch-card {
     background-color: var(--surface-elevated);
     background-image: var(--glass-sheen);
-    backdrop-filter: blur(30px) saturate(210%);
-    -webkit-backdrop-filter: blur(30px) saturate(210%);
+    backdrop-filter: var(--glass-filter-strong);
+    -webkit-backdrop-filter: var(--glass-filter-strong);
     border: 1px solid var(--glass-border-hi);
-    border-radius: 20px;
-    box-shadow: var(--glass-inset), 0 22px 54px rgba(0, 0, 0, 0.36);
+    border-radius: 24px;
+    box-shadow: var(--glass-inset), 0 26px 64px rgba(0, 0, 0, 0.40);
+}
+html[data-style="glass"] .modal-header,
+html[data-style="glass"] .modal-footer {
+    background: var(--panel2);
+    border-color: var(--line);
 }
 html[data-style="glass"] .gsearch-head {
     background: var(--panel2);
     border-bottom-color: var(--line);
 }
+/* Floating detached Liquid Glass sidebar on desktop (macOS Tahoe silhouette) */
 html[data-style="glass"] .sidebar {
+    top: 10px;
+    left: 10px;
+    bottom: 10px;
+    width: calc(var(--sidebar-w) - 10px);
     background-color: var(--surface-bar);
     background-image: var(--glass-sheen);
-    backdrop-filter: blur(28px) saturate(200%);
-    -webkit-backdrop-filter: blur(28px) saturate(200%);
-    border-right: 1px solid var(--line);
-    box-shadow: var(--glass-inset);
+    backdrop-filter: var(--glass-filter-strong);
+    -webkit-backdrop-filter: var(--glass-filter-strong);
+    border: 1px solid var(--glass-border-hi);
+    border-radius: 22px;
+    box-shadow: var(--glass-inset), var(--shadow-card);
+    overflow: hidden;
+}
+html[data-style="glass"] .sidebar-brand {
+    border-bottom-color: var(--line);
 }
 html[data-style="glass"] .sidebar-footer {
-    background: transparent;
+    background: var(--panel2);
     border-top: 1px solid var(--line);
 }
 html[data-style="glass"] .sidebar-utc {
@@ -2134,7 +2153,7 @@ html[data-style="glass"] .sidebar-utc {
     width: calc(100% - 20px);
     background: var(--panel2);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: 14px;
     box-shadow: var(--glass-inset);
     padding: 10px 12px;
 }
@@ -2142,37 +2161,79 @@ html[data-style="glass"] .sidebar-search-btn {
     background: var(--panel2);
     border-color: var(--line);
     box-shadow: var(--glass-inset);
-    border-radius: 10px;
+    border-radius: 999px;
+    padding: 7px 12px;
+}
+html[data-style="glass"] .sidebar-search-btn kbd {
+    border-radius: 999px;
+    padding: 1px 6px;
 }
 html[data-style="glass"] .mobile-topbar {
     background-color: var(--surface-topbar);
     background-image: var(--glass-sheen);
-    backdrop-filter: blur(24px) saturate(200%);
-    -webkit-backdrop-filter: blur(24px) saturate(200%);
-    border-bottom: 1px solid var(--line);
-    box-shadow: var(--glass-inset);
+    backdrop-filter: var(--glass-filter-strong);
+    -webkit-backdrop-filter: var(--glass-filter-strong);
+    border-bottom: 1px solid var(--glass-border-hi);
+    box-shadow: var(--glass-inset), 0 8px 24px rgba(0, 0, 0, 0.14);
 }
-html[data-style="glass"] .mobile-bottom-nav {
-    background-color: var(--surface-bottomnav);
-    background-image: var(--glass-sheen);
-    backdrop-filter: blur(26px) saturate(210%);
-    -webkit-backdrop-filter: blur(26px) saturate(210%);
-    border-top: 1px solid var(--glass-border-hi);
-    box-shadow: var(--glass-inset), var(--shadow-sheet);
+/* Floating detached Liquid Glass pill capsule dock on mobile (iOS 26 silhouette) */
+@media (max-width: 900px) {
+    html[data-style="glass"] .mobile-bottom-nav {
+        left: 10px;
+        right: 10px;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        height: 58px;
+        padding: 4px 6px;
+        background-color: var(--surface-bottomnav);
+        background-image: var(--glass-sheen);
+        backdrop-filter: var(--glass-filter-strong);
+        -webkit-backdrop-filter: var(--glass-filter-strong);
+        border: 1px solid var(--glass-border-hi);
+        border-radius: 999px;
+        box-shadow: var(--glass-inset), 0 14px 36px rgba(0, 0, 0, 0.28);
+    }
+    html[data-style="glass"] .mob-nav-btn {
+        border-radius: 999px;
+        margin: 2px;
+        height: calc(100% - 4px);
+    }
+    html[data-style="glass"] .mob-nav-btn.active {
+        box-shadow: var(--glass-inset);
+        background: rgba(100, 210, 255, 0.22);
+    }
+    html[data-style="glass"][data-theme="day"] .mob-nav-btn.active {
+        background: rgba(0, 122, 255, 0.15);
+    }
+    html[data-style="glass"] .main-content {
+        padding-bottom: calc(var(--mobile-nav-h) + 34px + env(safe-area-inset-bottom, 0px));
+    }
+    html[data-style="glass"] .toast-container {
+        bottom: calc(var(--mobile-nav-h) + 24px + env(safe-area-inset-bottom, 0px));
+    }
+}
+@media (max-width: 640px) {
+    html[data-style="glass"] .modal-card,
+    html[data-style="glass"] .modal-card.modal-sm {
+        border-radius: 26px 26px 0 0;
+    }
 }
 html[data-style="glass"] .mob-more-sheet {
     background-color: var(--surface-elevated);
     background-image: var(--glass-sheen);
-    backdrop-filter: blur(30px) saturate(210%);
-    -webkit-backdrop-filter: blur(30px) saturate(210%);
+    backdrop-filter: var(--glass-filter-strong);
+    -webkit-backdrop-filter: var(--glass-filter-strong);
     border-top: 1px solid var(--glass-border-hi);
-    border-radius: 22px 22px 0 0;
+    border-radius: 26px 26px 0 0;
     box-shadow: var(--glass-inset), var(--shadow-sheet);
 }
 html[data-style="glass"] .toast {
-    backdrop-filter: blur(22px) saturate(180%);
-    -webkit-backdrop-filter: blur(22px) saturate(180%);
-    border-radius: 14px;
+    background-color: var(--surface-elevated);
+    background-image: var(--glass-sheen);
+    backdrop-filter: var(--glass-filter-strong);
+    -webkit-backdrop-filter: var(--glass-filter-strong);
+    border: 1px solid var(--glass-border-hi);
+    border-radius: 999px;
+    padding: 9px 16px;
     box-shadow: var(--glass-inset), var(--shadow-card);
 }
 html[data-style="glass"] .panel-label,
@@ -2180,7 +2241,7 @@ html[data-style="glass"] .kpi-label,
 html[data-style="glass"] .field-label,
 html[data-style="glass"] .nav-section-label {
     font-family: var(--sans);
-    letter-spacing: 0.03em;
+    letter-spacing: 0.025em;
     font-weight: 600;
 }
 html[data-style="glass"] .btn-primary,
@@ -2189,24 +2250,38 @@ html[data-style="glass"] .btn-ghost,
 html[data-style="glass"] .btn-danger,
 html[data-style="glass"] .btn-ok {
     font-family: var(--sans);
-    letter-spacing: 0.015em;
+    letter-spacing: 0.01em;
     font-weight: 600;
-    padding: 8px 15px;
+    padding: 8px 16px;
     font-size: 11.5px;
     border-radius: 999px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.44), 0 4px 14px rgba(0, 0, 0, 0.14);
+    transition: transform 0.14s ease, opacity 0.14s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+html[data-style="glass"] .btn-primary:hover,
+html[data-style="glass"] .btn-amber:hover,
+html[data-style="glass"] .btn-ghost:hover {
+    transform: translateY(-0.5px);
+}
+html[data-style="glass"] .btn-primary:active,
+html[data-style="glass"] .btn-amber:active,
+html[data-style="glass"] .btn-ghost:active {
+    transform: scale(0.98);
 }
 html[data-style="glass"] .btn-sm {
-    padding: 5px 11px;
+    padding: 5px 12px;
     font-size: 10.5px;
 }
 html[data-style="glass"] .btn-ghost {
     background: var(--panel2);
-    border-color: var(--line2);
+    border-color: var(--glass-border-hi);
+    box-shadow: var(--glass-inset);
 }
 html[data-style="glass"] .btn-icon {
     border-radius: 999px;
     background: var(--panel2);
+    border-color: var(--line);
+    box-shadow: var(--glass-inset);
 }
 html[data-style="glass"] .subtab-btn,
 html[data-style="glass"] .toggle-btn,
@@ -2216,18 +2291,35 @@ html[data-style="glass"] .theme-seg-btn {
     font-weight: 600;
     border-radius: 999px;
 }
-html[data-style="glass"] .subtab-btn.active {
-    background: rgba(100, 210, 255, 0.18);
-    border-color: rgba(100, 210, 255, 0.48);
+html[data-style="glass"] .theme-segmented {
+    border-radius: 999px;
+    background: var(--panel2);
+    border-color: var(--line);
     box-shadow: var(--glass-inset);
+}
+html[data-style="glass"] .subtab-btn {
+    background: var(--panel2);
+    border-color: var(--line);
+    box-shadow: var(--glass-inset);
+}
+html[data-style="glass"] .subtab-btn.active {
+    background: rgba(100, 210, 255, 0.22);
+    border-color: rgba(100, 210, 255, 0.56);
+    box-shadow: var(--glass-inset), 0 4px 14px rgba(100, 210, 255, 0.16);
 }
 html[data-style="glass"] .field-input,
 html[data-style="glass"] .field-select,
 html[data-style="glass"] .field-textarea {
     font-family: var(--sans);
     font-size: 13px;
-    padding: 8px 12px;
-    border-radius: 10px;
+    padding: 8px 13px;
+    border-radius: 12px;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+html[data-style="glass"][data-theme="day"] .field-input,
+html[data-style="glass"][data-theme="day"] .field-select,
+html[data-style="glass"][data-theme="day"] .field-textarea {
+    box-shadow: inset 0 1px 2px rgba(15, 35, 66, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.8);
 }
 html[data-style="glass"] .field-select option {
     background: var(--glass-select-bg);
@@ -2236,7 +2328,7 @@ html[data-style="glass"] .field-select option {
 html[data-style="glass"] .field-input:focus,
 html[data-style="glass"] .field-select:focus,
 html[data-style="glass"] .field-textarea:focus {
-    box-shadow: 0 0 0 3px rgba(100, 210, 255, 0.22);
+    box-shadow: 0 0 0 3px rgba(100, 210, 255, 0.26);
 }
 html[data-style="glass"] .nav-item {
     font-family: var(--sans);
@@ -2248,13 +2340,14 @@ html[data-style="glass"] .nav-item {
 }
 html[data-style="glass"] .nav-item.active {
     font-weight: 600;
-    background: rgba(100, 210, 255, 0.18);
-    border-color: rgba(100, 210, 255, 0.36);
+    background: rgba(100, 210, 255, 0.20);
+    border-color: rgba(100, 210, 255, 0.42);
     box-shadow: var(--glass-inset);
 }
 html[data-style="glass"] .badge,
 html[data-style="glass"] .mobile-utc-pill {
     border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 html[data-style="glass"] .mob-nav-btn {
     font-family: var(--sans);
@@ -2262,7 +2355,7 @@ html[data-style="glass"] .mob-nav-btn {
     letter-spacing: 0.01em;
 }
 html[data-style="glass"] .mob-sheet-tile {
-    border-radius: 14px;
+    border-radius: 16px;
     background: var(--panel2);
     border-color: var(--line);
     box-shadow: var(--glass-inset);
@@ -2274,9 +2367,20 @@ html[data-style="glass"] .mob-sheet-tile-name {
 }
 html[data-style="glass"] .mob-add-pill {
     border-radius: 999px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.50), 0 4px 12px rgba(0, 0, 0, 0.20);
 }
 html[data-style="glass"] .theme-toggle-btn {
+    border-radius: 999px;
+    box-shadow: var(--glass-inset);
+}
+html[data-style="glass"] .lang-picker {
+    border-radius: 999px;
+    padding: 3px 4px;
+    background: var(--panel2);
+    border-color: var(--line);
+    box-shadow: var(--glass-inset);
+}
+html[data-style="glass"] .lang-flag-btn {
     border-radius: 999px;
 }
 

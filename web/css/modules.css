@@ -3415,10 +3415,10 @@ html[data-theme="day"] .priv-sec-warn {
     position: relative;
     width: 40px;
     height: 22px;
-    border-radius: 999px;
+    border-radius: 3px;
     background: var(--bg-input);
     border: 1px solid var(--line2);
-    transition: background 0.16s, border-color 0.16s;
+    transition: background 0.16s, border-color 0.16s, box-shadow 0.16s;
 }
 .avl-switch-track::after {
     content: "";
@@ -3427,17 +3427,18 @@ html[data-theme="day"] .priv-sec-warn {
     left: 2px;
     width: 16px;
     height: 16px;
-    border-radius: 50%;
+    border-radius: 2px;
     background: var(--dim);
-    transition: transform 0.16s, background 0.16s;
+    transition: transform 0.16s, background 0.16s, box-shadow 0.16s;
 }
 .avl-switch input:checked + .avl-switch-track {
-    background: rgba(56, 217, 74, 0.22);
+    background: rgba(56, 217, 74, 0.20);
     border-color: var(--ok);
 }
 .avl-switch input:checked + .avl-switch-track::after {
     transform: translateX(18px);
     background: var(--ok);
+    box-shadow: 0 0 6px rgba(56, 217, 74, 0.5);
 }
 .avl-switch input:focus-visible + .avl-switch-track {
     outline: 2px solid var(--label);
@@ -3456,13 +3457,15 @@ html[data-theme="day"] .avl-switch-track {
 }
 html[data-theme="day"] .avl-switch-track::after {
     background: #4B6073;
+    box-shadow: none;
 }
 html[data-theme="day"] .avl-switch input:checked + .avl-switch-track {
-    background: rgba(14, 122, 50, 0.18);
+    background: rgba(14, 122, 50, 0.16);
     border-color: var(--ok);
 }
 html[data-theme="day"] .avl-switch input:checked + .avl-switch-track::after {
     background: var(--ok);
+    box-shadow: none;
 }
 @media (max-width: 820px) {
     .mod-toggle-grid {
@@ -5655,6 +5658,49 @@ html[data-style="modern"][data-theme="day"] .audit-sev-btn.active {
     color: #1D4ED8;
     border-color: #1D4ED8;
 }
+/* Modern EFB: Sleek pill switch with Aviation Blue active state */
+html[data-style="modern"] .avl-switch {
+    width: 38px;
+    height: 21px;
+}
+html[data-style="modern"] .avl-switch-track {
+    width: 38px;
+    height: 21px;
+    border-radius: 999px;
+    background: rgba(139, 148, 158, 0.24);
+    border-color: var(--line2);
+}
+html[data-style="modern"] .avl-switch-track::after {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: #E6EDF3;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+}
+html[data-style="modern"] .avl-switch input:checked + .avl-switch-track {
+    background: #2F81F7;
+    border-color: #2F81F7;
+}
+html[data-style="modern"] .avl-switch input:checked + .avl-switch-track::after {
+    transform: translateX(17px);
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.30);
+}
+html[data-style="modern"][data-theme="day"] .avl-switch-track {
+    background: #CBD5E1;
+    border-color: #CBD5E1;
+}
+html[data-style="modern"][data-theme="day"] .avl-switch-track::after {
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+}
+html[data-style="modern"][data-theme="day"] .avl-switch input:checked + .avl-switch-track {
+    background: #1D4ED8;
+    border-color: #1D4ED8;
+}
+html[data-style="modern"][data-theme="day"] .avl-switch input:checked + .avl-switch-track::after {
+    background: #FFFFFF;
+}
 
 /* Liquid Glass subtle card & component polish across modules */
 html[data-style="glass"] .app-card,
@@ -5668,8 +5714,8 @@ html[data-style="glass"] .ramp-timer-card {
     border-radius: var(--radius);
     background-color: var(--panel);
     background-image: var(--glass-sheen);
-    backdrop-filter: blur(20px) saturate(190%);
-    -webkit-backdrop-filter: blur(20px) saturate(190%);
+    backdrop-filter: var(--glass-filter);
+    -webkit-backdrop-filter: var(--glass-filter);
     border-color: var(--line);
     box-shadow: var(--glass-inset), var(--shadow-card);
 }
@@ -5679,13 +5725,68 @@ html[data-style="glass"] .mig-box,
 html[data-style="glass"] .cloud-status-box,
 html[data-style="glass"] .audit-console,
 html[data-style="glass"] .theme-preset-row {
-    border-radius: 12px;
+    border-radius: 14px;
+    box-shadow: var(--glass-inset);
+}
+html[data-style="glass"] .theme-preset-row {
+    background: var(--panel2);
+    border-color: var(--line);
 }
 html[data-style="glass"] .theme-preset-row.active {
+    background: var(--panel-hover);
     box-shadow: var(--glass-inset), 0 0 0 1.5px var(--label);
 }
+/* Liquid Glass: Native iOS-style tactile green pill switch with glossy white thumb */
+html[data-style="glass"] .avl-switch {
+    width: 44px;
+    height: 25px;
+}
+html[data-style="glass"] .avl-switch-track {
+    width: 44px;
+    height: 25px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    border-color: var(--line);
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+html[data-style="glass"] .avl-switch-track::after {
+    top: 2px;
+    left: 2px;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.34);
+}
+html[data-style="glass"] .avl-switch input:checked + .avl-switch-track {
+    background: #30D158;
+    border-color: #30D158;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+html[data-style="glass"] .avl-switch input:checked + .avl-switch-track::after {
+    transform: translateX(19px);
+    background: #FFFFFF;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.30);
+}
+html[data-style="glass"][data-theme="day"] .avl-switch-track {
+    background: rgba(15, 35, 66, 0.16);
+    border-color: rgba(255, 255, 255, 0.72);
+    box-shadow: inset 0 1px 2px rgba(15, 35, 66, 0.14);
+}
+html[data-style="glass"][data-theme="day"] .avl-switch input:checked + .avl-switch-track {
+    background: #34C759;
+    border-color: #34C759;
+}
+html[data-style="glass"][data-theme="day"] .avl-switch input:checked + .avl-switch-track::after {
+    background: #FFFFFF;
+}
+html[data-style="glass"][data-theme="day"] .mod-toggle-card.is-on {
+    background-color: var(--panel);
+    background-image: var(--glass-sheen);
+    border-color: var(--glass-border-hi);
+}
 html[data-style="glass"] .audit-console {
-    background: rgba(8, 14, 24, 0.86);
+    background: rgba(8, 14, 24, 0.82);
 }
 html[data-style="glass"][data-theme="day"] .audit-sev-btn.active {
     background: rgba(0, 122, 255, 0.14);
