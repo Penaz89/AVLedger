@@ -484,7 +484,7 @@ func (s *Service) handleCloudRunNow(w http.ResponseWriter, r *http.Request) {
 	res, err := s.RunCloudBackup(r.Context())
 	if err != nil {
 		s.logAudit(audit.SeverityCrit, "CLOUD_UPLOAD_FAIL", backupActor(r), "", audit.ClientIP(r), "Manual S3 backup failed: "+err.Error())
-		writeJSONError(w, http.StatusBadGateway, err.Error())
+		writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	s.logAudit(audit.SeverityInfo, "CLOUD_UPLOAD", backupActor(r), res.Name, audit.ClientIP(r),
@@ -507,7 +507,7 @@ func (s *Service) handleCloudList(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	objs, err := client.ListBackups(ctx)
 	if err != nil {
-		writeJSONError(w, http.StatusBadGateway, err.Error())
+		writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	if objs == nil {
@@ -559,7 +559,7 @@ func (s *Service) handleCloudRestore(w http.ResponseWriter, r *http.Request) {
 
 	const maxCloudDownloadBytes = 550 << 20
 	if _, err := client.GetFile(r.Context(), key, dlPath, maxCloudDownloadBytes); err != nil {
-		writeJSONError(w, http.StatusBadGateway, err.Error())
+		writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 
@@ -638,7 +638,7 @@ func (s *Service) handleCloudDeleteObject(w http.ResponseWriter, r *http.Request
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	if err := client.DeleteObject(ctx, key); err != nil {
-		writeJSONError(w, http.StatusBadGateway, err.Error())
+		writeJSONError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	s.logAudit(audit.SeverityWarn, "CLOUD_DELETE", backupActor(r), name, audit.ClientIP(r), "Remote S3 backup deleted")

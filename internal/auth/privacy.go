@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -177,6 +178,10 @@ func (s *Service) handleDeleteOwnAccount(w http.ResponseWriter, r *http.Request)
 		writeJSONError(w, http.StatusNotFound, "Account non trovato")
 		return
 	}
+	_, _ = tx.Exec(
+		"DELETE FROM notify_sent_log WHERE dedup_key LIKE ? OR dedup_key LIKE ? OR dedup_key LIKE ?",
+		fmt.Sprintf("cert:%d:%%", u.ID), fmt.Sprintf("tool:%d:%%", u.ID), fmt.Sprintf("recency:%d:%%", u.ID),
+	)
 
 	if err := tx.Commit(); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Errore salvataggio eliminazione")

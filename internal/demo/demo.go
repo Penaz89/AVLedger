@@ -219,6 +219,10 @@ func (s *Service) Reset() error {
 			return fmt.Errorf("clear demo %s: %w", tbl, err)
 		}
 	}
+	_, _ = tx.Exec(
+		"DELETE FROM notify_sent_log WHERE dedup_key LIKE ? OR dedup_key LIKE ? OR dedup_key LIKE ?",
+		fmt.Sprintf("cert:%d:%%", demoID), fmt.Sprintf("tool:%d:%%", demoID), fmt.Sprintf("recency:%d:%%", demoID),
+	)
 
 	// 1. Sample Aircraft Fleet
 	fleet := [][3]string{

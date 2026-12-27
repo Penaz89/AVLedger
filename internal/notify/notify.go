@@ -815,6 +815,10 @@ func (s *Service) handleUserTest(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusForbidden, "Notifiche push disabilitate sull'account demo pubblico")
 		return
 	}
+	if s.shouldCooldown(fmt.Sprintf("utest:%d", u.ID), 5*time.Second) {
+		writeJSONError(w, http.StatusTooManyRequests, "Attendi qualche secondo prima di inviare un'altra notifica di test")
+		return
+	}
 	var req userConfigPayload
 	if r.Body != nil {
 		r.Body = http.MaxBytesReader(w, r.Body, 32<<10)

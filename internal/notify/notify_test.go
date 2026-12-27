@@ -119,13 +119,20 @@ func TestUserDeadlineAlertsDedupAndProviders(t *testing.T) {
 		t.Fatalf("response leaked secret token: %s", saveRec.Body.String())
 	}
 
-	// 2. Test endpoint triggers real push with Bearer header
+	// 2. Test endpoint triggers real push with Bearer header (and enforces per-user cooldown on immediate retry)
 	testReq := httptest.NewRequest(http.MethodPost, "/api/notify/test", strings.NewReader(`{}`))
 	testReq.AddCookie(adminCk)
 	testRec := httptest.NewRecorder()
 	mux.ServeHTTP(testRec, testReq)
 	if testRec.Code != http.StatusOK {
 		t.Fatalf("user test push failed: %d %s", testRec.Code, testRec.Body.String())
+	}
+	testReq2 := httptest.NewRequest(http.MethodPost, "/api/notify/test", strings.NewReader(`{}`))
+	testReq2.AddCookie(adminCk)
+	testRec2 := httptest.NewRecorder()
+	mux.ServeHTTP(testRec2, testReq2)
+	if testRec2.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 cooldown on rapid /api/notify/test retry, got %d", testRec2.Code)
 	}
 
 	// Test Telegram, Gotify, Discord, Generic Webhook via /api/admin/notify/test

@@ -1803,7 +1803,7 @@ function flushQueuedAuditEvents() {
     if (state.auditQueued.length > 0) {
         const seen = new Set(state.auditEntries.map(x => x.id).filter(Boolean));
         const toAdd = state.auditQueued.filter(x => !x.id || !seen.has(x.id));
-        state.auditEntries = [...toAdd, ...state.auditEntries].slice(0, 300);
+        state.auditEntries = [...toAdd, ...state.auditEntries].slice(0, 1000);
         state.auditQueued = [];
     }
     state.auditPaused = false;

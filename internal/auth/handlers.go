@@ -566,6 +566,17 @@ func (s *Service) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) 
 		targetUser = fmt.Sprintf("#%d", id)
 	}
 
+	var tokens []string
+	if rows, qErr := s.DB.Query("SELECT token FROM sessions WHERE user_id = ?", id); qErr == nil {
+		for rows.Next() {
+			var tok string
+			if rows.Scan(&tok) == nil && tok != "" {
+				tokens = append(tokens, tok)
+			}
+		}
+		rows.Close()
+	}
+
 	res, err := s.DB.Exec("DELETE FROM users WHERE id = ?", id)
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "Database error")
@@ -575,7 +586,14 @@ func (s *Service) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) 
 		writeJSONError(w, http.StatusNotFound, "Utente non trovato")
 		return
 	}
+	_, _ = s.DB.Exec(
+		"DELETE FROM notify_sent_log WHERE dedup_key LIKE ? OR dedup_key LIKE ? OR dedup_key LIKE ?",
+		fmt.Sprintf("cert:%d:%%", id), fmt.Sprintf("tool:%d:%%", id), fmt.Sprintf("recency:%d:%%", id),
+	)
 	s.clearPresence(id)
+	for _, tok := range tokens {
+		s.forgetSessionToken(tok)
+	}
 	if s.OnUserDeleted != nil {
 		go s.OnUserDeleted()
 	}
