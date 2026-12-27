@@ -2081,7 +2081,7 @@ html[data-style="modern"][data-theme="day"] .lang-flag-btn.active {
     border-color: #93C5FD;
 }
 
-/* ── Liquid Glass UI Style (macOS / iOS Translucent Frosted Glass) ── */
+/* ── Liquid Glass UI Style (Translucent Frosted Glass) ── */
 html[data-style="glass"] .header-title {
     font-family: var(--sans);
     letter-spacing: -0.02em;

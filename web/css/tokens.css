@@ -175,7 +175,7 @@ html[data-style="modern"][data-theme="day"] {
     color-scheme: light;
 }
 
-/* Liquid Glass Dark (macOS / iOS Translucent Frosted Glass + Ambient Mesh) */
+/* Liquid Glass Dark (Translucent Frosted Glass + Ambient Mesh) */
 html[data-style="glass"] {
     --bg: #050914;
     --bg-input: rgba(8, 14, 26, 0.42);
@@ -214,7 +214,7 @@ html[data-style="glass"] {
     --radius-sm: 10px;
 }
 
-/* Liquid Glass Light (macOS / iOS Frosted Daylight Glass + Soft Sky Mesh) */
+/* Liquid Glass Light (Frosted Daylight Glass + Soft Sky Mesh) */
 html[data-style="glass"][data-theme="day"] {
     --bg: #C7DDF6;
     --bg-input: rgba(255, 255, 255, 0.52);
